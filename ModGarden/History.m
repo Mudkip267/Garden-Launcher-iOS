@@ -184,13 +184,6 @@ static NSUInteger installBatch(NSURL *root, NSString *stage, NSDictionary *map, 
         prev = nextPrev;
     }
 
-    // Remove any obsolete disabled ".FolderName" copies of mods being freshly reinstalled
-    for (NSString *oldDot in obsoleteDisabled) {
-        if ([oldDot hasPrefix:@"."]) {
-            NSString *p = gamePath(root.path, join(@"Mods", oldDot));
-            if ([fm() fileExistsAtPath:p]) removeItem(p);
-        }
-    }
     NSString *stamp = [NSString stringWithFormat:@"%020lld-%@", (long long)(NSDate.date.timeIntervalSince1970 * 1000000), NSUUID.UUID.UUIDString];
     NSString *h = join(history(root), stamp);
     mkdirs(h);
@@ -217,6 +210,13 @@ static NSUInteger installBatch(NSURL *root, NSString *stage, NSDictionary *map, 
         }}
         if (!rows.count) {
             sdvRemoveItemQuiet(h);
+            // Still remove obsolete disabled ".FolderName" duplicates if target files were already identical
+            for (NSString *oldDot in obsoleteDisabled) {
+                if ([oldDot hasPrefix:@"."]) {
+                    NSString *p = gamePath(root.path, join(@"Mods", oldDot));
+                    if ([fm() fileExistsAtPath:p]) sdvRemoveItemQuiet(p);
+                }
+            }
             return 0;
         }
         NSArray *ordered = [dirs.allObjects sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
@@ -228,6 +228,13 @@ static NSUInteger installBatch(NSURL *root, NSString *stage, NSDictionary *map, 
             NSString *r = row[@"path"];
             writeFile(readFile(inside(stage, map[r])), gamePath(root.path, r));
         }}
+        // Remove obsolete disabled ".FolderName" copies ONLY after new files succeeded!
+        for (NSString *oldDot in obsoleteDisabled) {
+            if ([oldDot hasPrefix:@"."]) {
+                NSString *p = gamePath(root.path, join(@"Mods", oldDot));
+                if ([fm() fileExistsAtPath:p]) sdvRemoveItemQuiet(p);
+            }
+        }
         writeFile(NSData.data, join(h, @"done"));
         pruneOldCompletedHistory(root, 8);
         return rows.count;

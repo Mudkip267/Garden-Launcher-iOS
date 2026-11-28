@@ -122,6 +122,7 @@ namespace SDVMobileControls
         {
             _knownTileSheetKeys.Clear();
             _lastUsedSeq.Clear();
+            _noPortraitNpcNames.Clear();
             _warpSeq = 0;
             _lastWarpPruneMs = 0;
         }
@@ -355,9 +356,12 @@ namespace SDVMobileControls
 
         public static string NormalizePortraitKey(string raw) => NormalizeAssetKey(raw);
 
+        private readonly HashSet<string> _noPortraitNpcNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// Ensures villagers in a newly entered location refresh seasonal/anime Content Patcher portraits cleanly on warp
         /// (credit @Mudkip267 for OnWarped portrait refresh &amp; LastAppearanceId reset insight).
+        /// Tracks portraitless NPCs (e.g. Birdie, Fizz, background SVE NPCs) to avoid repeated ContentLoadException churn.
         /// </summary>
         public int RefreshLocationPortraits(GameLocation loc)
         {
@@ -378,13 +382,21 @@ namespace SDVMobileControls
                         ch is StardewValley.Characters.Horse)
                         continue;
 
+                    string npcName = ch.Name;
+                    if (!string.IsNullOrEmpty(npcName) && _noPortraitNpcNames.Contains(npcName))
+                        continue;
+
                     Texture2D curTex = _fNpcPortrait.GetValue(ch) as Texture2D;
                     if (curTex == null || curTex.IsDisposed)
                     {
                         _fNpcPortrait.SetValue(ch, null);
                         try { ch.LastAppearanceId = null; } catch { }
                         try { ch.ChooseAppearance(null); } catch { }
-                        count++;
+                        Texture2D afterTex = _fNpcPortrait.GetValue(ch) as Texture2D;
+                        if (afterTex == null && !string.IsNullOrEmpty(npcName))
+                            _noPortraitNpcNames.Add(npcName);
+                        else
+                            count++;
                     }
                 }
             }
@@ -605,6 +617,9 @@ namespace SDVMobileControls
                 {
                     if (Game1.smallFont?.Texture != null) protectedTex.Add(Game1.smallFont.Texture);
                     if (Game1.dialogueFont?.Texture != null) protectedTex.Add(Game1.dialogueFont.Texture);
+                    if (Game1.tinyFont?.Texture != null) protectedTex.Add(Game1.tinyFont.Texture);
+                    if (StardewValley.BellsAndWhistles.SpriteText.spriteTexture != null) protectedTex.Add(StardewValley.BellsAndWhistles.SpriteText.spriteTexture);
+                    if (StardewValley.BellsAndWhistles.SpriteText.coloredTexture != null) protectedTex.Add(StardewValley.BellsAndWhistles.SpriteText.coloredTexture);
                 }
                 catch { }
 

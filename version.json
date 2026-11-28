@@ -1,18 +1,18 @@
 {
-  "version": "1.1.3",
-  "build": 11300,
-  "min_ipa_build": 11300,
+  "version": "1.1.4",
+  "build": 11400,
+  "min_ipa_build": 11400,
   "date": "2026-11-28",
   "discord_url": "https://discord.gg/tuTKv9xQ2Z",
-  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.3",
-  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.3/Garden-Launcher-1.1.3-iOS14-18.ipa",
-  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.3/Garden-Launcher-1.1.3-iOS26-27.ipa",
+  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.4",
+  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS14-18.ipa",
+  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS26-27.ipa",
   "hotpatch_url": "",
   "hotpatch_sha256": "",
   "hotpatch_size": 0,
   "summary": [
-    "Sửa triệt để lỗi FieldAccessException trên XactSound._volume/_cueVolume/_useReverb trong SoundBank.AddCue (#GL-HCV3WF) khiến Data/AudioChanges (Stardew Valley Expanded) và UI Info Suite 2 v2.3.7 báo lỗi đỏ lúc khởi động; đồng thời mở quyền nội bộ Texture.DeleteGLTexture ngăn MethodAccessException khi Texture2D.CopyFromTexture đổi kích thước ảnh HD.",
-    "Sửa lỗi đệ quy vòng lặp CFRunLoop trong sdv_boot_on_log (#GL-HCV3WF) khiến CADisplayLink chạy sớm ngay giữa sự kiện SMAPI GameLoop.GameLaunched làm Content Patcher từ chối token của Farm Type Manager (FTM) và đảo thứ tự khởi chạy Mod.",
-    "Cải tổ bộ Chẩn đoán Mod (#GL-MBJTCP): gom thông tin 0% JIT Harmony thành 1 ghi chú xanh gọn gàng thay vì spam hàng chục cảnh báo đỏ/cam gây hiểu nhầm, sửa báo giả Mod C# đời cũ 1.5 cho các mod 1.6 (MinimumApiVersion 3.x), bỏ báo giả xung đột drawWater và hiện đầy đủ dòng ngoại lệ khi Mod lỗi."
+    "Tổng rà soát & vá 20+ lỗi lõi C#, IL Engine, Native iOS & Packager qua kiểm thử thực tế với Stardew Valley 1.6.15 và 22 gói Mod/Việt hóa lớn (SVE, Content Patcher, FTM, CJB, UI Info Suite 2, NPC Map Locations...).",
+    "Sửa triệt để: mất đồ vĩnh viễn khi kéo vật phẩm từ Balô vào Rương đầy, lỗi Deflate64 không chuyển sang libarchive khi nhập gói game Windows ZIP, Pure Gamepad Mode bỏ qua vá APFS không phân biệt chữ hoa/thường (làm hỏng 1.174 đường dẫn SVE), nhảy nhịp 120Hz ProMotion (giảm ngưỡng VSync Snap xuống 1.2ms & khóa 1 lần/tick), và treo bàn phím/tay cầm khi bật /pause.",
+    "Hoàn thiện âm thanh Mod 1.6 (AudioEngine.GetCategoryIndex tuân theo thanh âm lượng Nhạc/Hiệu ứng, dùng SoundEffect.GetPooledInstance(true) không bị ngắt âm), sửa cắt góc tường/hàng rào khi Chạm đi A*, lưu bền vững cài đặt nền Aurora, tăng an toàn trình sửa config.json & di chuyển Save, bảo mật BugReportWorker v2.2 và đồng bộ 100% RAM/VRAM optimizer."
   ]
 }

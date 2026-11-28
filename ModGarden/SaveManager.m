@@ -215,10 +215,14 @@ static void sdvMigrateLegacyDocumentsSaves(NSString *docsPath) {
         if ([fm() fileExistsAtPath:dstFolder]) {
             mkdirs(backupRoot);
             NSDateFormatter *df = [NSDateFormatter new];
+            df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
             df.dateFormat = @"yyyyMMdd_HHmmss";
             NSString *bk = join(backupRoot, [NSString stringWithFormat:@"%@_%@", entry, [df stringFromDate:NSDate.date]]);
             sdvRemoveItemQuiet(bk);
-            [fm() moveItemAtPath:dstFolder toPath:bk error:nil];
+            // CRITICAL: Only remove/overwrite live save if backup succeeded!
+            if (![fm() moveItemAtPath:dstFolder toPath:bk error:nil]) {
+                continue;
+            }
             sdvRemoveItemQuiet(dstFolder);
         }
         if ([fm() moveItemAtPath:srcFolder toPath:dstFolder error:nil]) {
@@ -253,8 +257,8 @@ static NSArray<NSDictionary *> *sdvListSaves(NSString *docsPath) {
         BOOL hasInfo = [fm() fileExistsAtPath:infoPath] && !dir(infoPath);
         if (!mainPath && !hasInfo) continue;
 
-        NSString *infoXml = hasInfo ? sdvReadFilePrefixUtf8(infoPath, 65536) : nil;
-        NSString *mainHead = mainPath ? sdvReadFilePrefixUtf8(mainPath, 98304) : nil;
+        NSString *infoXml = hasInfo ? sdvReadFilePrefixUtf8(infoPath, 262144) : nil;
+        NSString *mainHead = mainPath ? sdvReadFilePrefixUtf8(mainPath, 262144) : nil;
         NSString *mainTail = mainPath ? sdvReadFileTailUtf8(mainPath, 131072) : nil;
 
         NSString *farmerName = sdvXmlExtractTag(infoXml, @"name") ?: sdvXmlExtractTag(mainHead, @"name") ?: entry;
@@ -370,7 +374,13 @@ static void sdvDeleteSaveFolder(NSString *folderPath, NSString *docsPath) {
         if (qs.length && [fm() fileExistsAtPath:qs]) sdvRemoveItemQuiet(qs);
         NSString *slotsDir = join(docsPath, [NSString stringWithFormat:@"Mods/SDVMobileControls/SaveSlots/%@", folderName]);
         if ([fm() fileExistsAtPath:slotsDir]) sdvRemoveItemQuiet(slotsDir);
-        NSString *sanitized = [[folderName componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|"]] componentsJoinedByString:@"_"];
+        NSMutableString *sanitized = [NSMutableString stringWithCapacity:folderName.length];
+        NSCharacterSet *alnum = NSCharacterSet.alphanumericCharacterSet;
+        for (NSUInteger i = 0; i < folderName.length; i++) {
+            unichar c = [folderName characterAtIndex:i];
+            if ([alnum characterIsMember:c] || c == '_' || c == '-') [sanitized appendFormat:@"%C", c];
+            else [sanitized appendString:@"_"];
+        }
         if (sanitized.length && ![sanitized isEqualToString:folderName]) {
             NSString *altSlotsDir = join(docsPath, [NSString stringWithFormat:@"Mods/SDVMobileControls/SaveSlots/%@", sanitized]);
             if ([fm() fileExistsAtPath:altSlotsDir]) sdvRemoveItemQuiet(altSlotsDir);
@@ -481,6 +491,7 @@ static NSDictionary *sdvImportSavesFromURLs(NSArray<NSURL *> *urls, NSString *do
         NSInteger legacy15Count = 0;
 
         NSDateFormatter *df = [NSDateFormatter new];
+        df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
         df.dateFormat = @"yyyyMMdd_HHmmss";
         NSString *ts = [df stringFromDate:NSDate.date];
 
@@ -488,7 +499,7 @@ static NSDictionary *sdvImportSavesFromURLs(NSArray<NSURL *> *urls, NSString *do
             NSString *srcDir = mainPath.stringByDeletingLastPathComponent;
             NSData *rawMain = readFile(mainPath);
             NSData *cleanMain = sdvStripUtf8Bom(rawMain);
-            NSString *head = sdvReadFilePrefixUtf8(mainPath, 98304) ?: @"";
+            NSString *head = sdvReadFilePrefixUtf8(mainPath, 262144) ?: @"";
             NSString *tail = sdvReadFileTailUtf8(mainPath, 131072) ?: @"";
 
             NSString *platform = sdvDetectSourcePlatform(srcDir, head, sawMacJunk);
@@ -616,6 +627,7 @@ static NSArray<NSDictionary *> *sdvListQuickSavesAndSlots(NSString *docsPath) {
     if (!docsPath.length) return @[];
     NSMutableArray<NSDictionary *> *out = [NSMutableArray array];
     NSDateFormatter *df = [NSDateFormatter new];
+    df.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     df.dateFormat = @"dd/MM HH:mm";
 
     // 1. SDViOSTouchControls QuickSaves: Mods/SDViOSTouchControls/data/*_quicksave.json

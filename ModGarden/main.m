@@ -471,6 +471,9 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
         [self updateStatsLabelAnimated:NO];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onStatsUpdated:) name:kSDVDiscordStatsNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onAmbientPrefChanged:) name:kSDVAuroraPrefChangedNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onAmbientPrefChanged:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onAmbientPrefChanged:) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     }
     return self;
 }
@@ -479,9 +482,24 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+-(void)stopAmbientAnimations {
+    [_sheenGrad removeAnimationForKey:@"sdvPillSheen"];
+    [_radarRing removeAnimationForKey:@"sdvPillRadar"];
+    [_clydeView.layer removeAnimationForKey:@"sdvPillBob"];
+}
+
+-(void)onAmbientPrefChanged:(NSNotification *)n {
+    (void)n;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.window && !sdvShouldPauseAmbientEffects()) [self startAmbientAnimations];
+        else [self stopAmbientAnimations];
+    });
+}
+
 -(void)didMoveToWindow {
     [super didMoveToWindow];
     if (self.window) [self startAmbientAnimations];
+    else [self stopAmbientAnimations];
 }
 
 -(void)layoutSubviews {
@@ -798,6 +816,9 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
         [self updateStatsBadgeAnimated:NO];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onStatsChanged:) name:kSDVDiscordStatsNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onAmbientPrefChanged:) name:kSDVAuroraPrefChangedNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onAmbientPrefChanged:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onAmbientPrefChanged:) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
     }
     return self;
 }
@@ -806,9 +827,30 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+-(void)stopHeroAnimations {
+    [_auroraGrad removeAnimationForKey:@"sdvAuroraShift"];
+    [_orbCyan removeAnimationForKey:@"sdvOrbDrift"];
+    [_orbViolet removeAnimationForKey:@"sdvOrbDrift2"];
+    [_sheenGrad removeAnimationForKey:@"sdvHeroSheen"];
+    [_clydeView.layer removeAnimationForKey:@"sdvClydeFloat"];
+    [_clydeView.layer removeAnimationForKey:@"sdvClydeRock"];
+    for (CAShapeLayer *st in _starLayers) [st removeAnimationForKey:@"sdvTwinkle"];
+    [_liveRadarRing removeAnimationForKey:@"sdvLiveRadar"];
+    [_ctaArrow.layer removeAnimationForKey:@"sdvArrowNudge"];
+}
+
+-(void)onAmbientPrefChanged:(NSNotification *)n {
+    (void)n;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.window && !sdvShouldPauseAmbientEffects()) [self startHeroAnimations];
+        else [self stopHeroAnimations];
+    });
+}
+
 -(void)didMoveToWindow {
     [super didMoveToWindow];
     if (self.window) [self startHeroAnimations];
+    else [self stopHeroAnimations];
 }
 
 -(void)layoutSubviews {
@@ -1124,10 +1166,28 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSString *k = b[@"key"];
         UITextField *tf = b[@"tf"];
         BOOL isNum = [b[@"isNumber"] boolValue];
+        BOOL isNull = [b[@"isNull"] boolValue];
         NSString *txt = [tf.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
-        if (isNum) {
-            if ([txt containsString:@"."]) d[k] = @(txt.doubleValue);
-            else d[k] = @(txt.longLongValue);
+        if (isNull) {
+            if (!txt.length || [txt caseInsensitiveCompare:@"null"] == NSOrderedSame) {
+                d[k] = NSNull.null;
+            } else {
+                d[k] = txt;
+            }
+        } else if (isNum) {
+            NSString *norm = [txt stringByReplacingOccurrencesOfString:@"," withString:@"."];
+            NSScanner *sc = [NSScanner scannerWithString:norm];
+            sc.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+            BOOL isFloaty = ([norm containsString:@"."] || [norm containsString:@"e"] || [norm containsString:@"E"]);
+            if (isFloaty) {
+                double dv = 0.0;
+                if ([sc scanDouble:&dv] && sc.isAtEnd && isfinite(dv)) d[k] = @(dv);
+                else if (b[@"orig"]) d[k] = b[@"orig"];
+            } else {
+                long long lv = 0;
+                if ([sc scanLongLong:&lv] && sc.isAtEnd) d[k] = @(lv);
+                else if (b[@"orig"]) d[k] = b[@"orig"];
+            }
         } else {
             d[k] = txt;
         }
@@ -1144,7 +1204,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
     if (_rawMode || !_rootDict) {
         NSString *pretty = @"";
-        if (_rootDict) {
+        if (_rootDict && [NSJSONSerialization isValidJSONObject:_rootDict]) {
             NSData *pd = [NSJSONSerialization dataWithJSONObject:_rootDict options:NSJSONWritingPrettyPrinted error:nil];
             pretty = pd ? [[NSString alloc] initWithData:pd encoding:NSUTF8StringEncoding] : @"";
         }
@@ -1157,6 +1217,12 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         tv.textColor = rgb(0xE2E8F0);
         tv.layer.cornerRadius = 12;
         tv.textContainerInset = UIEdgeInsetsMake(12, 12, 12, 12);
+        tv.autocorrectionType = UITextAutocorrectionTypeNo;
+        tv.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        tv.spellCheckingType = UITextSpellCheckingTypeNo;
+        tv.smartQuotesType = UITextSmartQuotesTypeNo;
+        tv.smartDashesType = UITextSmartDashesTypeNo;
+        tv.smartInsertDeleteType = UITextSmartInsertDeleteTypeNo;
         tv.text = pretty;
         [tv.heightAnchor constraintEqualToConstant:MAX(240.0, self.view.bounds.size.height - 110.0)].active = YES;
         _rawTextView = tv;
@@ -1202,7 +1268,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [scalarRows addObject:r];
             continue;
         }
-        BOOL isNum = [val isKindOfClass:NSNumber.class];
+        BOOL isNull = [val isKindOfClass:NSNull.class];
+        BOOL isNum = (!isNull && [val isKindOfClass:NSNumber.class]);
         UIStackView *r = mkHStack(8);
         UILabel *kl = mkLabel(k, 13.5, UIFontWeightMedium, kInkPrimary);
         kl.numberOfLines = 1;
@@ -1210,7 +1277,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [r addArrangedSubview:[UIView new]];
 
         UITextField *tf = [UITextField new];
-        tf.text = [val description] ?: @"";
+        tf.text = isNull ? @"" : ([val description] ?: @"");
+        if (isNull) tf.placeholder = @"null";
         tf.font = iosMonoDigits(13, UIFontWeightSemibold);
         tf.textColor = kTintBlue;
         tf.textAlignment = NSTextAlignmentRight;
@@ -1219,14 +1287,16 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         tf.returnKeyType = UIReturnKeyDone;
         tf.autocorrectionType = UITextAutocorrectionTypeNo;
         tf.autocapitalizationType = UITextAutocapitalizationTypeNone;
-        tf.keyboardType = isNum ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeASCIICapable;
+        tf.smartQuotesType = UITextSmartQuotesTypeNo;
+        tf.smartDashesType = UITextSmartDashesTypeNo;
+        tf.keyboardType = isNum ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeDefault;
         tf.delegate = self;
         tf.translatesAutoresizingMaskIntoConstraints = NO;
         [tf.widthAnchor constraintEqualToConstant:isNum ? 110 : 170].active = YES;
         [tf.heightAnchor constraintEqualToConstant:30].active = YES;
         [r addArrangedSubview:tf];
 
-        [_fieldBindings addObject:@{@"dict": dict, @"key": k, @"tf": tf, @"isNumber": @(isNum)}];
+        [_fieldBindings addObject:@{@"dict": dict, @"key": k, @"tf": tf, @"isNumber": @(isNum), @"isNull": @(isNull), @"orig": val ?: NSNull.null}];
         [scalarRows addObject:r];
     }
 
@@ -1286,9 +1356,9 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSData *raw = [(_rawTextView.text ?: @"") dataUsingEncoding:NSUTF8StringEncoding];
         NSData *san = stripJson5ForIOS14(raw);
         NSError *je = nil;
-        id parsed = san ? [NSJSONSerialization JSONObjectWithData:san options:NSJSONReadingAllowFragments error:&je] : nil;
-        if (!parsed) {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Lỗi cú pháp JSON" message:je.localizedDescription ?: @"Không thể lưu tệp JSON lỗi." preferredStyle:UIAlertControllerStyleAlert];
+        id parsed = san ? [NSJSONSerialization JSONObjectWithData:san options:0 error:&je] : nil;
+        if (!parsed || ![NSJSONSerialization isValidJSONObject:parsed]) {
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Lỗi cú pháp JSON" message:je.localizedDescription ?: @"Tệp config.json phải là đối tượng JSON hợp lệ ({ ... })." preferredStyle:UIAlertControllerStyleAlert];
             [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:a animated:YES completion:nil];
             return;
@@ -1296,7 +1366,14 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         outData = [NSJSONSerialization dataWithJSONObject:parsed options:NSJSONWritingPrettyPrinted error:nil];
     } else if (_rootDict) {
         [self syncTextFieldsIntoDict];
-        outData = [NSJSONSerialization dataWithJSONObject:_rootDict options:NSJSONWritingPrettyPrinted error:nil];
+        if ([NSJSONSerialization isValidJSONObject:_rootDict]) {
+            outData = [NSJSONSerialization dataWithJSONObject:_rootDict options:NSJSONWritingPrettyPrinted error:nil];
+        } else {
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Giá trị không hợp lệ" message:@"Một trường số vượt giới hạn JSON hợp lệ. Hãy kiểm tra lại." preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+            [self presentViewController:a animated:YES completion:nil];
+            return;
+        }
     }
     if (!outData.length) return;
     @try {
@@ -4529,17 +4606,19 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         return;
     }
     SDVModConfigEditorController *ed = [SDVModConfigEditorController new];
-    ed.modName = m[@"name"] ?: m[@"cleanFolder"];
+    NSString *savedModName = [(m[@"name"] ?: m[@"cleanFolder"] ?: @"Mod") copy];
+    ed.modName = savedModName;
     ed.configPath = cfgPath;
     __weak typeof(self) weakSelf = self;
     ed.onSaved = ^{
         __strong typeof(weakSelf) s = weakSelf;
         if (!s) return;
-        s->_message = [NSString stringWithFormat:@"Đã lưu config.json của %@! Mở lại game nếu Mod cần nạp lại cấu hình từ đầu.", ed.modName];
+        s->_message = [NSString stringWithFormat:@"Đã lưu config.json của %@! Mở lại game nếu Mod cần nạp lại cấu hình từ đầu.", savedModName];
         s->_messageIsError = NO;
         [s renderAll:NO];
     };
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:ed];
+    nav.navigationBarHidden = YES;
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
     [self presentSafely:nav];
 }
@@ -4987,6 +5066,10 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
                 unpack(u, sub);
             } @finally {
                 if (scoped) [u stopAccessingSecurityScopedResource];
+                NSString *up = u.path ?: @"";
+                if ([up containsString:@"/tmp/"] || [up containsString:@"/Inbox/"] || [up containsString:@"-Inbox/"]) {
+                    sdvRemoveItemQuiet(up);
+                }
             }
             [self->_stagedFiles addObject:u.lastPathComponent ?: @"mod.zip"];
         }

@@ -66,6 +66,7 @@ namespace SDVMobileControls
         private int _popupBundlePerPurchase = 1;
         private bool _popupCanAfford = true;
         private IList<Item> _cachedCraftExtraItems;
+        private readonly Dictionary<string, int> _craftIngHaveCache = new Dictionary<string, int>(StringComparer.Ordinal);
         private string _wrapCacheText;
         private int _wrapCacheMaxW;
         private float _wrapCacheScale;
@@ -167,6 +168,7 @@ namespace SDVMobileControls
             _popupStock = ShopMenu.infiniteStock;
             _popupBundlePerPurchase = 1;
             _cachedCraftExtraItems = null;
+            _craftIngHaveCache.Clear();
             _popSliderTouchId = -1;
             _popHoldTouchId = -1;
             _popHoldDelta = 0;
@@ -221,6 +223,7 @@ namespace SDVMobileControls
             int craftable = 0;
             IList<Item> matItems = GetContainerItemsList(cp._materialContainers);
             _cachedCraftExtraItems = matItems;
+            _craftIngHaveCache.Clear();
             try { craftable = recipe.getCraftableCount(matItems); } catch { craftable = 0; }
             if (craftable <= 0)
             {
@@ -302,6 +305,7 @@ namespace SDVMobileControls
         {
             _touchId = -1;
             _isDragging = false;
+            _dragHoverCacheValid = false;
             _isShopScrolling = false;
             _isShopThumbDragging = false;
             _shopSwipeInCatalog = false;
@@ -965,6 +969,10 @@ namespace SDVMobileControls
                     {
                         shop.itemPriceAndStock?.Remove(_popupSaleItem);
                         shop.forSale?.Remove(_popupSaleItem);
+                        int maxIdx = Math.Max(0, (shop.forSale?.Count ?? 0) - 4);
+                        if (shop.currentItemIndex > maxIdx)
+                            shop.currentItemIndex = maxIdx;
+                        ShopSetScrollBarMethod?.Invoke(shop, null);
                     }
                     catch { }
                 }
@@ -1358,10 +1366,15 @@ namespace SDVMobileControls
                     {
                         if (dstInv == srcInv && dstSlot == srcSlot)
                         {
-                            // Fast thumb wobble on a Chest slot -> recover cleanly as a 1-tap transfer!
+                            // Fast thumb wobble on a Chest or Backpack slot -> recover cleanly as a tap!
                             if (isChestMenu && ownerMenu is ItemGrabMenu grabRecover && heldSec < 0.28)
                             {
                                 ExecuteChestTapTransfer(grabRecover, playerInv, chestInv, srcInv, srcSlot, item);
+                            }
+                            else if (!isChestMenu && heldSec < 0.25 && item != null)
+                            {
+                                _selectedBagInv = srcInv;
+                                _selectedBagSlot = srcSlot;
                             }
                             return true;
                         }
@@ -1892,6 +1905,29 @@ namespace SDVMobileControls
             }
             else
             {
+                // CRITICAL: Restore detached full-stack item back into source slot when destination is full!
+                if (detachedFullStack && moving != null)
+                {
+                    moving.Stack = curStack;
+                    bool restored = false;
+                    try
+                    {
+                        if (srcInv != null && srcSlot >= 0 && srcSlot < srcInv.actualInventory.Count && IsSlotUnlocked(srcInv, srcSlot))
+                        {
+                            SetItemAt(srcInv, srcSlot, moving);
+                            restored = ReferenceEquals(GetItemAt(srcInv, srcSlot), moving);
+                        }
+                    }
+                    catch { restored = false; }
+                    if (!restored && Game1.player != null)
+                    {
+                        Item rem = Game1.player.addItemToInventory(moving);
+                        if (rem != null)
+                        {
+                            try { Game1.createItemDebris(rem, Game1.player.getStandingPosition(), Game1.player.FacingDirection); } catch { }
+                        }
+                    }
+                }
                 try { Game1.playSound("cancel"); } catch { }
             }
         }
@@ -2356,7 +2392,7 @@ namespace SDVMobileControls
                         if (_dragHoverSlotUi.IsEmpty && grab != null)
                         {
                             InventoryMenu targetDropInv = null;
-                            if (_dragSrcInv == grab.inventory && (grab.reverseGrab || grab.shippingBin) && grab.ItemsToGrabMenu != null && IsPointInInventoryPanel(grab.ItemsToGrabMenu, uiHover, 26))
+                            if (_dragSrcInv == grab.inventory && CanDepositIntoGrabMenu(grab) && grab.ItemsToGrabMenu != null && IsPointInInventoryPanel(grab.ItemsToGrabMenu, uiHover, 26))
                                 targetDropInv = grab.ItemsToGrabMenu;
                             else if (_dragSrcInv == grab.ItemsToGrabMenu && grab.inventory != null && IsPointInInventoryPanel(grab.inventory, uiHover, 26))
                                 targetDropInv = grab.inventory;
@@ -2415,11 +2451,32 @@ namespace SDVMobileControls
             if (sb == null || salable == null || slotBox.Width <= 0 || slotBox.Height <= 0)
                 return;
 
-            // Zero-flush direct SpriteBatch draw: Item.drawInMenu centers its sprite at location + (32, 32)!
-            // Eliminates 3x SpriteBatch.End()/Begin() GPU flushes per frame during Backpack/Chest drag-and-drop!
-            Vector2 iconPos = new Vector2(slotBox.Center.X - 32f, slotBox.Center.Y - 32f);
-            float scale = Math.Clamp((slotBox.Width * 0.86f) / 64f, 0.45f, 2.2f);
-            try { salable.drawInMenu(sb, iconPos, scale, alpha, 0.90f, stackDraw, Color.White, drawShadow: true); } catch { }
+            // Scale via Matrix (X/Y only, Z=1) so WateringCan water bar, stack digits, quality stars & dagger offsets scale cleanly on Retina!
+            float slotScale = Math.Clamp((slotBox.Width * 0.88f) / 64f, 0.45f, 2.2f);
+            float padX = (slotBox.Width - 64f * slotScale) * 0.5f;
+            float padY = (slotBox.Height - 64f * slotScale) * 0.5f;
+            Vector2 drawPos = new Vector2((slotBox.X + padX) / slotScale, (slotBox.Y + padY) / slotScale);
+            bool switched = false;
+            try
+            {
+                sb.End();
+                sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null, Matrix.CreateScale(slotScale, slotScale, 1f));
+                switched = true;
+                salable.drawInMenu(sb, drawPos, 1f, alpha, 0.90f, stackDraw, Color.White, drawShadow: true);
+            }
+            catch { }
+            finally
+            {
+                if (switched)
+                {
+                    try
+                    {
+                        sb.End();
+                        sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null);
+                    }
+                    catch { }
+                }
+            }
         }
 
         private void DrawStardewPixelPopup(SpriteBatch sb, Texture2D pixel, int vpW, int vpH)
@@ -2739,7 +2796,11 @@ namespace SDVMobileControls
 
                 string rawId = kv.Key;
                 int need = kv.Value * Math.Max(1, _popupQty);
-                int have = CountMatchingCraftIngredients(rawId, extraItems);
+                if (!_craftIngHaveCache.TryGetValue(rawId, out int have))
+                {
+                    have = CountMatchingCraftIngredients(rawId, extraItems);
+                    _craftIngHaveCache[rawId] = have;
+                }
 
                 // Native Stardew sub-box behind each ingredient row (automatically themed by Cat Valley UI & UI mods!)
                 PixelUi.DrawNativeSubBox(sb, pixel, new Rectangle(cx, cy + 1, cellW, cellH - 3), Color.White, 0.88f);
@@ -2865,7 +2926,7 @@ namespace SDVMobileControls
                         {
                             int energy = obj.staminaRecoveredOnConsumption();
                             int health = obj.healthRecoveredOnConsumption();
-                            stats = $"+{energy} NL  +{health} Mau";
+                            stats = $"+{energy} NL  +{health} Máu";
                         }
                         int sell = 0;
                         try { sell = obj.sellToStorePrice(); } catch { }

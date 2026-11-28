@@ -358,6 +358,7 @@ namespace SDVMobileControls
         private int _safeRightPx;
         private int _saverFrameCounter;
         private bool _wasNativeGardenOpen;
+        private int _lastNativeGardenResumeSeq;
 
         // Safe periodic AutoSave state (default OFF, skips combat/mines/moving)
         private double _lastAutoSaveSec = -1;
@@ -475,6 +476,14 @@ namespace SDVMobileControls
             _junimoHoveredSlot = null;
             _dlgHoverMenu = null;
             _dlgHoveredIdx = -1;
+            _autoToolPrevSlot = -1;
+            _autoToolRestoreTimer = 0;
+            _pendingWeaponSpecTicks = 0;
+            _wasFishNibbling = false;
+            _titleClickPulseFrames = 0;
+            _gameMenuModClickPulseFrames = 0;
+            _saveToastText = null;
+            _saveToastUntil = 0;
         }
 
         public void OnGameSaved()
@@ -1669,9 +1678,11 @@ namespace SDVMobileControls
                 _wasNativeGardenOpen = true;
                 return;
             }
-            if (_wasNativeGardenOpen)
+            int curResumeSeq = ModEntry.GetNativeGardenResumeSeq();
+            if (_wasNativeGardenOpen || curResumeSeq != _lastNativeGardenResumeSeq)
             {
                 _wasNativeGardenOpen = false;
+                _lastNativeGardenResumeSeq = curResumeSeq;
                 try { GameRunner.instance?.ResetElapsedTime(); } catch { }
             }
 
@@ -1985,13 +1996,14 @@ namespace SDVMobileControls
                 return true;
             try
             {
-                if (Game1.player != null && Game1.player.addItemToInventoryBool(mwi.heldItem))
+                // Try returning to the original tapped slot first before falling back to first empty slot!
+                if (fallbackUi.X > 0 || fallbackUi.Y > 0)
+                    mwi.receiveLeftClick(fallbackUi.X, fallbackUi.Y, false);
+                if (mwi.heldItem != null && Game1.player != null && Game1.player.addItemToInventoryBool(mwi.heldItem))
                 {
                     mwi.heldItem = null;
                     return true;
                 }
-                if (fallbackUi.X > 0 || fallbackUi.Y > 0)
-                    mwi.receiveLeftClick(fallbackUi.X, fallbackUi.Y, false);
                 if (mwi.heldItem != null && Game1.player != null)
                 {
                     Game1.createItemDebris(mwi.heldItem, Game1.player.getStandingPosition(), Game1.player.FacingDirection, Game1.currentLocation);
@@ -5075,7 +5087,10 @@ namespace SDVMobileControls
                     int hdx = Math.Abs(hw.TilePoint.X - holdTarget.X);
                     int hdy = Math.Abs(hw.TilePoint.Y - holdTarget.Y);
                     int hCheb = Math.Max(hdx, hdy);
-                    bool inHoldReach = (hCheb == 1) || (hCheb == 0 && (hw.CurrentTool is WateringCan || hw.CurrentTool is MeleeWeapon));
+                    Tool effectiveHoldTool = (curHoldIntent.PreferredToolSlot >= 0 && curHoldIntent.PreferredToolSlot < hw.Items.Count)
+                        ? hw.Items[curHoldIntent.PreferredToolSlot] as Tool
+                        : hw.CurrentTool;
+                    bool inHoldReach = (hCheb == 1) || (hCheb == 0 && (effectiveHoldTool is WateringCan || effectiveHoldTool is MeleeWeapon));
 
                     if (inHoldReach)
                     {
@@ -6689,34 +6704,49 @@ namespace SDVMobileControls
                 }
             }
 
-            // Lookahead Path Smoothing: aim along collinear straight runs (up to 3 tiles ahead)
-            // and gently round open L-corners so movement glides smoothly instead of snapping tile-by-tile!
+            // Lookahead Path Smoothing:
+            // 1) Straight-run lookahead ONLY when farmer is ALREADY aligned with (sdx, sdy) & within 16px perpendicular (never skips L-corners!).
+            // 2) Mild open-corner rounding ONLY when unmounted and BOTH orthogonal bridge tiles are walkable!
             Vector2 aimTarget = wpCenter;
             if (_pathIdx + 1 < _path.Count)
             {
                 Point next1 = _path[_pathIdx + 1];
                 int sdx = next1.X - wp.X;
                 int sdy = next1.Y - wp.Y;
-                int lookIdx = _pathIdx;
-                int maxLook = Math.Min(_path.Count - 1, _pathIdx + 3);
-                while (lookIdx < maxLook)
+                Point pt = who.TilePoint;
+                int pdx = Math.Sign(wp.X - pt.X);
+                int pdy = Math.Sign(wp.Y - pt.Y);
+                bool alignedWithRun = (sdx != 0 || sdy != 0) && ((pdx == sdx && pdy == sdy) || pt == wp);
+                if (alignedWithRun)
                 {
-                    Point a = _path[lookIdx];
-                    Point b = _path[lookIdx + 1];
-                    if (b.X - a.X == sdx && b.Y - a.Y == sdy)
-                        lookIdx++;
-                    else
-                        break;
+                    float perpDist = (sdx == 0) ? Math.Abs(playerCenter.X - wpCenter.X)
+                                   : (sdy == 0) ? Math.Abs(playerCenter.Y - wpCenter.Y)
+                                   : Math.Abs((playerCenter.X - wpCenter.X) * sdy - (playerCenter.Y - wpCenter.Y) * sdx) * 0.7071f;
+                    if (perpDist > 16f)
+                        alignedWithRun = false;
                 }
-                if (lookIdx > _pathIdx)
+
+                if (alignedWithRun)
                 {
-                    Point farWp = _path[lookIdx];
-                    aimTarget = new Vector2(farWp.X * 64f + 32f, farWp.Y * 64f + 32f);
+                    int lookIdx = _pathIdx;
+                    int maxLook = Math.Min(_path.Count - 1, _pathIdx + 3);
+                    while (lookIdx < maxLook)
+                    {
+                        Point a = _path[lookIdx];
+                        Point b = _path[lookIdx + 1];
+                        if (b.X - a.X == sdx && b.Y - a.Y == sdy)
+                            lookIdx++;
+                        else
+                            break;
+                    }
+                    if (lookIdx > _pathIdx)
+                    {
+                        Point farWp = _path[lookIdx];
+                        aimTarget = new Vector2(farWp.X * 64f + 32f, farWp.Y * 64f + 32f);
+                    }
                 }
-                else if (diff.LengthSquared() <= 40f * 40f && Game1.currentLocation != null)
+                else if (!who.isRidingHorse() && diff.LengthSquared() <= 36f * 36f && Game1.currentLocation != null)
                 {
-                    // Mild corner-rounding blend ONLY if both orthogonal bridge tiles between player & next1 are walkable (never clips corners!)
-                    Point pt = who.TilePoint;
                     if (Math.Abs(next1.X - pt.X) <= 1 && Math.Abs(next1.Y - pt.Y) <= 1 &&
                         PathFinder.IsTileWalkable(Game1.currentLocation, next1.X, pt.Y, who) &&
                         PathFinder.IsTileWalkable(Game1.currentLocation, pt.X, next1.Y, who))

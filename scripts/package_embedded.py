@@ -44,10 +44,10 @@ def prepare_binary(path, dependency=None, sig_capacity=128*1024):
             length = (24+len(name)+7) & ~7
             commands.extend(struct.pack("<6I", 12,length,24,0,0x10000,0x10000)+name.ljust(length-24,b"\0"))
             count += 1
+    # Scale code-signature capacity dynamically for large Hybrid AOT binaries (~42 MB+ needs >600 KB!)
+    min_needed = (((len(data) // 4096) + 128) * 80 + 65536 + 16383) & ~16383
     if sig is None:
         offset = (len(data)+15) & ~15
-        # Scale code-signature capacity dynamically for large Hybrid AOT binaries (~42 MB+ needs >600 KB!)
-        min_needed = (((len(data) // 4096) + 128) * 80 + 65536 + 16383) & ~16383
         capacity = max(sig_capacity, min_needed)
         data.extend(bytes(offset+capacity-len(data)))
         commands.extend(struct.pack("<4I",29,16,offset,capacity))
@@ -57,6 +57,17 @@ def prepare_binary(path, dependency=None, sig_capacity=128*1024):
         n = len(data)-struct.unpack_from("<Q", data, linkedit+40)[0]
         struct.pack_into("<Q",data,linkedit+32,(n+16383) & ~16383)
         struct.pack_into("<Q",data,linkedit+48,n)
+    else:
+        off, old_cap = struct.unpack_from("<2I", data, sig + 8)
+        capacity = max(sig_capacity, min_needed)
+        if off + old_cap == len(data) and old_cap < capacity:
+            if linkedit is None:
+                raise ValueError("Missing link-edit segment")
+            data.extend(bytes(capacity - old_cap))
+            struct.pack_into("<I", data, sig + 12, capacity)
+            n = len(data) - struct.unpack_from("<Q", data, linkedit + 40)[0]
+            struct.pack_into("<Q", data, linkedit + 32, (n + 16383) & ~16383)
+            struct.pack_into("<Q", data, linkedit + 48, n)
     if end + len(commands) > min(sections) or any(data[end:end+len(commands)]):
         raise ValueError("Insufficient reserved load-command space")
     data[end:end+len(commands)] = commands
@@ -72,6 +83,7 @@ def validate_macho(data, label, is_dylib=False, require_chained=True):
     segs = []
     has_chained = False
     has_sig = False
+    sig_off = None
     for _ in range(ncmds):
         cmd, sz = struct.unpack_from("<II", data, pos)
         if cmd == 0xe and is_dylib:
@@ -80,8 +92,10 @@ def validate_macho(data, label, is_dylib=False, require_chained=True):
             has_chained = True
         if cmd == 0x1d:
             off, csz = struct.unpack_from("<2I", data, pos + 8)
+            assert off % 16 == 0, f"{label}: LC_CODE_SIGNATURE offset {hex(off)} not 16-byte aligned!"
             assert off + csz == len(data), f"{label}: LC_CODE_SIGNATURE end {hex(off+csz)} != filelen {hex(len(data))}"
             has_sig = True
+            sig_off = off
         if cmd == 0x19:
             seg = data[pos+8:pos+24].rstrip(b"\0").decode()
             va, vs, fo, fs = struct.unpack_from("<4Q", data, pos + 24)
@@ -98,8 +112,8 @@ def validate_macho(data, label, is_dylib=False, require_chained=True):
         assert a[1] + a[2] == b[1], f"{label}: VM gap between {a[0]} ({hex(a[1]+a[2])}) and {b[0]} ({hex(b[1])})"
     if require_chained:
         assert has_chained, f"{label}: missing LC_DYLD_CHAINED_FIXUPS"
-    assert has_sig, f"{label}: missing LC_CODE_SIGNATURE"
-    assert bytes.fromhex("fade0cc0") in data, f"{label}: missing SuperBlob signature"
+    assert has_sig and sig_off is not None, f"{label}: missing LC_CODE_SIGNATURE"
+    assert data[sig_off:sig_off+4] == bytes.fromhex("fade0cc0"), f"{label}: missing CSMAGIC_EMBEDDED_SIGNATURE at LC_CODE_SIGNATURE offset {hex(sig_off)}"
 
 
 def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_dll=None, launcher_only=False, use_scene=True, min_ios="14.0", smapi_from=None):
@@ -164,7 +178,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         prepare_binary(fw/FRAMEWORK, sig_capacity=48*1024)
         (fw/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable=FRAMEWORK,
             CFBundleName=FRAMEWORK,CFBundleIdentifier="dev.stardewmobile.gardenkit",
-            CFBundlePackageType="FMWK",CFBundleVersion="113",CFBundleShortVersionString="1.1.3",
+            CFBundlePackageType="FMWK",CFBundleVersion="114",CFBundleShortVersionString="1.1.4",
             MinimumOSVersion=min_ios,CFBundleSupportedPlatforms=["iPhoneOS"])))
         # Remove stale debug get-task-allow archived-expanded-entitlements.xcent (can conflict with Enterprise/TXM signers on iOS 26/27)
         stale_xcent = app / "archived-expanded-entitlements.xcent"
@@ -199,8 +213,10 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
                 raise FileNotFoundError(f"Missing patched MonoGame.Framework.dll (v7-monogame.dll) beside {host_dll}")
         if touch_dll:
             td = Path(touch_dll).read_bytes()
-            (app/"Mods"/"SDViOSTouchControls"/"SDViOSTouchControls.dll").write_bytes(td)
-            (app/"Mods"/"SDViOSTouchControls"/"SDViOSTouchControlsMod.dll").write_bytes(td)
+            tc_dir = app/"Mods"/"SDViOSTouchControls"
+            tc_dir.mkdir(parents=True, exist_ok=True)
+            (tc_dir/"SDViOSTouchControls.dll").write_bytes(td)
+            (tc_dir/"SDViOSTouchControlsMod.dll").write_bytes(td)
         if lidgren_dll:
             ld_bytes = Path(lidgren_dll).read_bytes()
             (fw/"Lidgren.Network.dll").write_bytes(ld_bytes)
@@ -208,15 +224,17 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
                 (app/"BundledGame"/"Lidgren.Network.dll").write_bytes(ld_bytes)
         prepare_binary(app/"SDViOS", f"@rpath/{FRAMEWORK}.framework/{FRAMEWORK}", sig_capacity=128*1024)
         info = plistlib.loads((app/"Info.plist").read_bytes())
+        ls_env = dict(info.get("LSEnvironment") or {})
+        ls_env["MONO_GC_PARAMS"] = "nursery-size=4m,evacuation-threshold=66"
         info.update(
             MinimumOSVersion=min_ios,
-            CFBundleShortVersionString="1.1.3",
-            CFBundleVersion="1.1.3",
+            CFBundleShortVersionString="1.1.4",
+            CFBundleVersion="1.1.4",
             UIFileSharingEnabled=True,
             LSSupportsOpeningDocumentsInPlace=True,
             UIApplicationSupportsIndirectInputEvents=True,
             NSPhotoLibraryUsageDescription="Garden Launcher cần truy cập Thư viện Ảnh/Video khi bạn đính kèm ảnh chụp màn hình hoặc video minh họa vào báo lỗi.",
-            LSEnvironment={"MONO_GC_PARAMS": "nursery-size=4m,soft-heap-limit=384m,evacuation-threshold=66"},
+            LSEnvironment=ls_env,
             NSLocalNetworkUsageDescription="Stardew Mobile cần quyền mạng cục bộ để tạo phòng (Host) và kết nối chơi chung Co-op qua LAN / IP trực tiếp.",
             NSBonjourServices=["_stardew._udp", "_lidgren._udp"],
             NSAppTransportSecurity={

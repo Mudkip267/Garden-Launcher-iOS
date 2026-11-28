@@ -330,6 +330,9 @@ namespace SDVMobileControls
             Reload(force: false);
         }
 
+        // Preserves native-only config keys (e.g. aurora, respectmute) written by UiConfig.m so C# Save() never wipes them!
+        private readonly Dictionary<string, string> _preservedNativeKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         public void Reload(bool force)
         {
             try
@@ -462,6 +465,10 @@ namespace SDVMobileControls
                         case "ckey":
                             TryParseCustomKey(v);
                             break;
+                        default:
+                            if (!string.IsNullOrEmpty(k))
+                                _preservedNativeKeys[k] = v;
+                            break;
                     }
                 }
 
@@ -567,12 +574,20 @@ namespace SDVMobileControls
                 sb.AppendLine($"topbar_x={F(TopBarX)}");
                 sb.AppendLine($"topbar_y={F(TopBarY)}");
 
+                foreach (var kv in _preservedNativeKeys)
+                {
+                    if (!string.IsNullOrEmpty(kv.Key))
+                        sb.AppendLine($"{kv.Key}={kv.Value}");
+                }
+
                 foreach (var b in CustomKeys)
                 {
                     sb.AppendLine($"ckey={b.Id}|{SanitizeLabel(b.Label)}|{b.KeyCode}|{F(b.X)}|{F(b.Y)}|{F(b.W)}|{F(b.H)}");
                 }
 
-                File.WriteAllText(_path, sb.ToString());
+                string tmpPath = _path + ".tmp";
+                File.WriteAllText(tmpPath, sb.ToString());
+                File.Move(tmpPath, _path, overwrite: true);
                 _lastWriteUtc = File.GetLastWriteTimeUtc(_path);
                 Revision++;
             }

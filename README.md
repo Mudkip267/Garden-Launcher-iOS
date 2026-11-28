@@ -4,7 +4,7 @@
   <p><b>Launcher &amp; Mod Manager cho Stardew Valley PC 1.6.15 trên iOS &amp; iPadOS</b></p>
 
   <p>
-    <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.3"><img src="https://img.shields.io/badge/Version-v1.1.3-2ea44f?style=flat-square" alt="Version v1.1.3" /></a>
+    <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.4"><img src="https://img.shields.io/badge/Version-v1.1.4-2ea44f?style=flat-square" alt="Version v1.1.4" /></a>
     <a href="https://discord.gg/tuTKv9xQ2Z"><img src="https://img.shields.io/badge/Discord-Vườn%20Bách%20Thú-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord Server" /></a>
     <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-14%20–%2027+-007aff?style=flat-square&logo=apple&logoColor=white" alt="iOS & iPadOS 14-27+" />
     <img src="https://img.shields.io/badge/SMAPI-4.5.2-6f42c1?style=flat-square" alt="SMAPI 4.5.2" />
@@ -19,16 +19,21 @@
 
 ---
 
-## 📥 Tải xuống (`v1.1.3`)
+## 📥 Tải xuống (`v1.1.4`)
 
 | Thiết bị | Phiên bản IPA | Tải về |
 | :--- | :--- | :---: |
-| **iOS / iPadOS 14 – 18** | `Garden-Launcher-1.1.3-iOS14-18.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.3/Garden-Launcher-1.1.3-iOS14-18.ipa) |
-| **iOS / iPadOS 26 – 27+** | `Garden-Launcher-1.1.3-iOS26-27.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.3/Garden-Launcher-1.1.3-iOS26-27.ipa) |
+| **iOS / iPadOS 14 – 18** | `Garden-Launcher-1.1.4-iOS14-18.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS14-18.ipa) |
+| **iOS / iPadOS 26 – 27+** | `Garden-Launcher-1.1.4-iOS26-27.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS26-27.ipa) |
 
 ---
 
-## ✨ Điểm mới nổi bật trong `v1.1.3`, `v1.1.2` & `v1.1.1`
+## ✨ Điểm mới nổi bật trong `v1.1.4`, `v1.1.3` & `v1.1.2`
+
+- **🛡️ Đại Tu Tổng Thể & Kiểm Định Thực Chiến `v1.1.4` — Vá 20+ Lỗi Lõi C#, IL Engine, Native iOS & Packager:**
+  - **Bảo toàn 100% vật phẩm, Save & dữ liệu Mod:** Chặn mất đồ vĩnh viễn khi kéo vật phẩm từ Balô vào Rương đầy (`TransferQuantityBetweenInventories` hoàn trả về đúng ô gốc); sửa nhánh `libarchive` bị ngắt sớm trong `importGameDataZip` giúp giải nén mượt mọi file `.ZIP` Deflate64 đóng gói trên Windows; không xóa Save gốc khi sao lưu thất bại ở `sdvMigrateLegacyDocumentsSaves`, tăng vùng đọc `SaveGameInfo` lên `256 KB` cho Save mod lớn và giữ an toàn bản mod tắt tạm `.FolderName` trong `History.m` đến khi cài mới hoàn tất.
+  - **Sửa 6 lỗi lõi Engine `0% JIT` (`v7` IL Patcher):** Khắc phục `Pure Gamepad Mode` vô tình nhảy qua vá APFS không phân biệt chữ hoa/thường (khôi phục **1.174 đường dẫn `Assets/` của Stardew Valley Expanded** cùng `OpenStream`/OOM GC/câu cá); hoàn thiện `AudioEngine.GetCategoryIndex` theo `_categoryLookup` thật để nhạc/âm thanh Mod (`SVE`, `UI Info Suite 2`) tuân theo thanh âm lượng Nhạc/SFX và dùng `SoundEffect.GetPooledInstance(true)` không cắt âm; thu hẹp VSync Snap về `1.2ms` (tối đa 1 lần/tick) tránh tăng tốc game trên màn hình **120Hz ProMotion**; chặn rò rỉ tay cầm vật lý qua `GamePad.PlatformGetState` khi mở Mod Garden/chế độ cảm ứng; bỏ lệnh `GC.Collect(2)` lặp đôi thừa và tăng cường dấu vân tay `v114|` kiểm tra đủ file vào/ra.
+  - **Chạm đi A\*, Auto-Tool 1.6, Bàn phím/Tay cầm & Trình sửa `config.json`:** Chống cắt góc tường/hàng rào trong `StepPathFollower`; sửa Auto-Tool chọn đúng Rìu cho Cây Khổng Lồ (`GiantCrop`), Cuốc cho Gừng Dại, Tương tác cho Bẫy Cua / Cổng Rào / Cây ngày 1 đã bón phân; sửa khóa bàn phím/tay cầm khi bật `/pause`; sửa trình chỉnh sửa `config.json` xử lý đúng giá trị `null`, dấu phẩy thập phân, tắt Smart Quotes làm hỏng JSON, chặn crash JSON fragment và gỡ thanh điều hướng kép; lưu bền vững công tắc nền **Aurora**, tối ưu RAM HUD `60Hz` trên ProMotion, đồng bộ nút *Dọn RAM ngay* với `MapRamOptimizer` và nâng cấp bảo mật `BugReportWorker v2.2` (giới hạn tốc độ theo IP, chống ZIP bomb/ZIP64, hỗ trợ HEVC/HEIC, khóa `@everyone`).
 
 - **🛠️ Bản Vá Khẩn Cấp `v1.1.3` (`#GL-HCV3WF` & `#GL-MBJTCP`) — Sửa Dứt Điểm Lỗi Âm Thanh `UI Info Suite 2` / `SVE`, Lỗi Thứ Tự `GameLaunched` Của `Content Patcher`/`FTM` & Chẩn Đoán Mod Chính Xác:**
   - **Sửa triệt để `FieldAccessException` trong `SoundBank.AddCue` & `MethodAccessException` tiềm ẩn trong `CopyFromTexture` (`#GL-HCV3WF`):** Mở quyền truy cập nội bộ (`internal`) và gỡ cờ `initonly` cho các trường `XactSound._volume`, `_cueVolume`, `_useReverb`, `_categoryID` (khôi phục 100% âm thanh tùy chỉnh `Data/AudioChanges` của **Stardew Valley Expanded** và sự kiện `GameLaunched` của **UI Info Suite 2 v2.3.7**); đồng thời mở quyền nội bộ `Texture.DeleteGLTexture` để đổi kích thước texture HD trong `Texture2D.CopyFromTexture` an toàn tuyệt đối và bổ sung bộ kiểm định tự động **0 lỗi truy cập private IL** vào quy trình build.
@@ -114,8 +119,8 @@ dotnet build ModGarden\SDVMobileControls\SDVMobileControls.csproj -c Release
 powershell -ExecutionPolicy Bypass -File scripts\patch_perf_v7.ps1
 
 # 3. Đóng gói 2 bản IPA sạch (iOS / iPadOS 26–27+ & iOS / iPadOS 14–18)
-python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios26 zsign.exe dist\Garden-Launcher-1.1.3-iOS26-27.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --min-ios=16.0
-python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios14 zsign.exe dist\Garden-Launcher-1.1.3-iOS14-18.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --no-scene --min-ios=14.0
+python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios26 zsign.exe dist\Garden-Launcher-1.1.4-iOS26-27.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --min-ios=16.0
+python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios14 zsign.exe dist\Garden-Launcher-1.1.4-iOS14-18.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --no-scene --min-ios=14.0
 ```
 
 </details>

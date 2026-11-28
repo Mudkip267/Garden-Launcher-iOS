@@ -265,9 +265,7 @@ namespace SDVMobileControls
                     string dst = Path.Combine(targetSaveDir, fn);
                     string tmp = dst + ".restore_tmp";
                     File.Copy(src, tmp, overwrite: true);
-                    if (File.Exists(dst))
-                        File.Delete(dst);
-                    File.Move(tmp, dst);
+                    File.Move(tmp, dst, overwrite: true);
                 }
 
                 // 2. Restore snapshot quicksave.json (or synthesize clean morning/slot state and NEVER leave a stale newer liveQs!)
@@ -280,7 +278,9 @@ namespace SDVMobileControls
                     }
                     else
                     {
-                        string synthJson = $"{{\"SaveFolderName\":\"{slot.SaveFolderName}\",\"TimeOfDay\":{Math.Max(600, slot.TimeOfDay)},\"Health\":{Math.Max(1, slot.Health)},\"Stamina\":{Math.Max(1, slot.Stamina)},\"MineLevel\":{slot.MineLevel},\"TimestampText\":\"{slot.FormatGameTime()}\"}}";
+                        string escFolder = (slot.SaveFolderName ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+                        string escTime = (slot.FormatGameTime() ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+                        string synthJson = $"{{\"SaveFolderName\":\"{escFolder}\",\"TimeOfDay\":{Math.Max(600, slot.TimeOfDay)},\"Health\":{Math.Max(1, slot.Health)},\"Stamina\":{Math.Max(1, slot.Stamina)},\"MineLevel\":{slot.MineLevel},\"TimestampText\":\"{escTime}\"}}";
                         File.WriteAllText(liveQs, synthJson, Encoding.UTF8);
                     }
                     bridge.InvalidateQuickSaveCache();

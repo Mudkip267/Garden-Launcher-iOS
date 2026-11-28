@@ -37,12 +37,15 @@ static volatile sig_atomic_t gSdvCrashHandled = 0;
 // Async-signal-safe 16-line boot/SMAPI ring buffer for native crash diagnostics (credit @Mudkip267)
 static char gSdvRecentBootLines[16][256];
 static volatile uint32_t gSdvRecentBootIdx = 0;
+// Writer-only lock (NEVER acquired by sdvSignalCrashHandler so crash handler stays 100% lock-free & signal-safe!)
+static os_unfair_lock gRecentBootWriterLock = OS_UNFAIR_LOCK_INIT;
 
 // ---- Live Real-Time Boot Progress Telemetry (fed directly on Main Thread by SDViOS.dll & SDVMobileControls!) ----
 static os_unfair_lock gBootTelLock = OS_UNFAIR_LOCK_INIT;
 static volatile int32_t gSdvBootDone = 0;
 static volatile int32_t gBootDisplayLinkLive = 0;
 static volatile int32_t gSdvGardenOpenFlag = 0;
+static volatile int32_t gSdvGardenResumeSeq = 0;
 static volatile int32_t gSdvMultiplayerActive = 0;
 static __weak CADisplayLink *gSdvGameDisplayLink = nil;
 static BOOL gSdvPausedGameLinkForGarden = NO;
@@ -68,6 +71,11 @@ static void sdvApplyGameDisplayLinkPauseForGarden(BOOL gardenOpen) {
 __attribute__((visibility("default")))
 int32_t sdv_is_garden_open(void) {
     return __atomic_load_n(&gSdvGardenOpenFlag, __ATOMIC_RELAXED);
+}
+
+__attribute__((visibility("default")))
+int32_t sdv_garden_resume_seq(void) {
+    return __atomic_load_n(&gSdvGardenResumeSeq, __ATOMIC_ACQUIRE);
 }
 
 __attribute__((visibility("default")))
@@ -127,7 +135,7 @@ static void sdvSignalCrashHandler(int sig, siginfo_t *info, void *ucontext) {
     (void)ucontext;
     if (gSdvCrashHandled) {
         signal(sig, SIG_DFL);
-        raise(sig);
+        if (sig == SIGABRT) raise(sig);
         return;
     }
     gSdvCrashHandled = 1;
@@ -159,7 +167,7 @@ static void sdvSignalCrashHandler(int sig, siginfo_t *info, void *ucontext) {
         void *frames[64];
         int count = backtrace(frames, 64);
         if (count > 0) backtrace_symbols_fd(frames, count, fd);
-        uint32_t curIdx = __atomic_load_n(&gSdvRecentBootIdx, __ATOMIC_RELAXED);
+        uint32_t curIdx = __atomic_load_n(&gSdvRecentBootIdx, __ATOMIC_ACQUIRE);
         if (curIdx > 0) {
             const char *rh = "Recent Boot/SMAPI Logs:\n";
             (void)write(fd, rh, strlen(rh));
@@ -180,7 +188,11 @@ static void sdvSignalCrashHandler(int sig, siginfo_t *info, void *ucontext) {
         close(fd);
     }
     signal(sig, SIG_DFL);
-    raise(sig);
+    // For hardware faults (SIGSEGV/SIGBUS/SIGILL/SIGFPE/SIGTRAP), returning re-executes the faulting
+    // instruction under SIG_DFL so Apple's .ips crash log preserves the exact faulting PC/register state!
+    if (sig == SIGABRT) {
+        raise(sig);
+    }
 }
 
 static NSUncaughtExceptionHandler *gPrevUncaughtHandler = NULL;
@@ -790,6 +802,11 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
     _lastCfgMtime = 0;
     _ecoFpsMode = 0;
     _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(onFrame:)];
+    if (@available(iOS 15.0, *)) {
+        _link.preferredFrameRateRange = CAFrameRateRangeMake(30, 60, 60);
+    } else {
+        _link.preferredFramesPerSecond = 60;
+    }
     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     [self refreshLabel];
 }
@@ -2464,6 +2481,7 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
 -(void)attachToGameWindows;
 -(void)showBootLoadingOverlayIfNeeded;
 -(void)dismissBootLoadingOverlayAnimated:(BOOL)animated;
+-(void)dismissBootLoadingOverlayAnimated:(BOOL)animated bootSucceeded:(BOOL)bootSucceeded;
 -(void)startHapticTimer;
 -(void)stopHapticTimer;
 @end
@@ -2504,6 +2522,8 @@ static void sdvExtSetGardenOpen(BOOL open);
                 [w isKindOfClass:SDVPassThroughWindow.class] ||
                 [w isKindOfClass:SDVKeyboardAlertWindow.class]) continue;
             if (w.windowLevel >= UIWindowLevelAlert || w.hidden || !w.rootViewController) continue;
+            NSString *wCls = NSStringFromClass(w.class) ?: @"";
+            if ([wCls hasPrefix:@"UITextEffects"] || [wCls hasPrefix:@"_UI"] || [wCls containsString:@"RemoteKeyboard"]) continue;
             NSString *rcName = NSStringFromClass(w.rootViewController.class) ?: @"";
             if ([rcName containsString:@"GameViewController"] || [rcName containsString:@"iOSGame"]) {
                 bestGameWin = w;
@@ -2734,22 +2754,34 @@ static void sdvExtSetGardenOpen(BOOL open);
 }
 
 -(void)onAudioRouteChange:(NSNotification *)n {
-    (void)n;
-    sdvEnsureAudioSession("route-change");
+    NSNumber *reason = n.userInfo[AVAudioSessionRouteChangeReasonKey];
+    if (reason && reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonCategoryChange) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
+        sdvEnsureAudioSession("route-change");
+    });
 }
 
 -(void)onSceneOrAppNotification {
     dispatch_async(dispatch_get_main_queue(), ^{
         [self endBackgroundSaveGuardIfNeeded];
+        BOOL gardenOpen = [self isGardenOpen];
         if (self.ramHudWindow && !self.ramHudWindow.hidden && [self.ramHudWindow.rootViewController isKindOfClass:SDVRamHudController.class]) {
-            [(SDVRamHudController *)self.ramHudWindow.rootViewController setMonitoringPaused:[self isGardenOpen]];
+            [(SDVRamHudController *)self.ramHudWindow.rootViewController setMonitoringPaused:gardenOpen];
+        }
+        if (gardenOpen) {
+            sdvApplyGameDisplayLinkPauseForGarden(YES);
         }
         sdvEnsureAudioSession("did-become-active");
         [self startHapticTimer];
         [self attachToGameWindows];
         // Re-apply shortly after activation so SDViOS AppDelegate.OnActivated never overrides respectMuteSwitch
+        // or unpauses the game CADisplayLink while Mod Garden is open (including iOS 14-18 without UIWindowScene!)
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(250 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
             sdvEnsureAudioSession("did-become-active-settled");
+            if ([self isGardenOpen]) {
+                sdvApplyGameDisplayLinkPauseForGarden(YES);
+            }
         });
     });
 }
@@ -3135,7 +3167,7 @@ static void sdvExtSetGardenOpen(BOOL open);
         sdvBootLogFmt([NSString stringWithFormat:@"[BOOT 6b] Dismissing startup loading screen (ready=%d, elapsed=%.1fs, mods=%d, packs=%d)", ready ? 1 : 0, elapsed, modsCnt, packsCnt]);
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.32 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            [weakSelf dismissBootLoadingOverlayAnimated:YES];
+            [weakSelf dismissBootLoadingOverlayAnimated:YES bootSucceeded:ready];
         });
         return;
     }
@@ -3144,13 +3176,22 @@ static void sdvExtSetGardenOpen(BOOL open);
 }
 
 -(void)dismissBootLoadingOverlayAnimated:(BOOL)animated {
+    [self dismissBootLoadingOverlayAnimated:animated bootSucceeded:NO];
+}
+
+-(void)dismissBootLoadingOverlayAnimated:(BOOL)animated bootSucceeded:(BOOL)bootSucceeded {
     self.bootLoadingDismissed = YES;
     gSdvBootDone = 1;
     [self.bootPollTimer invalidate];
     self.bootPollTimer = nil;
-    if (gSdvBootReadyPath[0]) unlink(gSdvBootReadyPath);
-    NSString *bootDocs = [fm() URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject.path;
-    if (bootDocs.length) sdvMarkHotPatchBootSucceeded(bootDocs);
+    if (gSdvBootReadyPath[0] && access(gSdvBootReadyPath, F_OK) == 0) {
+        bootSucceeded = YES;
+        unlink(gSdvBootReadyPath);
+    }
+    if (bootSucceeded) {
+        NSString *bootDocs = [fm() URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject.path;
+        if (bootDocs.length) sdvMarkHotPatchBootSucceeded(bootDocs);
+    }
 
     SDVPassThroughWindow *lw = self.loadingWindow;
     self.loadingWindow = nil;
@@ -3269,8 +3310,10 @@ static void sdvExtSetGardenOpen(BOOL open);
             pill.alpha = 0.0;
             pill.transform = CGAffineTransformMakeTranslation(0, 8);
         } completion:^(BOOL done) {
-            self.toastWindow.hidden = YES;
-            self.toastWindow = nil;
+            if (self.toastWindow == tw) {
+                self.toastWindow.hidden = YES;
+                self.toastWindow = nil;
+            }
         }];
     }];
 }
@@ -3384,6 +3427,9 @@ static void sdvExtSetGardenOpen(BOOL open);
     sdvExtSetGardenOpen(YES);
     __atomic_store_n(&gSdvGardenOpenFlag, 1, __ATOMIC_RELEASE);
     sdvApplyGameDisplayLinkPauseForGarden(YES);
+    if (self.ramHudWindow && [self.ramHudWindow.rootViewController isKindOfClass:SDVRamHudController.class]) {
+        [(SDVRamHudController *)self.ramHudWindow.rootViewController setMonitoringPaused:YES];
+    }
     sdvBootLog("[BOOT 7] Mod Garden overlay window opened");
 
     [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
@@ -3397,7 +3443,11 @@ static void sdvExtSetGardenOpen(BOOL open);
     self.gardenWindow = nil;
     sdvExtSetGardenOpen(NO);
     __atomic_store_n(&gSdvGardenOpenFlag, 0, __ATOMIC_RELEASE);
+    __atomic_fetch_add(&gSdvGardenResumeSeq, 1, __ATOMIC_RELEASE);
     sdvApplyGameDisplayLinkPauseForGarden(NO);
+    if (self.ramHudWindow && !self.ramHudWindow.hidden && [self.ramHudWindow.rootViewController isKindOfClass:SDVRamHudController.class]) {
+        [(SDVRamHudController *)self.ramHudWindow.rootViewController setMonitoringPaused:NO];
+    }
     [UIView animateWithDuration:0.16 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{
         gw.alpha = 0.0;
     } completion:^(BOOL finished) {
@@ -3830,10 +3880,14 @@ void sdv_boot_on_log(const char *utf8Line) {
             size_t len = nl ? (size_t)(nl - p) : strlen(p);
             while (len > 0 && (p[len - 1] == '\r' || p[len - 1] == ' ')) len--;
             if (len > 0) {
-                uint32_t slot = __atomic_fetch_add(&gSdvRecentBootIdx, 1u, __ATOMIC_RELAXED) & 15u;
+                os_unfair_lock_lock(&gRecentBootWriterLock);
+                uint32_t cur = __atomic_load_n(&gSdvRecentBootIdx, __ATOMIC_RELAXED);
+                uint32_t slot = cur & 15u;
                 size_t copyLen = len < 255 ? len : 255;
                 memcpy(gSdvRecentBootLines[slot], p, copyLen);
                 gSdvRecentBootLines[slot][copyLen] = '\0';
+                __atomic_store_n(&gSdvRecentBootIdx, cur + 1u, __ATOMIC_RELEASE);
+                os_unfair_lock_unlock(&gRecentBootWriterLock);
             }
             if (!nl) break;
             p = nl + 1;

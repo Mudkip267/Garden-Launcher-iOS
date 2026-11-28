@@ -303,15 +303,27 @@ static UIVisualEffectView *mkGlassCard(UIBlurEffectStyle style, CGFloat radius) 
 }
 
 static NSString *const kSDVAuroraPrefChangedNotification = @"SDVAuroraPrefChangedNotification";
+static NSString *const kSDVAuroraDefaultsKey = @"sdv_aurora_backdrop_enabled_v1";
 static BOOL gSdvAuroraEnabled = YES;
+static BOOL gSdvAuroraDefaultsLoaded = NO;
+
+static inline void sdvEnsureAuroraPrefLoaded(void) {
+    if (gSdvAuroraDefaultsLoaded) return;
+    gSdvAuroraDefaultsLoaded = YES;
+    NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:kSDVAuroraDefaultsKey];
+    if (saved) gSdvAuroraEnabled = saved.boolValue;
+}
 
 static inline void sdvSetAuroraBackdropEnabled(BOOL enabled) {
+    sdvEnsureAuroraPrefLoaded();
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:kSDVAuroraDefaultsKey];
     if (gSdvAuroraEnabled == enabled) return;
     gSdvAuroraEnabled = enabled;
     [NSNotificationCenter.defaultCenter postNotificationName:kSDVAuroraPrefChangedNotification object:nil];
 }
 
 static inline BOOL sdvShouldPauseAmbientEffects(void) {
+    sdvEnsureAuroraPrefLoaded();
     return !gSdvAuroraEnabled || UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled;
 }
 
@@ -389,6 +401,12 @@ static inline BOOL sdvShouldPauseAmbientEffects(void) {
     if (self.window) {
         [self applyPaletteForCurrentTrait];
         [self updateAuroraAnimations];
+    } else {
+        [_orbEmerald removeAllAnimations];
+        [_orbBlurple removeAllAnimations];
+        [_orbAmethyst removeAllAnimations];
+        [_orbCyan removeAllAnimations];
+        [_veilWave removeAllAnimations];
     }
 }
 

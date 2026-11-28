@@ -63,7 +63,9 @@ namespace SDVMobileControls
         private static GardenRegisterDisplayLinkDelegate _fnRegDisplayLink;
         private static GardenSetIntDelegate _fnSetMpActive;
         private static GardenGetIntDelegate _fnIsGardenOpen;
+        private static GardenGetIntDelegate _fnGardenResumeSeq;
         private static IntPtr _registeredDisplayLinkPtr;
+        private static int _displayLinkCheckTicks;
         private static int _lastSentMpFlag = -1;
         private static FieldInfo _hostDisplayLinkField;
         private static bool _hostDisplayLinkFieldResolved;
@@ -133,6 +135,9 @@ namespace SDVMobileControls
                 IntPtr pOpen = BootDarwinDlsym(rtldDefault, "sdv_is_garden_open");
                 if (pOpen != IntPtr.Zero)
                     _fnIsGardenOpen = Marshal.GetDelegateForFunctionPointer<GardenGetIntDelegate>(pOpen);
+                IntPtr pRes = BootDarwinDlsym(rtldDefault, "sdv_garden_resume_seq");
+                if (pRes != IntPtr.Zero)
+                    _fnGardenResumeSeq = Marshal.GetDelegateForFunctionPointer<GardenGetIntDelegate>(pRes);
             }
             catch { }
         }
@@ -188,6 +193,13 @@ namespace SDVMobileControls
             if (!_gardenNativeResolved) EnsureGardenNativeBridgeResolved();
             if (_fnIsGardenOpen == null) return false;
             try { return _fnIsGardenOpen() != 0; } catch { return false; }
+        }
+
+        internal static int GetNativeGardenResumeSeq()
+        {
+            if (!_gardenNativeResolved) EnsureGardenNativeBridgeResolved();
+            if (_fnGardenResumeSeq == null) return 0;
+            try { return _fnGardenResumeSeq(); } catch { return 0; }
         }
 
         internal static void SyncNativeMultiplayerFlag(bool isMp)
@@ -321,6 +333,7 @@ namespace SDVMobileControls
             InstallExternalInputHarmonyPatches("Entry");
 
             helper.Events.Content.AssetRequested += OnAssetRequestedMailGuard;
+            helper.Events.Content.AssetReady += OnAssetReadyBootProgress;
             helper.Events.Content.AssetsInvalidated += OnAssetsInvalidatedPortraits;
             helper.Events.GameLoop.GameLaunched += OnGameLaunched;
             helper.Events.GameLoop.UpdateTicking += OnUpdateTicking;
@@ -787,8 +800,6 @@ namespace SDVMobileControls
             catch
             {
                 RestoreStashedHudMessagesIfNeeded();
-            if (_registeredDisplayLinkPtr == IntPtr.Zero)
-                TryRegisterGameDisplayLinkWithNative();
             }
         }
 
@@ -927,8 +938,11 @@ namespace SDVMobileControls
             RestoreMineFloorRelocateIfNeeded();
             _mineFloorPendingHudDraw = false;
             RestoreStashedHudMessagesIfNeeded();
-            if (_registeredDisplayLinkPtr == IntPtr.Zero)
+            if (_registeredDisplayLinkPtr == IntPtr.Zero || (++_displayLinkCheckTicks >= 180))
+            {
+                _displayLinkCheckTicks = 0;
                 TryRegisterGameDisplayLinkWithNative();
+            }
             try
             {
                 if (ExternalInput != null)
@@ -1181,7 +1195,7 @@ namespace SDVMobileControls
         {
             const BindingFlags stat = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-            if (!_monoGamePadHookBound)
+            if (!_monoGamePadHookBound && ExternalInput != null && ExternalInput.IsNativeBridgeAvailable)
             {
                 try
                 {
@@ -2655,6 +2669,16 @@ namespace SDVMobileControls
         {
             if (SynthesizingTapAction)
                 __result = true;
+        }
+
+        private void OnAssetReadyBootProgress(object sender, AssetReadyEventArgs e)
+        {
+            if (_bootReadySignaled)
+            {
+                try { Helper.Events.Content.AssetReady -= OnAssetReadyBootProgress; } catch { }
+                return;
+            }
+            PostfixSmapiAssetLoaded(e?.Name);
         }
 
         private static void PostfixSmapiAssetLoaded(IAssetName assetName)

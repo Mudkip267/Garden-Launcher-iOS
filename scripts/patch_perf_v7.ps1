@@ -28,10 +28,19 @@ function Verify-Assembly($path) {
                         if (-not $set.Contains($ins.Operand)) {
                             throw "Broken branch target in $($ct.FullName).$($m.Name)"
                         }
+                    } elseif ($ins.Operand -is [Mono.Cecil.Cil.Instruction[]]) {
+                        foreach ($swT in $ins.Operand) {
+                            if (-not $set.Contains($swT)) {
+                                throw "Broken switch target in $($ct.FullName).$($m.Name)"
+                            }
+                        }
                     } elseif ($ins.Operand -is [Mono.Cecil.FieldDefinition]) {
                         $fd = [Mono.Cecil.FieldDefinition]$ins.Operand
                         if ($fd.DeclaringType -ne $ct -and $fd.DeclaringType -ne $ct.DeclaringType -and $fd.IsPrivate) {
                             throw "Illegal private field access: $($ct.FullName).$($m.Name) -> $($fd.DeclaringType.FullName).$($fd.Name)"
+                        }
+                        if (($ins.OpCode.Name -eq "stfld" -or $ins.OpCode.Name -eq "stsfld") -and $fd.IsInitOnly -and $fd.DeclaringType -ne $ct -and $m.Name -ne ".ctor" -and $m.Name -ne ".cctor") {
+                            throw "Illegal cross-type InitOnly field write: $($ct.FullName).$($m.Name) -> $($fd.DeclaringType.FullName).$($fd.Name)"
                         }
                     } elseif ($ins.Operand -is [Mono.Cecil.MethodDefinition]) {
                         $md = [Mono.Cecil.MethodDefinition]$ins.Operand
@@ -188,9 +197,8 @@ $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vPath))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vPath))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mFileExists))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lLeaveOk))
-$il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vPath))
-$il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mFileDelete))
-# Also delete companion .garden/sdv_prune_now.flag if present so manual GC never runs twice!
+# CRITICAL: When a world is loaded AND .garden/sdv_prune_now.flag exists, yield to MapRamOptimizer.PollManualPruneFlag()
+# so SMAPI 4.x BaseContentManager VRAM tilesheets (100-200 MB) are evicted BEFORE Gen2 GC!
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_5))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mGetFolderPath))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, ".garden/sdv_prune_now.flag"))
@@ -199,9 +207,15 @@ $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vPath2))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vPath2))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mFileExists))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lAfterPruneF))
+if ($mGetCurLoc) {
+    $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mGetCurLoc))
+    $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lLeaveOk))
+}
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vPath2))
 $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mFileDelete))
 $il.Append($lAfterPruneF)
+$il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vPath))
+$il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mFileDelete))
 # Prune unused tilesheets from other maps before Gen2 GC so finalizers immediately GL.DeleteTextures!
 if ($mLddInst -and $mLddPrune -and $mGetCurLoc -and $fLocMap) {
     $il.Append($il.Create([Mono.Cecil.Cil.OpCodes]::Call, $mLddInst))
@@ -258,12 +272,12 @@ for ($i = 0; $i -lt $sIns.Count; $i++) {
 }
 if (-not $hookedGcInGate) { throw "Could not hook CheckManualGcFlag inside SyncMenuBarConfig poll gate" }
 
-# 1.2 Raise MemoryWatchdog.Loop soft-GC threshold 350 MB -> 600 MB (keeps RAM lower before Jetsam!)
+# 1.2 Raise MemoryWatchdog.Loop soft-GC threshold 350 MB -> 450 MB (balanced for 4GB iPhones without GC thrashing & 6-8GB Jetsam margin!)
 $mwLoop = $mwType.Methods | Where-Object { $_.Name -eq "Loop" }
 $bumped = 0
 foreach ($ins in $mwLoop.Body.Instructions) {
     if ($ins.OpCode.Name -eq "ldc.i4" -and [int]$ins.Operand -eq 367001600) {
-        $ins.Operand = [int]629145600
+        $ins.Operand = [int]471859200
         $bumped++
     }
 }
@@ -282,7 +296,7 @@ for ($i = 1; $i -lt $tosCtor.Body.Instructions.Count; $i++) {
         }
     }
 }
-Write-Host "  RAM Saver (TouchControls): PruneTileSheets on ManualGC + Watchdog 600MB ($bumped) + WarpTilesheetPrewarm=false ($prewarmOff)"
+Write-Host "  RAM Saver (TouchControls): PruneTileSheets on ManualGC + Watchdog 450MB ($bumped) + WarpTilesheetPrewarm=false ($prewarmOff)"
 
 # 1.2c Fix DynamicReflections water/puddle/sky player reflection: make LazyIosDisplayDevice.DrawTile
 # delegate to base.DrawTile (XnaDisplayDevice.DrawTile) after TryGetOrLoadTexture so Harmony patches on
@@ -410,6 +424,13 @@ $mPrefixCB = New-Object Mono.Cecil.MethodDefinition("PrefixClientBounds", [Mono.
 $byRefRect = New-Object Mono.Cecil.ByReferenceType($tRect)
 $mPrefixCB.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition("__result", [Mono.Cecil.ParameterAttributes]::None, $byRefRect)))
 $ilCB = $mPrefixCB.Body.GetILProcessor()
+$lCbFallback = $ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1)
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fSNatW))
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ble_S, $lCbFallback))
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fSNatH))
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ble_S, $lCbFallback))
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
@@ -418,6 +439,8 @@ $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fSNatH))
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Newobj, $mRectCtor))
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Stobj, $tRect))
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+$ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ret))
+$ilCB.Append($lCbFallback)
 $ilCB.Append($ilCB.Create([Mono.Cecil.Cil.OpCodes]::Ret))
 $meType.Methods.Add($mPrefixCB)
 
@@ -1072,27 +1095,46 @@ $hcSeq = @(
 )
 foreach ($ins in $hcSeq) { $hcIL.InsertBefore($hcOrig0, $ins) }
 
-# 1.10c Also skip TouchControls input Harmony patches (after PatchClientBounds) when IsPureGamepadMode()
+# 1.10c Skip ONLY the TouchControls Mouse/Keyboard/GamePad/SInputState override block when IsPureGamepadMode()
+#       CRITICAL: Must preserve SConfig.UseCaseInsensitivePaths, OpenStream, SetWindowSize, OOM GC & FishingRod fixes!
 $ahpIL2 = $ahpM.Body.GetILProcessor()
+$uciTryStart = $null
+for ($i = 0; $i -lt $ahpM.Body.Instructions.Count; $i++) {
+    if ($ahpM.Body.Instructions[$i].OpCode.Name -eq "ldstr" -and "$($ahpM.Body.Instructions[$i].Operand)" -like "*UseCaseInsensitivePaths*") {
+        $insUci = $ahpM.Body.Instructions[$i]
+        foreach ($eh in $ahpM.Body.ExceptionHandlers) {
+            $tIdx = $ahpM.Body.Instructions.IndexOf($eh.TryStart)
+            $eIdx = $ahpM.Body.Instructions.IndexOf($eh.TryEnd)
+            if ($tIdx -ge 0 -and $eIdx -gt $tIdx -and $i -ge $tIdx -and $i -lt $eIdx) {
+                $uciTryStart = $eh.TryStart
+                break
+            }
+        }
+        break
+    }
+}
+if (-not $uciTryStart) { throw "Could not locate SConfig.UseCaseInsensitivePaths TryStart in ApplyHarmonyPatches!" }
 for ($i = 0; $i -lt $ahpM.Body.Instructions.Count; $i++) {
     if ($ahpM.Body.Instructions[$i].OpCode.Name -eq "call" -and $ahpM.Body.Instructions[$i].Operand -eq $mPatchCB) {
         $afterPatchCB = $ahpM.Body.Instructions[$i + 1]
         $ahpIL2.InsertBefore($afterPatchCB, $ahpIL2.Create([Mono.Cecil.Cil.OpCodes]::Call, $mIsPureGp))
-        $ahpIL2.InsertBefore($afterPatchCB, $ahpIL2.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $afterPatchCB))
-        $ahpIL2.InsertBefore($afterPatchCB, $ahpIL2.Create([Mono.Cecil.Cil.OpCodes]::Ret))
+        $ahpIL2.InsertBefore($afterPatchCB, $ahpIL2.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $uciTryStart))
         break
     }
 }
-Write-Host "  Pure Gamepad Mode (TouchControls): Injected TouchVirtualPad.IsPureGamepadMode() bypass in OnUpdateTicking + TouchDelegatingModHooks + ApplyHarmonyPatches!"
+Write-Host "  Pure Gamepad Mode (TouchControls): Skips input hooks ONLY (preserves APFS UseCaseInsensitivePaths, OpenStream, SetWindowSize, RAM & Audio fixes)!"
 
-# 1.11 Exit-to-Title Deadlock & UI-Stall Fix (credit @Mudkip267):
-#      Neutralize blocking System.GC::WaitForPendingFinalizers() calls on the UI thread in TouchControls
-#      (MemoryWatchdog.ForceCollect + ModEntry.PurgeNonCoreAssets) so menu transitions & Exit-to-Title never freeze!
+# 1.11 Exit-to-Title Deadlock & Double-Gen2-GC Fix (credit @Mudkip267):
+#      Neutralize blocking System.GC::WaitForPendingFinalizers() calls AND the immediately following redundant
+#      second blocking GC.Collect(2, ...) so menu transitions & Exit-to-Title never freeze or double-pause!
 $waitFinNopped = 0
+$dupGcNopped = 0
 function Nop-WaitForPendingFinalizers($typeDef) {
     foreach ($m in $typeDef.Methods) {
         if (-not $m.HasBody) { continue }
-        foreach ($ins in $m.Body.Instructions) {
+        $insList = $m.Body.Instructions
+        for ($i = 0; $i -lt $insList.Count; $i++) {
+            $ins = $insList[$i]
             if (($ins.OpCode.Name -eq "call" -or $ins.OpCode.Name -eq "callvirt") -and
                 $ins.Operand -is [Mono.Cecil.MethodReference] -and
                 $ins.Operand.DeclaringType.FullName -eq "System.GC" -and
@@ -1100,6 +1142,19 @@ function Nop-WaitForPendingFinalizers($typeDef) {
                 $ins.OpCode = [Mono.Cecil.Cil.OpCodes]::Nop
                 $ins.Operand = $null
                 $script:waitFinNopped++
+                # Also NOP immediately following 2nd GC.Collect(2, Forced, true, compacting) (4 push args + call)
+                if (($i + 5) -lt $insList.Count -and
+                    $insList[$i + 5].OpCode.Name -eq "call" -and
+                    $insList[$i + 5].Operand -is [Mono.Cecil.MethodReference] -and
+                    $insList[$i + 5].Operand.DeclaringType.FullName -eq "System.GC" -and
+                    $insList[$i + 5].Operand.Name -eq "Collect" -and
+                    $insList[$i + 5].Operand.Parameters.Count -eq 4) {
+                    for ($k = 1; $k -le 5; $k++) {
+                        $insList[$i + $k].OpCode = [Mono.Cecil.Cil.OpCodes]::Nop
+                        $insList[$i + $k].Operand = $null
+                    }
+                    $script:dupGcNopped++
+                }
             }
         }
     }
@@ -1107,7 +1162,7 @@ function Nop-WaitForPendingFinalizers($typeDef) {
 }
 foreach ($t in $tMod.Types) { Nop-WaitForPendingFinalizers $t }
 if ($waitFinNopped -lt 2) { throw "Expected >=2 GC.WaitForPendingFinalizers calls in TouchControls, got $waitFinNopped!" }
-Write-Host "  Exit-to-Title & GC-Stall Fix (TouchControls): Neutralized $waitFinNopped blocking GC.WaitForPendingFinalizers() call(s)!"
+Write-Host "  Exit-to-Title & GC-Stall Fix (TouchControls): Neutralized $waitFinNopped WaitForPendingFinalizers() + $dupGcNopped redundant 2nd GC.Collect() call(s)!"
 
 # 1.12 In-Game Menu 60 FPS Default Fix (TouchControls):
 #      TouchOverlaySettings..ctor previously defaulted EnableMenuFrameThrottling = true (forcing Backpack/Chest/Shop menus to 30 FPS!).
@@ -1593,7 +1648,7 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $mSubstr1.HasThis = $true
     $mSubstr1.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition($hMod.TypeSystem.Int32)))
 
-    # Helper 1: BuildStampPrefix(string inputPath) -> "v110|<inputPath>|<len>|<mtimeO>\n"
+    # Helper 1: BuildStampPrefix(string path) -> "v114|<path>|<len>|<mtimeO>\n"
     $mBuildSig = New-Object Mono.Cecil.MethodDefinition("BuildStampPrefix", [Mono.Cecil.MethodAttributes]"Private, Static", $hMod.TypeSystem.String)
     $mBuildSig.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition("inputPath", [Mono.Cecil.ParameterAttributes]::None, $hMod.TypeSystem.String)))
     $mBuildSig.Body.InitLocals = $true
@@ -1609,7 +1664,7 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hGetMtime))
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vDt))
-    $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "v113|"))
+    $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "v114|"))
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "|"))
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloca, $vLen))
@@ -1624,6 +1679,18 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $bsIL.Append($bsIL.Create([Mono.Cecil.Cil.OpCodes]::Ret))
     $tRsp.Methods.Add($mBuildSig)
 
+    # Verify BOTH inputPath signature AND outPath signature (catches overwritten/corrupted smapi-internal fallback DLLs!)
+    $mIndexOfCh = New-Object Mono.Cecil.MethodReference("IndexOf", $hMod.TypeSystem.Int32, $hMod.TypeSystem.String)
+    $mIndexOfCh.HasThis = $true
+    $mIndexOfCh.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition($hMod.TypeSystem.Char)))
+    $mSubstr2 = New-Object Mono.Cecil.MethodReference("Substring", $hMod.TypeSystem.String, $hMod.TypeSystem.String)
+    $mSubstr2.HasThis = $true
+    $mSubstr2.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition($hMod.TypeSystem.Int32)))
+    $mSubstr2.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition($hMod.TypeSystem.Int32)))
+    $mEndsWith = New-Object Mono.Cecil.MethodReference("EndsWith", $hMod.TypeSystem.Boolean, $hMod.TypeSystem.String)
+    $mEndsWith.HasThis = $true
+    $mEndsWith.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition($hMod.TypeSystem.String)))
+
     # Helper 2: TryGetValidStamp(string stampFile, string inputPath) -> cachedOutPath or null
     $mTryStamp = New-Object Mono.Cecil.MethodDefinition("TryGetValidStamp", [Mono.Cecil.MethodAttributes]"Private, Static", $hMod.TypeSystem.String)
     $mTryStamp.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition("stampFile", [Mono.Cecil.ParameterAttributes]::None, $hMod.TypeSystem.String)))
@@ -1632,9 +1699,11 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $vSp   = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
     $vRawS = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
     $vPfx  = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
+    $vRest = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
+    $vNl   = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.Int32)
     $vOutP = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
     $vResS = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
-    foreach ($vv in @($vSp, $vRawS, $vPfx, $vOutP, $vResS)) { $mTryStamp.Body.Variables.Add($vv) }
+    foreach ($vv in @($vSp, $vRawS, $vPfx, $vRest, $vNl, $vOutP, $vResS)) { $mTryStamp.Body.Variables.Add($vv) }
     $tsIL = $mTryStamp.Body.GetILProcessor()
     $lTsTry   = $tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_5)
     $lTsDone  = $tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vResS)
@@ -1666,12 +1735,26 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vPfx))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mStrLen))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSubstr1))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vRest))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vRest))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4, [int]10))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mIndexOfCh))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vNl))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vNl))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ble, $lTsLeave))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vRest))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vNl))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSubstr2))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vOutP))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vOutP))
-    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hIsNullOrE))
-    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lTsLeave))
-    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vOutP))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hFileExists))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lTsLeave))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vRest))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vOutP))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mBuildSig))
+    $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mEndsWith))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lTsLeave))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vOutP))
     $tsIL.Append($tsIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vResS))
@@ -1702,6 +1785,9 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $ssIL.Append($lSsTry)
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hIsNullOrE))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lSsLeave))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hFileExists))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lSsLeave))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_5))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hGetFolder))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, ".garden/patch_stamps"))
@@ -1716,7 +1802,10 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_2))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mBuildSig))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
-    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hStrConcat2))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "`n"))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mBuildSig))
+    $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hStrConcat4))
     $ssIL.Append($ssIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hWriteText))
     $ssIL.Append($lSsLeave)
     $ssIL.Append($lSsCatch)
@@ -2131,8 +2220,7 @@ if ($tShader -and $mStrReplace -and $mStrContains -and $mStrConcat2) {
         @("precision lowp float;",    "precision highp float;"),
         @("precision mediump float;", "precision highp float;"),
         @("precision mediump int;",   "precision highp int;"),
-        @("GL_ARB_shader_texture_lod","GL_EXT_shader_texture_lod"),
-        @("texture2DLod(",            "texture2DLodEXT(")
+        @("GL_ARB_shader_texture_lod","GL_EXT_shader_texture_lod")
     )) {
         $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
         $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, $rep[0]))
@@ -2140,11 +2228,17 @@ if ($tShader -and $mStrReplace -and $mStrContains -and $mStrConcat2) {
         $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mStrReplace))
         $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Starg, $mPatchGlsl.Parameters[0]))
     }
-    # If shader already declares explicit GLSL ES `#version` (e.g. `#version 300 es` or `#version 100`), never prepend lines before `#version`!
+    # If shader already declares explicit GLSL ES `#version` (e.g. `#version 300 es` or `#version 100`), never prepend lines before `#version` or corrupt GLSL ES 3.00 textureLod()!
     $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
     $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "#version "))
     $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mStrContains))
     $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lRetG))
+    # GLSL ES 1.00 only: rewrite legacy texture2DLod( -> texture2DLodEXT(
+    $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
+    $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "texture2DLod("))
+    $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "texture2DLodEXT("))
+    $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mStrReplace))
+    $ilG.Append($ilG.Create([Mono.Cecil.Cil.OpCodes]::Starg, $mPatchGlsl.Parameters[0]))
 
     # 1) Prepend missing `#extension` directives FIRST at line 1
     $lCheckLodExt = $ilG.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
@@ -2709,6 +2803,46 @@ if ($tSoundBank) {
     }
 }
 
+# 3.10b Implement real AudioEngine.GetCategoryIndex(string name) using _categoryLookup.TryGetValue(name, out idx)!
+#       Fixes SVE custom music/ambient/SFX & UI Info Suite 2 sounds ignoring Stardew's Music/Sound/Ambient volume sliders!
+$tAudioEngFix = $mgMod.GetType("Microsoft.Xna.Framework.Audio.AudioEngine")
+if ($tAudioEngFix) {
+    $fAeCatLookup = $tAudioEngFix.Fields | Where-Object { $_.Name -eq "_categoryLookup" } | Select-Object -First 1
+    $mAeGetCat    = $tAudioEngFix.Methods | Where-Object { $_.Name -eq "GetCategory" -and $_.Parameters.Count -eq 1 } | Select-Object -First 1
+    $mAeGetCatIdx = $tAudioEngFix.Methods | Where-Object { $_.Name -eq "GetCategoryIndex" -and $_.Parameters.Count -eq 1 } | Select-Object -First 1
+    if ($fAeCatLookup -and $mAeGetCat -and $mAeGetCatIdx -and $mAeGetCatIdx.HasBody) {
+        $mAeIsNull = ($mAeGetCat.Body.Instructions | Where-Object { $_.Operand -and $_.Operand.ToString().Contains("IsNullOrEmpty") } | Select-Object -First 1).Operand
+        $mAeTryGet = ($mAeGetCat.Body.Instructions | Where-Object { $_.Operand -and $_.Operand.ToString().Contains("TryGetValue") } | Select-Object -First 1).Operand
+        if ($mAeIsNull -and $mAeTryGet) {
+            $mAeGetCatIdx.Body.Variables.Clear()
+            $mAeGetCatIdx.Body.ExceptionHandlers.Clear()
+            $mAeGetCatIdx.Body.Instructions.Clear()
+            $mAeGetCatIdx.Body.InitLocals = $true
+            $vCatRes = New-Object Mono.Cecil.Cil.VariableDefinition($mgMod.TypeSystem.Int32)
+            $mAeGetCatIdx.Body.Variables.Add($vCatRes)
+            $ilCi = $mAeGetCatIdx.Body.GetILProcessor()
+            $lCiZero = $ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0)
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_1))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Call, [Mono.Cecil.MethodReference]$mAeIsNull))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Brtrue_S, $lCiZero))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fAeCatLookup))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Brfalse_S, $lCiZero))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fAeCatLookup))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_1))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldloca_S, $vCatRes))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, [Mono.Cecil.MethodReference]$mAeTryGet))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Brfalse_S, $lCiZero))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vCatRes))
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ret))
+            $ilCi.Append($lCiZero)
+            $ilCi.Append($ilCi.Create([Mono.Cecil.Cil.OpCodes]::Ret))
+            Write-Host "  iOS Audio Category Fix (MonoGame): AudioEngine.GetCategoryIndex now resolves real Music/Sound/Ambient categories!"
+        }
+    }
+}
+
 # 3.11 Add missing PC Stardew CueDefinition members required by UI Info Suite 2 v2.3.7+ (SoundHelper.RegisterSound):
 #      CueDefinition.LimitBehavior, instanceLimit, limitBehavior, SetSound(SoundEffect, int, bool, bool), and 5-arg .ctors!
 $cd = $mgMod.GetType("Microsoft.Xna.Framework.Audio.CueDefinition")
@@ -2866,9 +3000,45 @@ if ($tXactSound -and $tSeInst -and $tAudioEng -and $tSoundBank -and $cd -and $ar
     if ($fXsCatId) { $fXsCatId.IsInitOnly = $false }
     $mXsCtor3     = $tXactSound.Methods | Where-Object { $_.Name -eq ".ctor" -and $_.Parameters.Count -eq 3 -and $_.Parameters[1].ParameterType.Name -eq "Int32" } | Select-Object -First 1
     $mXsPlay      = $tXactSound.Methods | Where-Object { $_.Name -eq "Play" -and $_.Parameters.Count -eq 2 } | Select-Object -First 1
+    $mXsUpdState  = $tXactSound.Methods | Where-Object { $_.Name -eq "UpdateState" -and $_.HasBody } | Select-Object -First 1
+    $mSePooled    = $tSoundEffect.Methods | Where-Object { $_.Name -eq "GetPooledInstance" -and $_.Parameters.Count -eq 1 } | Select-Object -First 1
     $mSeCreate    = $tSoundEffect.Methods | Where-Object { $_.Name -eq "CreateInstance" -and $_.Parameters.Count -eq 0 } | Select-Object -First 1
     $mSeiSetLoop  = $tSeInst.Methods | Where-Object { $_.Name -eq "set_IsLooped" -and $_.Parameters.Count -eq 1 } | Select-Object -First 1
     $mAeGetCats   = $tAudioEng.Methods | Where-Object { $_.Name -eq "get_Categories" } | Select-Object -First 1
+
+    # 0) Also clamp _categoryID inside XactSound.UpdateState() against AudioEngine.Categories.Length!
+    if ($mXsUpdState -and $mAeGetCats) {
+        Expand-ShortBranches $mXsUpdState
+        $usIL = $mXsUpdState.Body.GetILProcessor()
+        $vUsCats = New-Object Mono.Cecil.Cil.VariableDefinition($mAeGetCats.ReturnType)
+        $mXsUpdState.Body.Variables.Add($vUsCats)
+        $mXsUpdState.Body.InitLocals = $true
+        $us0 = $mXsUpdState.Body.Instructions[0]
+        $usRet = $mXsUpdState.Body.Instructions[$mXsUpdState.Body.Instructions.Count - 1]
+        foreach ($ins in @(
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_1),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $usRet),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_1),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mAeGetCats),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vUsCats),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vUsCats),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $usRet),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vUsCats),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldlen),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Conv_I4),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ble, $usRet),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCatId),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vUsCats),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldlen),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Conv_U4),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Blt_Un, $us0),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0),
+            $usIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsCatId)
+        )) { $usIL.InsertBefore($us0, $ins) }
+    }
 
     Expand-ShortBranches $mXsPlay
     $xpIL = $mXsPlay.Body.GetILProcessor()
@@ -2906,7 +3076,11 @@ if ($tXactSound -and $tSeInst -and $tAudioEng -and $tSoundBank -and $cd -and $ar
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsCatId)
     )) { $xpIL.InsertBefore($catAnchor, $ins) }
 
-    # 2) Instantiate SoundEffectInstance from _customEffect (with _streaming=true for auto-Dispose!) when _customEffect != null
+    # 2) Instantiate SoundEffectInstance from _customEffect matching MonoGame WaveBank contract:
+    #    - Looping custom cues (_customLoop == true): CreateInstance() (non-pooled) + _streaming = true
+    #      so Dispose() on stop/replay frees cleanly without permanently leaking SoundEffectInstancePool's 32 slots!
+    #    - One-shot custom SFX (_customLoop == false): GetPooledInstance(isXAct: true) + _streaming = false
+    #      so rapid SFX overlap without clipping and recycle automatically via SoundEffectInstancePool!
     $waveAssignStart = $null; $afterWaveStfld = $null
     for ($i = 2; $i -lt ($mXsPlay.Body.Instructions.Count - 3); $i++) {
         if ($mXsPlay.Body.Instructions[$i].OpCode.Name -eq "ldfld" -and $mXsPlay.Body.Instructions[$i].Operand -eq $fXsSoundBank) {
@@ -2921,17 +3095,54 @@ if ($tXactSound -and $tSeInst -and $tAudioEng -and $tSoundBank -and $cd -and $ar
         }
     }
     if (-not $waveAssignStart -or -not $afterWaveStfld) { throw "Could not locate _soundBank.GetSoundEffectInstance block in XactSound.Play!" }
-    $custChk0 = $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+    $custChk0    = $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+    $lUseCreate  = $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+    $lAfterAlloc = $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
     $custSeq = @(
         $custChk0,
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustEff),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $waveAssignStart),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustEff),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSeCreate),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsWave),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $waveAssignStart)
+    )
+    if ($mSePooled) {
+        $custSeq += @(
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustLoop),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lUseCreate),
+            # One-shot SFX: pooled XACT instance, _streaming = false
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustEff),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSePooled),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsWave),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsStreaming),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Br, $lAfterAlloc),
+            # Looping BGM/Ambient: non-pooled CreateInstance(), _streaming = true
+            $lUseCreate,
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustEff),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSeCreate),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsWave),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsStreaming)
+        )
+    } else {
+        $custSeq += @(
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustEff),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSeCreate),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsWave),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1),
+            $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsStreaming)
+        )
+    }
+    $custSeq += @(
+        $lAfterAlloc,
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsWave),
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $afterWaveStfld),
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
@@ -2939,9 +3150,6 @@ if ($tXactSound -and $tSeInst -and $tAudioEng -and $tSoundBank -and $cd -and $ar
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldfld, $fXsCustLoop),
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mSeiSetLoop),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1),
-        $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fXsStreaming),
         $xpIL.Create([Mono.Cecil.Cil.OpCodes]::Br, $afterWaveStfld)
     )
     foreach ($ins in $custSeq) { $xpIL.InsertBefore($waveAssignStart, $ins) }
@@ -3140,31 +3348,27 @@ $mExtGpInvoke.HasThis = $true
 $mExtGpInvoke.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition($mgFunc2Ref.GenericParameters[0])))
 
 Expand-ShortBranches $mPlatGpState
-$vHookGp = New-Object Mono.Cecil.Cil.VariableDefinition($tGpState)
-$mPlatGpState.Body.Variables.Add($vHookGp)
+$vHookDel = New-Object Mono.Cecil.Cil.VariableDefinition($mgFuncIntGp)
+$mPlatGpState.Body.Variables.Add($vHookDel)
 $mPlatGpState.Body.InitLocals = $true
 $gpIL = $mPlatGpState.Body.GetILProcessor()
 $gp0 = $mPlatGpState.Body.Instructions[0]
+# When ExternalGetStateHook is bound by GardenLauncher, return its state directly (including suppressed default state when Mod Garden / Touch mode is active — NEVER leak raw GCController behind Mod Garden!)
 foreach ($ins in @(
+    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fExtGpHook),
+    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vHookDel),
+    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vHookDel),
+    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $gp0),
+    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vHookDel),
     $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $gp0),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fExtGpHook),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $gp0),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fExtGpHook),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0),
     $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Callvirt, $mExtGpInvoke),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vHookGp),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloca, $vHookGp),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mGpIsConn),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $gp0),
-    $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vHookGp),
     $gpIL.Create([Mono.Cecil.Cil.OpCodes]::Ret)
 )) { $gpIL.InsertBefore($gp0, $ins) }
-Write-Host "  iOS 0% JIT GamePad Fix (MonoGame): Injected GamePad.ExternalGetStateHook into PlatformGetState!"
+Write-Host "  iOS 0% JIT GamePad Fix (MonoGame): GamePad.ExternalGetStateHook directly governs PlatformGetState (zero leak behind Mod Garden)!"
 
 # 3.13 iOS CADisplayLink 60Hz VSync Frame-Pacing Snap in Microsoft.Xna.Framework.Game.Tick():
 #      Eliminates main-thread spin-wait / Thread.Sleep(1) and 2x-DoUpdate movement judder when iOS CADisplayLink fires
-#      up to 2.0ms early (e.g. 16.2-16.6ms < 16.6667ms TargetElapsedTime). Keeps exact 60.0Hz logic speed!
+#      up to 1.2ms early at 60Hz. Guards allowSnap=false across RetryTick iterations so 120Hz ProMotion NEVER speeds up!
 $tMgGame = $mgMod.GetType("Microsoft.Xna.Framework.Game")
 $mMgTick = if ($tMgGame) { $tMgGame.Methods | Where-Object { $_.Name -eq "Tick" -and $_.Parameters.Count -eq 0 -and $_.HasBody } | Select-Object -First 1 } else { $null }
 $fAccum  = if ($tMgGame) { $tMgGame.Fields  | Where-Object { $_.Name -eq "_accumulatedElapsedTime" } | Select-Object -First 1 } else { $null }
@@ -3175,6 +3379,7 @@ if (-not $mMgTick -or -not $fAccum -or -not $mGetTet -or -not $mTsTicks) {
 }
 Expand-ShortBranches $mMgTick
 $tkIns = $mMgTick.Body.Instructions
+$retryTop = $tkIns[0]
 $vsyncAnchor = $null
 for ($i = 0; $i -lt ($tkIns.Count - 4); $i++) {
     if ($tkIns[$i].OpCode.Name -eq "ldarg.0" -and
@@ -3187,18 +3392,51 @@ for ($i = 0; $i -lt ($tkIns.Count - 4); $i++) {
     }
 }
 if (-not $vsyncAnchor) { throw "Could not locate _accumulatedElapsedTime < TargetElapsedTime check in Game.Tick()!" }
-$vTmpTs   = New-Object Mono.Cecil.Cil.VariableDefinition($fAccum.FieldType)
-$vDeficit = New-Object Mono.Cecil.Cil.VariableDefinition($mgMod.TypeSystem.Int64)
+$vTmpTs     = New-Object Mono.Cecil.Cil.VariableDefinition($fAccum.FieldType)
+$vTetTicks  = New-Object Mono.Cecil.Cil.VariableDefinition($mgMod.TypeSystem.Int64)
+$vDeficit   = New-Object Mono.Cecil.Cil.VariableDefinition($mgMod.TypeSystem.Int64)
+$vAllowSnap = New-Object Mono.Cecil.Cil.VariableDefinition($mgMod.TypeSystem.Boolean)
 $mMgTick.Body.Variables.Add($vTmpTs)
+$mMgTick.Body.Variables.Add($vTetTicks)
 $mMgTick.Body.Variables.Add($vDeficit)
+$mMgTick.Body.Variables.Add($vAllowSnap)
 $mMgTick.Body.InitLocals = $true
 $tkIL = $mMgTick.Body.GetILProcessor()
+
+# 1) Initialize allowSnap = true ONCE before RetryTick loop (existing retry branches stay pointed at $retryTop!)
+$tkIL.InsertBefore($retryTop, $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1))
+$tkIL.InsertBefore($retryTop, $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vAllowSnap))
+
+# 2) Clear allowSnap = false right before every retry branch back to $retryTop so Thread.Sleep(1) loops NEVER snap early!
+$retryBranches = @()
+foreach ($ins in $mMgTick.Body.Instructions) {
+    if ($ins.Operand -eq $retryTop -and ($ins.OpCode.Name -eq "br" -or $ins.OpCode.Name -eq "blt.un")) {
+        $retryBranches += $ins
+    }
+}
+foreach ($rb in $retryBranches) {
+    $clr0 = $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0)
+    $clr1 = $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vAllowSnap)
+    $tkIL.InsertBefore($rb, $clr0)
+    $tkIL.InsertBefore($rb, $clr1)
+    Retarget-Branches $mMgTick $rb $clr0
+}
+
+# 3) Snap only on first entry (allowSnap==true), when TargetElapsedTime >= 15ms (<=66Hz), and deficit in (0, 1.2ms]
 $vsSeq = @(
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vAllowSnap),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $vsyncAnchor),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mGetTet),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vTmpTs),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloca, $vTmpTs),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mTsTicks),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vTetTicks),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vTetTicks),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4, [int]150000),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Conv_I8),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Blt, $vsyncAnchor),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vTetTicks),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldflda, $fAccum),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mTsTicks),
@@ -3209,7 +3447,7 @@ $vsSeq = @(
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Conv_I8),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ble, $vsyncAnchor),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vDeficit),
-    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4, [int]20000),
+    $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4, [int]12000),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Conv_I8),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Bgt, $vsyncAnchor),
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0),
@@ -3217,7 +3455,7 @@ $vsSeq = @(
     $tkIL.Create([Mono.Cecil.Cil.OpCodes]::Stfld, $fAccum)
 )
 foreach ($ins in $vsSeq) { $tkIL.InsertBefore($vsyncAnchor, $ins) }
-Write-Host "  iOS 60Hz VSync Smoothness Fix (MonoGame): Injected 2.0ms VSync frame-pacing snap in Game.Tick()!"
+Write-Host "  iOS 60Hz VSync Smoothness Fix (MonoGame): Injected 1.2ms first-entry VSync snap in Game.Tick() (0% speed-up on 120Hz ProMotion)!"
 
 $mgAsm.Write($outMG)
 $mgAsm.Dispose()

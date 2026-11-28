@@ -424,10 +424,15 @@ static void sdvInstallIndirectTouchFilterOnView(UIView *v) {
         Method mE = class_getInstanceMethod(cls, @selector(touchesEnded:withEvent:));
         Method mC = class_getInstanceMethod(cls, @selector(touchesCancelled:withEvent:));
         if (mB && mM && mE && mC) {
-            gOrigTouchesBegan     = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_setImplementation(mB, (IMP)sdvSwizTouchesBegan);
-            gOrigTouchesMoved     = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_setImplementation(mM, (IMP)sdvSwizTouchesMoved);
-            gOrigTouchesEnded     = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_setImplementation(mE, (IMP)sdvSwizTouchesEnded);
-            gOrigTouchesCancelled = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_setImplementation(mC, (IMP)sdvSwizTouchesCancelled);
+            // Use class_addMethod first so we NEVER mutate UIResponder globally if a method is inherited!
+            gOrigTouchesBegan     = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_getImplementation(mB);
+            gOrigTouchesMoved     = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_getImplementation(mM);
+            gOrigTouchesEnded     = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_getImplementation(mE);
+            gOrigTouchesCancelled = (void (*)(id, SEL, NSSet<UITouch *> *, UIEvent *))method_getImplementation(mC);
+            if (!class_addMethod(cls, @selector(touchesBegan:withEvent:),     (IMP)sdvSwizTouchesBegan,     method_getTypeEncoding(mB))) method_setImplementation(mB, (IMP)sdvSwizTouchesBegan);
+            if (!class_addMethod(cls, @selector(touchesMoved:withEvent:),     (IMP)sdvSwizTouchesMoved,     method_getTypeEncoding(mM))) method_setImplementation(mM, (IMP)sdvSwizTouchesMoved);
+            if (!class_addMethod(cls, @selector(touchesEnded:withEvent:),     (IMP)sdvSwizTouchesEnded,     method_getTypeEncoding(mE))) method_setImplementation(mE, (IMP)sdvSwizTouchesEnded);
+            if (!class_addMethod(cls, @selector(touchesCancelled:withEvent:), (IMP)sdvSwizTouchesCancelled, method_getTypeEncoding(mC))) method_setImplementation(mC, (IMP)sdvSwizTouchesCancelled);
             gIndirectSwizzled = YES;
             sdvBootLog("[EXT-INPUT] Installed IndirectPointer filter on iOSGameView");
         }

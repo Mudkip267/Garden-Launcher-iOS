@@ -558,17 +558,18 @@ namespace SDVMobileControls
 
         public void SyncMenuFrameThrottling(bool enable30Fps)
         {
-            int want = enable30Fps ? 1 : 0;
-            if (_lastMenuThrottleApplied == want || _settingsInstanceProp == null || _settingsMenuThrottleProp == null)
+            if (_settingsInstanceProp == null || _settingsMenuThrottleProp == null)
                 return;
             try
             {
                 object inst = _settingsInstanceProp.GetValue(null);
-                if (inst != null)
-                {
-                    _settingsMenuThrottleProp.SetValue(inst, enable30Fps ? (object)true : (object)false);
-                    _lastMenuThrottleApplied = want;
-                }
+                if (inst == null) return;
+                // Check live value (catches TouchOverlaySettings.Load() overwriting EnableMenuFrameThrottling=true from legacy JSON!)
+                object curVal = _settingsMenuThrottleProp.GetValue(inst);
+                if (curVal is bool curBool && curBool == enable30Fps && _lastMenuThrottleApplied == (enable30Fps ? 1 : 0))
+                    return;
+                _settingsMenuThrottleProp.SetValue(inst, enable30Fps ? (object)true : (object)false);
+                _lastMenuThrottleApplied = enable30Fps ? 1 : 0;
             }
             catch { }
         }

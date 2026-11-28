@@ -12,7 +12,9 @@
 const MAX_ZIP_BYTES = 7.5 * 1024 * 1024;   // 7.5 MB cap for incoming ErrorLogs.zip
 const MAX_MEDIA_BYTES = 7.5 * 1024 * 1024; // 7.5 MB per image/video
 const MAX_TOTAL_BYTES = 9.0 * 1024 * 1024; // 9.0 MB combined (safe margin under Discord 10 MB limit)
-const MIN_COOLDOWN_MS = 45 * 1000;         // 45s minimum between reports from same IP/device
+const MAX_ZIP_ENTRIES = 128;               // Cap entries parsed from uploaded ErrorLogs.zip
+const MAX_RATE_MAP_SIZE = 4096;            // Bounded in-memory rate limit table
+const MIN_COOLDOWN_MS = 45 * 1000;         // 45s minimum between reports from same IP
 const WINDOW_MS = 15 * 60 * 1000;          // 15-minute rolling window
 const MAX_PER_WINDOW = 5;                  // Max 5 reports per 15 min per IP
 
@@ -66,9 +68,15 @@ function sanitizeZipRelPath(raw) {
   const norm = String(raw || "")
     .replace(/\\/g, "/")
     .split("/")
+    .map((seg) => seg.replace(/[:*?"<>|\x00-\x1f]/g, "_").replace(/^[.\s]+|[.\s]+$/g, "").slice(0, 96))
     .filter((seg) => seg && seg !== "." && seg !== "..")
+    .slice(0, 8)
     .join("/");
   return norm || "file.log";
+}
+
+function escapeCodeFence(s) {
+  return String(s || "").replace(/```/g, "``\u200b`");
 }
 
 // Losslessly parse entries from an existing ZIP (preserves original compression method, CRC32 & raw bytes)
@@ -99,9 +107,17 @@ function parseZipEntries(arrayBuf) {
   const entryCount = view.getUint16(eocdPos + 10, true);
   const cdSize = view.getUint32(eocdPos + 12, true);
   const cdOffset = view.getUint32(eocdPos + 16, true);
+  if (entryCount === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    throw new Error("ZIP64 not supported");
+  }
+  if (entryCount > MAX_ZIP_ENTRIES) {
+    throw new Error("Too many ZIP entries");
+  }
   if (cdOffset + cdSize > bytes.length) throw new Error("Central Directory out of range");
 
   const entries = [];
+  const usedNames = new Set();
+  let totalCompBytes = 0;
   let pos = cdOffset;
   for (let idx = 0; idx < entryCount; idx++) {
     if (pos + 46 > bytes.length || view.getUint32(pos, true) !== 0x02014b50) {
@@ -118,6 +134,9 @@ function parseZipEntries(arrayBuf) {
     const extraLen = view.getUint16(pos + 30, true);
     const commentLen = view.getUint16(pos + 32, true);
     const lfhOffset = view.getUint32(pos + 42, true);
+    if (compSize === 0xffffffff || uncompSize === 0xffffffff || lfhOffset === 0xffffffff) {
+      throw new Error("ZIP64 entry not supported");
+    }
 
     const nameRaw = textDecoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
     pos += 46 + nameLen + extraLen + commentLen;
@@ -132,9 +151,24 @@ function parseZipEntries(arrayBuf) {
     if (dataStart + compSize > bytes.length) {
       throw new Error("Compressed data out of range");
     }
+    totalCompBytes += compSize;
+    if (totalCompBytes > MAX_ZIP_BYTES) {
+      throw new Error("Cumulative compressed data exceeds limit");
+    }
+
+    let cleanName = sanitizeZipRelPath(nameRaw);
+    if (usedNames.has(cleanName.toLowerCase())) {
+      const dot = cleanName.lastIndexOf(".");
+      const stem = dot > cleanName.lastIndexOf("/") ? cleanName.slice(0, dot) : cleanName;
+      const ext = dot > cleanName.lastIndexOf("/") ? cleanName.slice(dot) : "";
+      let suffix = 2;
+      while (usedNames.has(`${stem}_${suffix}${ext}`.toLowerCase())) suffix++;
+      cleanName = `${stem}_${suffix}${ext}`;
+    }
+    usedNames.add(cleanName.toLowerCase());
 
     entries.push({
-      name: sanitizeZipRelPath(nameRaw),
+      name: cleanName,
       method,
       flags: (flags & ~0x0008) | 0x0800, // clear data-descriptor bit, set UTF-8 flag
       dosTime,
@@ -252,14 +286,21 @@ function checkRateLimit(key) {
     return { ok: false, retryAfter: waitSec, reason: `Vui lòng đợi ${waitSec} giây trước khi gửi báo lỗi tiếp theo.` };
   }
   if (rec.count >= MAX_PER_WINDOW) {
-    return { ok: false, retryAfter: 300, reason: "Bạn đã gửi quá nhiều báo lỗi trong 15 phút qua. Vui lòng thử lại sau." };
+    const remainSec = Math.max(1, Math.ceil((WINDOW_MS - (now - rec.winStart)) / 1000));
+    return { ok: false, retryAfter: remainSec, reason: "Bạn đã gửi quá nhiều báo lỗi trong 15 phút qua. Vui lòng thử lại sau." };
   }
   rec.count += 1;
   rec.lastAt = now;
+  rateMap.delete(key);
   rateMap.set(key, rec);
-  if (rateMap.size > 5000) {
+  if (rateMap.size > MAX_RATE_MAP_SIZE) {
     for (const [k, v] of rateMap) {
       if (now - v.winStart > WINDOW_MS) rateMap.delete(k);
+    }
+    while (rateMap.size > MAX_RATE_MAP_SIZE) {
+      const oldestKey = rateMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      rateMap.delete(oldestKey);
     }
   }
   return { ok: true };
@@ -315,7 +356,11 @@ function detectAllowedMedia(buf, origName) {
     if (brand === "qt  ") {
       return { ext: "mov", mime: "video/quicktime" };
     }
-    const allowedMp4Brands = ["isom", "iso2", "mp41", "mp42", "avc1", "M4V ", "3gp4", "3gp5", "mmp4", "MSNV"];
+    const allowedHeicBrands = ["heic", "heix", "mif1", "msf1"];
+    if (allowedHeicBrands.includes(brand)) {
+      return { ext: "heic", mime: "image/heic" };
+    }
+    const allowedMp4Brands = ["isom", "iso2", "mp41", "mp42", "avc1", "hvc1", "hev1", "M4V ", "3gp4", "3gp5", "mmp4", "MSNV"];
     if (allowedMp4Brands.includes(brand)) {
       const isMov = low.endsWith(".mov");
       return isMov ? { ext: "mov", mime: "video/quicktime" } : { ext: "mp4", mime: "video/mp4" };
@@ -325,12 +370,13 @@ function detectAllowedMedia(buf, origName) {
   return null;
 }
 
-function jsonResp(obj, status = 200) {
+function jsonResp(obj, status = 200, extraHeaders = null) {
   return new Response(JSON.stringify(obj), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...(extraHeaders || {}),
     },
   });
 }
@@ -355,7 +401,7 @@ function buildSummaryMarkdown(meta, logFileNames, mediaFileNames) {
     `## 🧩 Danh sách Mod đang bật (${meta.modCount})`,
     ``,
     "```text",
-    meta.modsSummary,
+    escapeCodeFence(meta.modsSummary),
     "```",
   ];
 
@@ -365,7 +411,7 @@ function buildSummaryMarkdown(meta, logFileNames, mediaFileNames) {
       `## ⚠️ Cảnh báo Mod Garden phát hiện`,
       ``,
       "```text",
-      meta.issueSummary,
+      escapeCodeFence(meta.issueSummary),
       "```"
     );
   }
@@ -397,7 +443,7 @@ export default {
       return jsonResp({
         ok: true,
         service: "Garden Launcher Bug Report Bridge",
-        version: "2.1",
+        version: "2.2",
         consolidatedBundle: true,
         mediaSupport: true,
         configured: Boolean(env.DISCORD_WEBHOOK_URL && env.REPORT_CLIENT_KEY),
@@ -419,6 +465,11 @@ export default {
       return jsonResp({ ok: false, error: "Yêu cầu không hợp lệ." }, 403);
     }
 
+    const clHdr = Number(request.headers.get("Content-Length") || "0");
+    if (Number.isFinite(clHdr) && clHdr > MAX_TOTAL_BYTES + 512 * 1024) {
+      return jsonResp({ ok: false, error: "Tổng dung lượng yêu cầu vượt quá giới hạn cho phép (9.5 MB)." }, 413);
+    }
+
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     let form;
     try {
@@ -433,16 +484,16 @@ export default {
     const fullDescription = clampStr(form.get("description"), 8000, "");
     const embedDescription = clampStr(fullDescription, 2000, "");
     const contact = clampStr(form.get("contact"), 140, "Không cung cấp");
-    const appVersion = clampStr(form.get("appVersion"), 40, "1.1.3");
+    const appVersion = clampStr(form.get("appVersion"), 40, "1.1.4");
     const iosVersion = clampStr(form.get("iosVersion"), 40, "?");
     const device = clampStr(form.get("device"), 64, "iPhone");
     const ramInfo = clampStr(form.get("ramInfo"), 120, "?");
     const controlMode = clampStr(form.get("controlMode"), 60, "?");
     const modCount = clampStr(form.get("modCount"), 32, "0");
     const fullModsSummary = clampStr(form.get("modsSummary"), 4000, "Không có");
-    const embedModsSummary = clampStr(fullModsSummary, 950, "Không có");
+    const embedModsSummary = clampStr(escapeCodeFence(fullModsSummary), 1000, "Không có");
     const fullIssueSummary = clampStr(form.get("issueSummary"), 4000, "");
-    const embedIssueSummary = clampStr(fullIssueSummary, 900, "");
+    const embedIssueSummary = clampStr(escapeCodeFence(fullIssueSummary), 1000, "");
 
     if (fullDescription.length < 8) {
       return jsonResp({ ok: false, error: "Vui lòng nhập mô tả lỗi ít nhất 8 ký tự." }, 400);
@@ -459,7 +510,9 @@ export default {
       }
       const buf = await rawFile.arrayBuffer();
       const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
-      if (head.length < 4 || head[0] !== 0x50 || head[1] !== 0x4b || head[2] !== 0x03 || head[3] !== 0x04) {
+      const isZipLocal = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+      const isZipEmpty = head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x05 && head[3] === 0x06;
+      if (!isZipLocal && !isZipEmpty) {
         return jsonResp({ ok: false, error: "Tệp đính kèm không phải định dạng .ZIP hợp lệ." }, 400);
       }
       zipFile = buf;
@@ -477,7 +530,7 @@ export default {
       const mbuf = await m.arrayBuffer();
       const det = detectAllowedMedia(mbuf, m.name || "");
       if (!det) {
-        return jsonResp({ ok: false, error: "Chỉ hỗ trợ đính kèm hình ảnh (JPG/PNG/WEBP/GIF) và video (MP4/MOV)." }, 400);
+        return jsonResp({ ok: false, error: "Chỉ hỗ trợ đính kèm hình ảnh (JPG/PNG/WEBP/GIF/HEIC) và video (MP4/MOV)." }, 400);
       }
       if (totalBytes + mbuf.byteLength > MAX_TOTAL_BYTES) {
         return jsonResp({ ok: false, error: "Tổng dung lượng các tệp đính kèm vượt quá 9 MB." }, 413);
@@ -486,10 +539,10 @@ export default {
       mediaList.push({ buf: mbuf, ext: det.ext, mime: det.mime });
     }
 
-    // Only consume rate-limit quota AFTER payload validation passes!
-    const rl = checkRateLimit(`${ip}|${deviceHash}`);
+    // Only consume IP rate-limit quota AFTER payload validation passes (IP-only prevents spoofed deviceHash bypass)
+    const rl = checkRateLimit(ip);
     if (!rl.ok) {
-      return jsonResp({ ok: false, error: rl.reason }, 429);
+      return jsonResp({ ok: false, error: rl.reason }, 429, { "Retry-After": String(rl.retryAfter || 60) });
     }
 
     const now = new Date();
@@ -586,6 +639,7 @@ export default {
 
     const payload = {
       username: "Garden Launcher Bug Bot",
+      allowed_mentions: { parse: [] },
       embeds: [
         {
           title: `🐞 Báo lỗi #${reportId} — ${category}`,

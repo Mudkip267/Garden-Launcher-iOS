@@ -456,10 +456,15 @@ static BOOL dataContainsAscii(NSData *data, const char *needle) {
 static NSString *syncBundledSmapi(NSString *docsPath) {
     if (!docsPath.length) return @"no-docs";
     @try {
-        if (sdvHotPatchOverridesRelPath(docsPath, @"StardewValley/StardewModdingAPI.dll") ||
-            sdvHotPatchOverridesRelPath(docsPath, @"StardewValley/smapi-internal/SMAPI.Toolkit.dll")) {
+        BOOL hasSmapiHotPatch = sdvHotPatchOverridesRelPath(docsPath, @"StardewValley/StardewModdingAPI.dll") ||
+                               sdvHotPatchOverridesRelPath(docsPath, @"StardewValley/smapi-internal/SMAPI.Toolkit.dll");
+        if (hasSmapiHotPatch) {
             sdvDeployActiveHotPatchFiles(docsPath);
-            return @"hotpatched";
+            NSString *hpInternal = join(sdvHiddenGameDir(docsPath), @"smapi-internal");
+            if (dir(hpInternal) && [fm() fileExistsAtPath:join(hpInternal, @"metadata.json")]) {
+                return @"hotpatched";
+            }
+            // Otherwise continue so missing smapi-internal/ files are deployed from BundledSMAPI, then re-apply hotpatch!
         }
         NSString *smapiRoot = join(join(join(NSBundle.mainBundle.bundlePath, @"Frameworks"), @"SDVModGarden.framework"), @"BundledSMAPI");
         if (!dir(smapiRoot)) return @"no-bundle";
@@ -1022,9 +1027,9 @@ static NSDictionary *sdvHealModTreeCaseSensitivity(NSString *treeRoot) {
         NSString *i18nDir = join(dPath, @"i18n");
         if (dir(i18nDir)) {
             for (NSString *tf in ([fm() contentsOfDirectoryAtPath:i18nDir error:nil] ?: @[])) {
-                if ([tf.pathExtension.lowercaseString isEqualToString:@"json"] && ![tf.pathExtension isEqualToString:@"json"]) {
-                    NSString *target = [[tf stringByDeletingPathExtension] stringByAppendingPathExtension:@"json"];
-                    if (sdvSafeCaseRenameInDir(i18nDir, tf, target)) fixedJson++;
+                if ([tf.pathExtension.lowercaseString isEqualToString:@"json"]) {
+                    NSString *target = tf.lowercaseString;
+                    if (![tf isEqualToString:target] && sdvSafeCaseRenameInDir(i18nDir, tf, target)) fixedJson++;
                 }
             }
         }
@@ -1426,8 +1431,8 @@ static NSString *unpack(NSURL *url, NSString *tmp) {
     BOOL isXnbMagic = (hl >= 3 && hb[0] == 'X' && hb[1] == 'N' && hb[2] == 'B');
     NSString *ext = url.pathExtension.lowercaseString;
 
-    // Loose direct mod/content asset (.xnb, .json, .dll, .png, .tbin, .tmxl)
-    if (isXnbMagic || [ext isEqualToString:@"xnb"] || [ext isEqualToString:@"json"] ||
+    // Loose direct mod/content asset (.xnb, .fnt, .json, .dll, .png, .tbin)
+    if (isXnbMagic || [ext isEqualToString:@"xnb"] || [ext isEqualToString:@"fnt"] || [ext isEqualToString:@"json"] ||
         [ext isEqualToString:@"dll"] || [ext isEqualToString:@"png"] || [ext isEqualToString:@"tbin"]) {
         writeFile(readFile(url.path), inside(tmp, url.lastPathComponent));
         return tmp;
@@ -1446,15 +1451,15 @@ static BOOL sdvIsKnownContentSubfolder(NSString *segLow) {
         sDirs = [NSSet setWithArray:@[
             @"animals", @"buildings", @"characters", @"data", @"effects", @"fonts",
             @"loosesprites", @"maps", @"minigames", @"portraits", @"strings",
-            @"terrainfeatures", @"tilesheets", @"volcanodungeon", @"xact"
+            @"terrainfeatures", @"tilesheets", @"volcanodungeon", @"volcanolayouts", @"xact"
         ]];
     });
     return [sDirs containsObject:segLow];
 }
 
 static BOOL sdvIsKnownContentAssetExt(NSString *extLow) {
-    return [extLow isEqualToString:@"xnb"] || [extLow isEqualToString:@"xwb"] ||
-           [extLow isEqualToString:@"xsb"] || [extLow isEqualToString:@"xgs"];
+    return [extLow isEqualToString:@"xnb"] || [extLow isEqualToString:@"fnt"] || [extLow isEqualToString:@"xwb"] ||
+           [extLow isEqualToString:@"xsb"] || [extLow isEqualToString:@"xgs"] || [extLow isEqualToString:@"mgfxo"];
 }
 
 static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath) {
@@ -1791,87 +1796,86 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
             }
         }}
 
-        if (fallbackToLibArchive) {
-            return 0; // Handled right after @finally
+        if (!fallbackToLibArchive) {
+            if (bestScore < 0 || bestPrefix == nil) {
+                fail(@"Gói ZIP này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/). Nếu đây là file mod, hãy dùng nút Chọn tệp Mod!");
+            }
+            if (bestScore < 85) {
+                fail(@"SMAPI 4.5.2 bản iOS đã tích hợp sẵn trong Garden Launcher — bạn không cần nhập gói SMAPI từ PC! Hãy chọn gói dữ liệu game PC chứa Stardew Valley.dll và thư mục Content/.");
+            }
+
+            // Pass 2: Extract cleanly into visible Documents/StardewValley/ (and Mods/ if included, skipping unused PC doc/license/runtime files!)
+            uint64_t totalBytes = 0;
+            mkdirs(docsPath);
+            NSString *gameRoot = sdvHiddenGameDir(docsPath);
+            mkdirs(join(docsPath, @"Mods"));
+            mkdirs(join(docsPath, @"Saves"));
+            mkdirs(join(docsPath, @"ErrorLogs"));
+
+            // Build case-insensitive set of DLLs already shipped in SDViOS.app bundle (.NET 8 iOS runtime / MonoGame / Harmony)
+            NSMutableSet<NSString *> *bundleRuntimeFiles = [NSMutableSet set];
+            for (NSString *bf in ([fm() contentsOfDirectoryAtPath:NSBundle.mainBundle.bundlePath error:nil] ?: @[])) {
+                if ([bf.pathExtension.lowercaseString isEqualToString:@"dll"]) {
+                    [bundleRuntimeFiles addObject:bf.lowercaseString];
+                }
+            }
+
+            for (unsigned i = 0; i < count; i++) { @autoreleasepool {
+                mz_zip_archive_file_stat st;
+                if (!mz_zip_reader_file_stat(&z, i, &st) || st.m_is_directory) continue;
+                if (((st.m_external_attr >> 16) & 0170000) == 0120000) continue;
+                unsigned n = mz_zip_reader_get_filename(&z, i, NULL, 0);
+                if (n < 2 || n > 4096) continue;
+                char buf[4096]; mz_zip_reader_get_filename(&z, i, buf, n);
+                NSString *raw = decodeZipEntryName(buf, n - 1);
+                if (!raw.length) continue;
+                raw = [raw stringByReplacingOccurrencesOfString:@"\\" withString:@"/"];
+                if (isJunkArchiveEntry(raw)) continue;
+
+                NSString *rel = raw;
+                if (bestPrefix.length) {
+                    if (![rel hasPrefix:bestPrefix]) continue;
+                    rel = [rel substringFromIndex:bestPrefix.length];
+                }
+                while ([rel hasPrefix:@"/"]) rel = [rel substringFromIndex:1];
+                if (!rel.length) continue;
+                if (wrapIntoContent) rel = [@"Content/" stringByAppendingString:rel];
+                rel = clean(rel);
+
+                NSArray<NSString *> *relParts = rel.pathComponents;
+                NSString *topLow = relParts.firstObject.lowercaseString;
+                NSString *fileLow = rel.lastPathComponent.lowercaseString;
+                NSString *extLow = rel.pathExtension.lowercaseString;
+
+                // Protect existing user saves, bundled iOS SMAPI 4.5.2 & built-in touch controls mods
+                if ([topLow isEqualToString:@"saves"]) continue;
+                if ([topLow isEqualToString:@"smapi-internal"]) continue;
+                if ([topLow isEqualToString:@"mods"] && relParts.count >= 2 &&
+                    ([relParts[1] caseInsensitiveCompare:@"SDViOSTouchControls"] == NSOrderedSame ||
+                     [relParts[1] caseInsensitiveCompare:@"SDVMobileControls"] == NSOrderedSame)) continue;
+
+                // Skip PC Windows SMAPI, unused XML/license junk, desktop native binaries & BCL DLLs already provided by SDViOS.app
+                if (relParts.count == 1) {
+                    if ([fileLow hasPrefix:@"stardewmoddingapi"]) continue;
+                    if (sdvIsUnusedGameRootJunk(fileLow, extLow) || [bundleRuntimeFiles containsObject:fileLow]) continue;
+                }
+
+                // Allow large single files like Content/XACT/Wave Bank.xwb (~440 MB) up to 2 GB each / 8 GB total
+                if (st.m_uncomp_size > 2ULL * 1024 * 1024 * 1024 || (totalBytes += st.m_uncomp_size) > 8ULL * 1024 * 1024 * 1024) {
+                    fail(@"Gói dữ liệu vượt quá giới hạn dung lượng (tối đa 2 GB/tệp, 8 GB tổng).");
+                }
+                NSString *targetBase = [topLow isEqualToString:@"mods"] ? docsPath : gameRoot;
+                NSString *dst = inside(targetBase, rel);
+                mkdirs(dst.stringByDeletingLastPathComponent);
+                if ([fm() fileExistsAtPath:dst]) sdvRemoveItemQuiet(dst);
+                if (!mz_zip_reader_extract_to_file(&z, i, dst.fileSystemRepresentation, 0)) {
+                    fallbackToLibArchive = YES;
+                    break;
+                }
+                chmod(dst.fileSystemRepresentation, 0644);
+                written++;
+            }}
         }
-        if (bestScore < 0 || bestPrefix == nil) {
-            fail(@"Gói ZIP này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/). Nếu đây là file mod, hãy dùng nút Chọn tệp Mod!");
-        }
-        if (bestScore < 85) {
-            fail(@"SMAPI 4.5.2 bản iOS đã tích hợp sẵn trong Garden Launcher — bạn không cần nhập gói SMAPI từ PC! Hãy chọn gói dữ liệu game PC chứa Stardew Valley.dll và thư mục Content/.");
-        }
-
-        // Pass 2: Extract cleanly into visible Documents/StardewValley/ (and Mods/ if included, skipping unused PC doc/license/runtime files!)
-        uint64_t totalBytes = 0;
-        mkdirs(docsPath);
-        NSString *gameRoot = sdvHiddenGameDir(docsPath);
-        mkdirs(join(docsPath, @"Mods"));
-        mkdirs(join(docsPath, @"Saves"));
-        mkdirs(join(docsPath, @"ErrorLogs"));
-
-        // Build case-insensitive set of DLLs already shipped in SDViOS.app bundle (.NET 8 iOS runtime / MonoGame / Harmony)
-        NSMutableSet<NSString *> *bundleRuntimeFiles = [NSMutableSet set];
-        for (NSString *bf in ([fm() contentsOfDirectoryAtPath:NSBundle.mainBundle.bundlePath error:nil] ?: @[])) {
-            if ([bf.pathExtension.lowercaseString isEqualToString:@"dll"]) {
-                [bundleRuntimeFiles addObject:bf.lowercaseString];
-            }
-        }
-
-        for (unsigned i = 0; i < count; i++) { @autoreleasepool {
-            mz_zip_archive_file_stat st;
-            if (!mz_zip_reader_file_stat(&z, i, &st) || st.m_is_directory) continue;
-            if (((st.m_external_attr >> 16) & 0170000) == 0120000) continue;
-            unsigned n = mz_zip_reader_get_filename(&z, i, NULL, 0);
-            if (n < 2 || n > 4096) continue;
-            char buf[4096]; mz_zip_reader_get_filename(&z, i, buf, n);
-            NSString *raw = decodeZipEntryName(buf, n - 1);
-            if (!raw.length) continue;
-            raw = [raw stringByReplacingOccurrencesOfString:@"\\" withString:@"/"];
-            if (isJunkArchiveEntry(raw)) continue;
-
-            NSString *rel = raw;
-            if (bestPrefix.length) {
-                if (![rel hasPrefix:bestPrefix]) continue;
-                rel = [rel substringFromIndex:bestPrefix.length];
-            }
-            while ([rel hasPrefix:@"/"]) rel = [rel substringFromIndex:1];
-            if (!rel.length) continue;
-            if (wrapIntoContent) rel = [@"Content/" stringByAppendingString:rel];
-            rel = clean(rel);
-
-            NSArray<NSString *> *relParts = rel.pathComponents;
-            NSString *topLow = relParts.firstObject.lowercaseString;
-            NSString *fileLow = rel.lastPathComponent.lowercaseString;
-            NSString *extLow = rel.pathExtension.lowercaseString;
-
-            // Protect existing user saves, bundled iOS SMAPI 4.5.2 & built-in touch controls mods
-            if ([topLow isEqualToString:@"saves"]) continue;
-            if ([topLow isEqualToString:@"smapi-internal"]) continue;
-            if ([topLow isEqualToString:@"mods"] && relParts.count >= 2 &&
-                ([relParts[1] caseInsensitiveCompare:@"SDViOSTouchControls"] == NSOrderedSame ||
-                 [relParts[1] caseInsensitiveCompare:@"SDVMobileControls"] == NSOrderedSame)) continue;
-
-            // Skip PC Windows SMAPI, unused XML/license junk, desktop native binaries & BCL DLLs already provided by SDViOS.app
-            if (relParts.count == 1) {
-                if ([fileLow hasPrefix:@"stardewmoddingapi"]) continue;
-                if (sdvIsUnusedGameRootJunk(fileLow, extLow) || [bundleRuntimeFiles containsObject:fileLow]) continue;
-            }
-
-            // Allow large single files like Content/XACT/Wave Bank.xwb (~440 MB) up to 2 GB each / 8 GB total
-            if (st.m_uncomp_size > 2ULL * 1024 * 1024 * 1024 || (totalBytes += st.m_uncomp_size) > 8ULL * 1024 * 1024 * 1024) {
-                fail(@"Gói dữ liệu vượt quá giới hạn dung lượng (tối đa 2 GB/tệp, 8 GB tổng).");
-            }
-            NSString *targetBase = [topLow isEqualToString:@"mods"] ? docsPath : gameRoot;
-            NSString *dst = inside(targetBase, rel);
-            mkdirs(dst.stringByDeletingLastPathComponent);
-            if ([fm() fileExistsAtPath:dst]) sdvRemoveItemQuiet(dst);
-            if (!mz_zip_reader_extract_to_file(&z, i, dst.fileSystemRepresentation, 0)) {
-                fallbackToLibArchive = YES;
-                break;
-            }
-            chmod(dst.fileSystemRepresentation, 0644);
-            written++;
-        }}
     } @finally {
         mz_zip_reader_end(&z);
     }
@@ -2487,7 +2491,7 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                 if (disabledMap[depLow]) {
                     addIssue([NSString stringWithFormat:@"disdep:%@:%@", uidLow, depLow], @"error",
                         [NSString stringWithFormat:@"%@: thiếu mod đang bị tắt", dispName],
-                        [NSString stringWithFormat:@"Cần %@ (hiện đang tắt ở .%@) — hãy bật lại trong Thư viện.", depId, disabledMap[depLow]], nil);
+                        [NSString stringWithFormat:@"Cần %@ (hiện đang tắt ở %@) — hãy bật lại trong Thư viện.", depId, disabledMap[depLow]], nil);
                 } else {
                     addIssue([NSString stringWithFormat:@"missdep:%@:%@", uidLow, depLow], @"error",
                         [NSString stringWithFormat:@"%@: thiếu mod phụ thuộc", dispName],
@@ -2576,11 +2580,27 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
     NSString *smapiLog = join(join(root, @"ErrorLogs"), @"SMAPI-latest.txt");
     @try {
         struct stat st;
-        if (stat(smapiLog.fileSystemRepresentation, &st) == 0 && st.st_size > 0 && st.st_size <= 2 * 1024 * 1024) {
-            NSString *txt = [NSString stringWithContentsOfFile:smapiLog encoding:NSUTF8StringEncoding error:nil];
+        if (stat(smapiLog.fileSystemRepresentation, &st) == 0 && st.st_size > 0) {
+            NSString *txt = nil;
+            if (st.st_size <= 2 * 1024 * 1024) {
+                txt = [NSString stringWithContentsOfFile:smapiLog encoding:NSUTF8StringEncoding error:nil];
+            } else {
+                // Large log (> 2 MB): read first 256 KB (Skipped mods) + last 512 KB (recent runtime errors) so OOM never happens!
+                NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:smapiLog];
+                if (fh) {
+                    NSData *head = [fh readDataOfLength:256 * 1024];
+                    unsigned long long tailOff = (unsigned long long)st.st_size > 512 * 1024 ? ((unsigned long long)st.st_size - 512 * 1024) : 0;
+                    [fh seekToFileOffset:tailOff];
+                    NSData *tail = [fh readDataToEndOfFile];
+                    [fh closeFile];
+                    NSString *hs = head.length ? (sdvDecodeUtf8Slice(head, NO, YES) ?: @"") : @"";
+                    NSString *ts = tail.length ? (sdvDecodeUtf8Slice(tail, tailOff > 0, NO) ?: @"") : @"";
+                    txt = [NSString stringWithFormat:@"%@\n%@", hs, ts];
+                }
+            }
             if (txt.length) {
                 BOOL inSkipped = NO;
-                NSUInteger errLinesAdded = 0;
+                NSUInteger uniqueErrMods = 0;
                 NSArray<NSString *> *logLines = [txt componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet];
                 for (NSUInteger li = 0; li < logLines.count; li++) {
                     NSString *line = [logLines[li] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
@@ -2605,8 +2625,8 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                                 [NSString stringWithFormat:@"SMAPI bỏ qua: %@", modTitle],
                                 sdvTranslateSmapiSkipReason(reason), nil);
                         }
-                    } else if (errLinesAdded < 12 && [line containsString:@" ERROR "] && ![line containsString:@"ERROR SMAPI]"]) {
-                        // Extract mod name & concise error snippet (include exception line if line ends with Technical/Error details:)
+                    } else if (uniqueErrMods < 12 && [line containsString:@" ERROR "]) {
+                        // Extract mod name & concise error snippet (supports both mod ERRORs and SMAPI-wrapped crashes!)
                         NSRange errR = [line rangeOfString:@" ERROR "];
                         if (errR.location != NSNotFound) {
                             NSString *after = [line substringFromIndex:errR.location + errR.length];
@@ -2614,6 +2634,11 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                             if (brR.location != NSNotFound) {
                                 NSString *modSrc = [[after substringToIndex:brR.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
                                 NSString *msg = [after substringFromIndex:brR.location + brR.length];
+                                if ([modSrc isEqualToString:@"SMAPI"] && ![msg containsString:@"failed in "] && ![msg containsString:@"error occurred while propagating"]) {
+                                    continue;
+                                }
+                                NSString *rtKey = [NSString stringWithFormat:@"rt:%@", modSrc.lowercaseString];
+                                if ([seenKeys containsObject:rtKey]) continue;
                                 if (([msg hasSuffix:@"Technical details:"] || [msg hasSuffix:@"Error details:"]) && (li + 1) < logLines.count) {
                                     NSString *nextLine = [logLines[li + 1] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
                                     if (nextLine.length && ![nextLine hasPrefix:@"["]) {
@@ -2621,9 +2646,9 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                                     }
                                 }
                                 if (msg.length > 220) msg = [[msg substringToIndex:220] stringByAppendingString:@"…"];
-                                addIssue([NSString stringWithFormat:@"rt:%@", modSrc.lowercaseString], @"error",
+                                addIssue(rtKey, @"error",
                                     [NSString stringWithFormat:@"Lỗi khi chạy: %@", modSrc], msg, nil);
-                                errLinesAdded++;
+                                uniqueErrMods++;
                             }
                         }
                     }
@@ -3167,8 +3192,8 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
 // ============================================================================
 // GARDEN LAUNCHER UPDATE CHECKER + OTA HOT-PATCH ENGINE (0% IPA Re-Signing!)
 // ============================================================================
-#define kSDVAppVersion @"1.1.3"
-#define kSDVAppBuild   11300
+#define kSDVAppVersion @"1.1.4"
+#define kSDVAppBuild   11400
 static NSString *const kSDVUpdateNotification = @"SDVLauncherUpdateDidChangeNotification";
 static NSString *const kSDVDismissedUpdatePrefKey = @"sdv_dismissed_update_id";
 static NSString *const kSDVDefaultDiscordURL = @"https://discord.gg/tuTKv9xQ2Z";

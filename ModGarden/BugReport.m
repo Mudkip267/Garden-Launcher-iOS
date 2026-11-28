@@ -828,12 +828,25 @@ static NSData *sdvBuildMultipartBody(
     UIImage *thumb = sdvMakeVideoThumb(tempUrl);
     NSString *ext = (extHint.length ? extHint : tempUrl.pathExtension).lowercaseString;
     BOOL isMp4 = [ext isEqualToString:@"mp4"] || [ext isEqualToString:@"m4v"];
+    BOOL isAppleContainer = isMp4 || [ext isEqualToString:@"mov"];
 
     void (^finishWithData)(NSData *, BOOL) = ^(NSData *finalData, BOOL forceMp4) {
         if (cleanupTemp) [fm() removeItemAtURL:tempUrl error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{
             [self endMediaLoad];
-            if (!finalData.length || finalData.length > kSDVBugReportMaxSingleMediaBytes) {
+            if (!finalData.length) {
+                if (!isAppleContainer) {
+                    [self showAlertTitle:@"Định dạng video chưa hỗ trợ"
+                        msg:@"iOS chỉ hỗ trợ chuyển đổi và đính kèm video MP4 hoặc MOV. Vui lòng đổi sang định dạng MP4/MOV rồi thử lại."
+                        closeAfter:NO];
+                } else {
+                    [self showAlertTitle:@"Video vượt giới hạn 7.5 MB"
+                        msg:@"Sau khi nén tối đa, video vẫn lớn hơn 7.5 MB hoặc không thể nén. Vui lòng cắt ngắn đoạn video (khoảng 10–20 giây) rồi thử lại."
+                        closeAfter:NO];
+                }
+                return;
+            }
+            if (finalData.length > kSDVBugReportMaxSingleMediaBytes) {
                 [self showAlertTitle:@"Video vượt giới hạn 7.5 MB"
                     msg:@"Sau khi nén tối đa, video vẫn lớn hơn 7.5 MB. Vui lòng cắt ngắn đoạn video (khoảng 10–20 giây) rồi thử lại."
                     closeAfter:NO];
@@ -847,11 +860,15 @@ static NSData *sdvBuildMultipartBody(
         });
     };
 
-    if (rawBytes <= kSDVBugReportMaxSingleMediaBytes) {
+    // Only bypass transcoding for small (<= 7.5 MB) verified ISO-BMFF MP4/MOV/M4V containers so MKV/AVI/WebM/TS never hit Worker HTTP 400!
+    if (isAppleContainer && rawBytes <= kSDVBugReportMaxSingleMediaBytes) {
         NSData *smallRaw = [NSData dataWithContentsOfURL:tempUrl options:NSDataReadingMappedIfSafe error:nil];
-        if (smallRaw.length > 0 && smallRaw.length <= kSDVBugReportMaxSingleMediaBytes) {
-            finishWithData(smallRaw, NO);
-            return;
+        if (smallRaw.length >= 12 && smallRaw.length <= kSDVBugReportMaxSingleMediaBytes) {
+            const uint8_t *hdr = (const uint8_t *)smallRaw.bytes;
+            if (hdr[4] == 'f' && hdr[5] == 't' && hdr[6] == 'y' && hdr[7] == 'p') {
+                finishWithData(smallRaw, NO);
+                return;
+            }
         }
     }
 
@@ -1013,13 +1030,27 @@ static NSData *sdvBuildMultipartBody(
     [self beginMediaLoad];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *ext = u.pathExtension.lowercaseString;
-        BOOL isVid = [@[@"mp4", @"mov", @"m4v"] containsObject:ext];
+        BOOL isVid = [@[@"mp4", @"mov", @"m4v", @"mkv", @"avi", @"3gp", @"webm", @"ts"] containsObject:ext];
         BOOL shouldClean = ([u.path containsString:@"/tmp/"] || [u.path containsString:@"/Inbox/"]);
         if (isVid) {
             [self processPickedVideoAtTempUrl:u suggestedExt:ext cleanupTemp:shouldClean];
             return;
         }
-        NSData *raw = [NSData dataWithContentsOfURL:u];
+        // Guard against Jetsam OOM when picking huge RAW/uncompressed images from Files!
+        BOOL scoped = [u startAccessingSecurityScopedResource];
+        NSDictionary *fattrs = [fm() attributesOfItemAtPath:u.path error:nil];
+        unsigned long long fileSz = [fattrs[NSFileSize] unsignedLongLongValue];
+        if (fileSz == 0 || fileSz > 40ULL * 1024 * 1024) {
+            if (scoped) [u stopAccessingSecurityScopedResource];
+            if (shouldClean) [fm() removeItemAtURL:u error:nil];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [self endMediaLoad];
+                [self showAlertTitle:@"Tệp quá lớn" msg:@"Ảnh đính kèm vượt quá 40 MB hoặc không đọc được. Vui lòng chọn ảnh nhẹ hơn (JPG/PNG/HEIC)." closeAfter:NO];
+            });
+            return;
+        }
+        NSData *raw = [NSData dataWithContentsOfURL:u options:NSDataReadingMappedIfSafe error:nil];
+        if (scoped) [u stopAccessingSecurityScopedResource];
         UIImage *img = raw.length ? [UIImage imageWithData:raw] : nil;
         NSData *outData = nil;
         UIImage *thumb = nil;

@@ -229,7 +229,8 @@ namespace SDVMobileControls
                     if (rc != null && rc.occupiesTile(tile.X, tile.Y))
                     {
                         int idx = rc.parentSheetIndex.Value;
-                        bool isWood = idx == ResourceClump.stumpIndex ||
+                        bool isWood = rc is GiantCrop ||
+                                      idx == ResourceClump.stumpIndex ||
                                       idx == ResourceClump.hollowLogIndex ||
                                       idx == ResourceClump.greenRainBush1Index ||
                                       idx == ResourceClump.greenRainBush2Index;
@@ -273,11 +274,13 @@ namespace SDVMobileControls
                     return intent;
                 }
 
-                if (obj is Chest || obj is Furniture || obj.readyForHarvest.Value || obj.IsSpawnedObject)
+                if (obj is Chest || obj is Furniture || obj is CrabPot ||
+                    (obj is Fence fenceObj && fenceObj.isGate.Value) ||
+                    obj.readyForHarvest.Value || obj.IsSpawnedObject)
                 {
                     intent.Kind = TileActionKind.Interact;
                     intent.StopAdjacent = true;
-                    intent.AllowSameTile = obj.IsSpawnedObject;
+                    intent.AllowSameTile = obj.IsSpawnedObject || (obj is Fence);
                     return intent;
                 }
 
@@ -489,6 +492,31 @@ namespace SDVMobileControls
                                 intent.StopAdjacent = true;
                                 intent.AllowSameTile = true;
                             }
+                            return intent;
+                        }
+
+                        // Wild Ginger (forageCrop) requires Hoe to dig up — never switch to WateringCan!
+                        if (hd.crop.forageCrop.Value)
+                        {
+                            int hoeSlot = autoTool ? FindToolSlot<Hoe>(who) : (who.CurrentTool is Hoe ? who.CurrentToolIndex : -1);
+                            if (hoeSlot >= 0)
+                            {
+                                intent.Kind = TileActionKind.UseTool;
+                                intent.StopAdjacent = true;
+                                intent.PreferCardinal = true;
+                                intent.PreferredToolSlot = autoTool ? hoeSlot : -1;
+                                return intent;
+                            }
+                            return intent;
+                        }
+
+                        // Newly planted day-1 crop while holding Fertilizer -> allow fertilizing instead of overriding with WateringCan!
+                        if (!hd.crop.dead.Value && hd.crop.currentPhase.Value == 0 && !hd.HasFertilizer() &&
+                            who.ActiveObject != null && who.ActiveObject.Category == SObject.fertilizerCategory)
+                        {
+                            intent.Kind = TileActionKind.Interact;
+                            intent.StopAdjacent = true;
+                            intent.AllowSameTile = true;
                             return intent;
                         }
 
@@ -1022,8 +1050,13 @@ namespace SDVMobileControls
                     hitMinecart = tile;
                 else if (!PathFinder.IsTileWalkable(loc, tile.X, tile.Y, who) && IsMinecartTileAt(loc, tile.X, tile.Y + 1))
                     hitMinecart = new Point(tile.X, tile.Y + 1);
-                else if (IsMinecartTileAt(loc, tile.X, tile.Y + 1) && loc.Map?.GetLayer("Front")?.Tiles[tile.X, tile.Y] != null)
-                    hitMinecart = new Point(tile.X, tile.Y + 1);
+                else if (IsMinecartTileAt(loc, tile.X, tile.Y + 1))
+                {
+                    var frontLayer = loc.Map?.GetLayer("Front");
+                    if (frontLayer != null && tile.X >= 0 && tile.Y >= 0 && tile.X < frontLayer.LayerWidth && tile.Y < frontLayer.LayerHeight &&
+                        frontLayer.Tiles[tile.X, tile.Y] != null)
+                        hitMinecart = new Point(tile.X, tile.Y + 1);
+                }
 
                 if (hitMinecart.HasValue)
                 {

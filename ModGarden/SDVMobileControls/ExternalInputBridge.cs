@@ -144,6 +144,7 @@ namespace SDVMobileControls
         private long _lastRightStickStepMs;
 
         public bool PureGamepadMode { get; private set; }
+        public bool IsNativeBridgeAvailable => _nativeAvailable;
         public bool IsRightStickSteeringGameplayCursor { get; private set; }
         public bool IsRightStickMenuCursorActive { get; private set; }
         public bool SuppressGamepadAButtonThisFrame { get; private set; }
@@ -743,6 +744,8 @@ namespace SDVMobileControls
             catch { }
         }
 
+        private static readonly FieldInfo CraftingPageHeldItemField = typeof(CraftingPage).GetField("heldItem", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
         private static Item GetHeldItemInMenu(IClickableMenu rawMenu)
         {
             if (rawMenu == null) return null;
@@ -753,10 +756,7 @@ namespace SDVMobileControls
                     if (gm.GetCurrentPage() is InventoryPage)
                         return Game1.player?.CursorSlotItem;
                     if (gm.GetCurrentPage() is CraftingPage cp)
-                    {
-                        FieldInfo fHeld = typeof(CraftingPage).GetField("heldItem", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-                        return fHeld?.GetValue(cp) as Item;
-                    }
+                        return CraftingPageHeldItemField?.GetValue(cp) as Item;
                 }
                 if (rawMenu is MenuWithInventory mwi)
                     return mwi.heldItem;
@@ -816,6 +816,26 @@ namespace SDVMobileControls
                     {
                         toDrop = cur;
                         Game1.player.CursorSlotItem = null;
+                    }
+                    Game1.createItemDebris(toDrop, Game1.player.getStandingPosition(), Game1.player.FacingDirection);
+                    Game1.playSound("throwDownITem");
+                    return true;
+                }
+                if (rawMenu is GameMenu gmCraft && gmCraft.GetCurrentPage() is CraftingPage cp && CraftingPageHeldItemField != null)
+                {
+                    Item cur = CraftingPageHeldItemField.GetValue(cp) as Item;
+                    if (cur == null || !cur.canBeDropped())
+                        return false;
+                    Item toDrop;
+                    if (singleItemOnly && cur.Stack > 1)
+                    {
+                        toDrop = cur.getOne();
+                        cur.Stack -= 1;
+                    }
+                    else
+                    {
+                        toDrop = cur;
+                        CraftingPageHeldItemField.SetValue(cp, null);
                     }
                     Game1.createItemDebris(toDrop, Game1.player.getStandingPosition(), Game1.player.FacingDirection);
                     Game1.playSound("throwDownITem");
@@ -1488,7 +1508,11 @@ namespace SDVMobileControls
             }
             int tick = Game1.ticks;
             long nowMs = Environment.TickCount64;
-            if (tick == _lastPollTick)
+            // Deduplicate callers within the same tick without dropping rising edges on GC/mod lag spikes (120ms),
+            // while still polling smoothly at 12ms when Game1.ticks pauses (e.g. /pause, fade-to-black, or title/new-day)!
+            bool ticksStalled = Game1.paused || Game1.fadeToBlack || Game1.currentLocation == null;
+            long minSameTickMs = ticksStalled ? 12 : 120;
+            if (tick == _lastPollTick && (nowMs - _lastPollMs) < minSameTickMs)
             {
                 if (directTouchCount > 0) NotifyDirectTouch(directTouchCount);
                 return;
@@ -1561,8 +1585,9 @@ namespace SDVMobileControls
 
                 CurrentGamePadState = BuildGamePadState(mask, lx, ly, rx, ry, lt, rt);
 
+                bool hasGpInput = gpActiveEdge || mask != 0 || lx * lx + ly * ly > 0.04f || rx * rx + ry * ry > 0.04f || lt > 0.2f || rt > 0.2f;
                 if ((PureGamepadMode || directTouchCount == 0) &&
-                    (PureGamepadMode || gpActiveEdge || mask != 0 || lx * lx + ly * ly > 0.04f || rx * rx + ry * ry > 0.04f || lt > 0.2f || rt > 0.2f))
+                    (hasGpInput || (PureGamepadMode && ActiveMode == ExternalInputMode.Touch)))
                 {
                     SetActiveMode(ExternalInputMode.Gamepad);
                 }
@@ -1888,6 +1913,8 @@ namespace SDVMobileControls
             _gpDragTracking = false;
             _gpDragMoved = false;
             _lastRightStickStepMs = 0;
+            _lastSnappedMenuRef = null;
+            _lastGameMenuTab = -1;
             PushRumbleToNative(0f, 0f);
         }
 

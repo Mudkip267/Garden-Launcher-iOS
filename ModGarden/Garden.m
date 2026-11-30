@@ -365,6 +365,8 @@ static void sdvMigrateDocumentsToHiddenLayout(NSString *docsPath) {
             if (dir(src)) {
                 if ([low isEqualToString:@"content"]) {
                     sdvMoveMergeDir(src, join(gameDir, @"Content"));
+                } else if ([low isEqualToString:@"stardew valley"]) {
+                    sdvMoveMergeDir(src, gameDir);
                 } else if ([low isEqualToString:@"smapi-internal"]) {
                     NSString *dstSi = join(gameDir, @"smapi-internal");
                     if (!dir(dstSi)) {
@@ -400,12 +402,71 @@ static void sdvMigrateDocumentsToHiddenLayout(NSString *docsPath) {
             }
         }
 
+        // 2b. Unwrap accidental nested Documents/StardewValley/Stardew Valley/ wrapper folder from manual Files copy
+        if (![fm() fileExistsAtPath:join(gameDir, @"Stardew Valley.dll")] && !dir(join(gameDir, @"Content"))) {
+            for (NSString *subItem in ([fm() contentsOfDirectoryAtPath:gameDir error:nil] ?: @[])) {
+                if ([subItem hasPrefix:@"."]) continue;
+                NSString *subLow = subItem.lowercaseString;
+                if ([subLow isEqualToString:@"stardew valley"] || [subLow isEqualToString:@"stardewvalley"]) {
+                    NSString *nested = join(gameDir, subItem);
+                    if (dir(nested)) {
+                        sdvMoveMergeDir(nested, gameDir);
+                        break;
+                    }
+                }
+            }
+        }
+
         // 3. Also prune unused desktop doc/license junk inside StardewValley/ root
         for (NSString *gitem in ([fm() contentsOfDirectoryAtPath:gameDir error:nil] ?: @[])) {
             NSString *gp = join(gameDir, gitem);
             if (dir(gp)) continue;
             if (sdvIsUnusedGameRootJunk(gitem.lowercaseString, gitem.pathExtension.lowercaseString)) {
                 sdvRemoveItemQuiet(gp);
+            }
+        }
+
+        // 4. Auto-heal APFS case mismatches & space-omission typos ("StardewValley.dll" -> "Stardew Valley.dll", "xtile.dll" -> "xTile.dll", "content/" -> "Content/")
+        NSArray<NSString *> *gItemsNow = [fm() contentsOfDirectoryAtPath:gameDir error:nil] ?: @[];
+        NSMutableSet<NSString *> *exactNames = [NSMutableSet setWithArray:gItemsNow];
+        NSDictionary<NSString *, NSString *> *canonicalCoreFiles = @{
+            @"stardew valley.dll": @"Stardew Valley.dll",
+            @"stardewvalley.dll": @"Stardew Valley.dll",
+            @"stardewvalley.gamedata.dll": @"StardewValley.GameData.dll",
+            @"xtile.dll": @"xTile.dll",
+            @"bmfont.dll": @"BmFont.dll",
+        };
+        for (NSString *gitem in gItemsNow) {
+            NSString *gp = join(gameDir, gitem);
+            NSString *low = gitem.lowercaseString;
+            if (dir(gp)) {
+                if ([low isEqualToString:@"content"] && ![gitem isEqualToString:@"Content"]) {
+                    NSString *canonDir = join(gameDir, @"Content");
+                    if ([exactNames containsObject:@"Content"]) {
+                        sdvMoveMergeDir(gp, canonDir);
+                    } else {
+                        NSString *tmp = join(gameDir, @".Content_case_tmp");
+                        if ([fm() moveItemAtPath:gp toPath:tmp error:nil]) {
+                            if ([fm() moveItemAtPath:tmp toPath:canonDir error:nil]) {
+                                [exactNames addObject:@"Content"];
+                            } else {
+                                [fm() moveItemAtPath:tmp toPath:gp error:nil];
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            NSString *canon = canonicalCoreFiles[low];
+            if (canon && ![gitem isEqualToString:canon] && ![exactNames containsObject:canon]) {
+                NSString *tmp = join(gameDir, [@".case_tmp_" stringByAppendingString:canon]);
+                if ([fm() moveItemAtPath:gp toPath:tmp error:nil]) {
+                    if ([fm() moveItemAtPath:tmp toPath:join(gameDir, canon) error:nil]) {
+                        [exactNames addObject:canon];
+                    } else {
+                        [fm() moveItemAtPath:tmp toPath:gp error:nil];
+                    }
+                }
             }
         }
     } @catch (NSException *ex) { }
@@ -813,7 +874,20 @@ static NSUInteger syncContentPackLocaleFallbacks(NSString *docsPath) {
 
 static NSDictionary *gameDataStatus(NSString *docsPath) {
     if (!docsPath.length) {
-        return @{@"hasSdvDll": @NO, @"hasContent": @NO, @"hasSmapi": @NO, @"hasSmapiInternal": @NO, @"ready": @NO, @"gameDir": @""};
+        return @{
+            @"hasSdvDll": @NO,
+            @"hasGameDataDll": @NO,
+            @"hasXTileDll": @NO,
+            @"hasBmFontDll": @NO,
+            @"hasCompanionDlls": @NO,
+            @"hasCoreDlls": @NO,
+            @"missingCompanionDlls": @[@"StardewValley.GameData.dll", @"xTile.dll", @"BmFont.dll"],
+            @"hasContent": @NO,
+            @"hasSmapi": @NO,
+            @"hasSmapiInternal": @NO,
+            @"ready": @NO,
+            @"gameDir": @""
+        };
     }
     NSString *sub = join(docsPath, @"StardewValley");
     NSString *hiddenGame = join(docsPath, @".game");
@@ -825,7 +899,16 @@ static NSDictionary *gameDataStatus(NSString *docsPath) {
     } else if ([fm() fileExistsAtPath:join(docsPath, @"Stardew Valley.dll")] || dir(join(docsPath, @"Content"))) {
         gameDir = docsPath;
     }
-    BOOL hasSdv = [fm() fileExistsAtPath:join(gameDir, @"Stardew Valley.dll")];
+    BOOL hasSdv      = [fm() fileExistsAtPath:join(gameDir, @"Stardew Valley.dll")];
+    BOOL hasGameData = [fm() fileExistsAtPath:join(gameDir, @"StardewValley.GameData.dll")];
+    BOOL hasXTile    = [fm() fileExistsAtPath:join(gameDir, @"xTile.dll")];
+    BOOL hasBmFont   = [fm() fileExistsAtPath:join(gameDir, @"BmFont.dll")];
+    BOOL hasCompanionDlls = (hasGameData && hasXTile && hasBmFont);
+    BOOL hasCoreDlls = (hasSdv && hasCompanionDlls);
+    NSMutableArray<NSString *> *missingCompanion = [NSMutableArray array];
+    if (!hasGameData) [missingCompanion addObject:@"StardewValley.GameData.dll"];
+    if (!hasXTile)    [missingCompanion addObject:@"xTile.dll"];
+    if (!hasBmFont)   [missingCompanion addObject:@"BmFont.dll"];
     NSString *contentDir = join(gameDir, @"Content");
     BOOL hasContent = dir(contentDir) && ([fm() contentsOfDirectoryAtPath:contentDir error:nil].count > 0);
     BOOL hasSmapi = [fm() fileExistsAtPath:join(gameDir, @"StardewModdingAPI.dll")] ||
@@ -842,10 +925,16 @@ static NSDictionary *gameDataStatus(NSString *docsPath) {
                  (dir(si3) && [fm() contentsOfDirectoryAtPath:si3 error:nil].count > 0);
     return @{
         @"hasSdvDll": @(hasSdv),
+        @"hasGameDataDll": @(hasGameData),
+        @"hasXTileDll": @(hasXTile),
+        @"hasBmFontDll": @(hasBmFont),
+        @"hasCompanionDlls": @(hasCompanionDlls),
+        @"hasCoreDlls": @(hasCoreDlls),
+        @"missingCompanionDlls": [missingCompanion copy],
         @"hasContent": @(hasContent),
         @"hasSmapi": @(hasSmapi),
         @"hasSmapiInternal": @(hasSi),
-        @"ready": @(hasSdv && hasContent),
+        @"ready": @(hasCoreDlls && hasContent),
         @"gameDir": gameDir
     };
 }
@@ -1462,6 +1551,25 @@ static BOOL sdvIsKnownContentAssetExt(NSString *extLow) {
            [extLow isEqualToString:@"xsb"] || [extLow isEqualToString:@"xgs"] || [extLow isEqualToString:@"mgfxo"];
 }
 
+static BOOL sdvIsPcCompanionCoreDllName(NSString *lowName) {
+    return [lowName isEqualToString:@"stardewvalley.gamedata.dll"] ||
+           [lowName isEqualToString:@"xtile.dll"] ||
+           [lowName isEqualToString:@"bmfont.dll"];
+}
+
+static BOOL sdvDirContainsPcCoreGameEntry(NSString *dirPath) {
+    for (NSString *it in ([fm() contentsOfDirectoryAtPath:dirPath error:nil] ?: @[])) {
+        NSString *low = it.lowercaseString;
+        if ([low isEqualToString:@"stardew valley.dll"] ||
+            [low isEqualToString:@"stardewvalley.dll"] ||
+            sdvIsPcCompanionCoreDllName(low) ||
+            ([low isEqualToString:@"content"] && dir(join(dirPath, it)))) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath) {
     NSString *srcRoot = dirUrl.path;
     if (!dir(srcRoot)) fail(@"Không đọc được thư mục dữ liệu đã chọn.");
@@ -1470,7 +1578,7 @@ static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath)
     // Detect whether user picked Stardew Valley root folder, Content/ folder, or a Content subfolder (e.g. Portraits/)
     NSString *srcGameRoot = nil;
     NSString *contentOnlyPrefix = nil;
-    if ([fm() fileExistsAtPath:join(srcRoot, @"Stardew Valley.dll")] || dir(join(srcRoot, @"Content"))) {
+    if (sdvDirContainsPcCoreGameEntry(srcRoot)) {
         srcGameRoot = srcRoot;
     } else if ([srcRoot.lastPathComponent.lowercaseString isEqualToString:@"content"]) {
         contentOnlyPrefix = @"Content";
@@ -1482,7 +1590,7 @@ static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath)
             if ([sub hasPrefix:@"."]) continue;
             NSString *sp = join(srcRoot, sub);
             if (!dir(sp)) continue;
-            if ([fm() fileExistsAtPath:join(sp, @"Stardew Valley.dll")] || dir(join(sp, @"Content"))) {
+            if (sdvDirContainsPcCoreGameEntry(sp)) {
                 srcGameRoot = sp;
                 break;
             }
@@ -1493,7 +1601,7 @@ static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath)
         }
     }
     if (!srcGameRoot && !contentOnlyPrefix) {
-        fail(@"Thư mục này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/).");
+        fail(@"Thư mục này không chứa dữ liệu game PC (Stardew Valley.dll, thư viện lõi .dll hoặc Content/).");
     }
 
     mkdirs(docsPath);
@@ -1585,9 +1693,12 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
                 NSArray<NSString *> *parts = raw.pathComponents;
                 NSString *lastLow = raw.lastPathComponent.lowercaseString;
                 NSString *extLow = raw.pathExtension.lowercaseString;
-                if ([lastLow isEqualToString:@"stardew valley.dll"]) {
+                if ([lastLow isEqualToString:@"stardew valley.dll"] || [lastLow isEqualToString:@"stardewvalley.dll"]) {
                     NSString *pref = (parts.count > 1) ? [[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]] stringByAppendingString:@"/"] : @"";
                     if (bestScore < 100 || (bestScore == 100 && pref.length < bestPrefix.length)) { bestScore = 100; bestPrefix = pref; wrapIntoContent = NO; }
+                } else if (sdvIsPcCompanionCoreDllName(lastLow)) {
+                    NSString *pref = (parts.count > 1) ? [[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]] stringByAppendingString:@"/"] : @"";
+                    if (bestScore < 92 || (bestScore == 92 && pref.length < bestPrefix.length)) { bestScore = 92; bestPrefix = pref; wrapIntoContent = NO; }
                 } else if ([lastLow isEqualToString:@"stardewmoddingapi.dll"]) {
                     NSString *pref = (parts.count > 1) ? [[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]] stringByAppendingString:@"/"] : @"";
                     if (bestScore < 80) { bestScore = 80; bestPrefix = pref; wrapIntoContent = NO; }
@@ -1772,9 +1883,12 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
             NSArray<NSString *> *parts = raw.pathComponents;
             NSString *lastLow = raw.lastPathComponent.lowercaseString;
             NSString *extLow = raw.pathExtension.lowercaseString;
-            if ([lastLow isEqualToString:@"stardew valley.dll"]) {
+            if ([lastLow isEqualToString:@"stardew valley.dll"] || [lastLow isEqualToString:@"stardewvalley.dll"]) {
                 NSString *pref = (parts.count > 1) ? [[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]] stringByAppendingString:@"/"] : @"";
                 if (bestScore < 100 || (bestScore == 100 && pref.length < bestPrefix.length)) { bestScore = 100; bestPrefix = pref; wrapIntoContent = NO; }
+            } else if (sdvIsPcCompanionCoreDllName(lastLow)) {
+                NSString *pref = (parts.count > 1) ? [[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]] stringByAppendingString:@"/"] : @"";
+                if (bestScore < 92 || (bestScore == 92 && pref.length < bestPrefix.length)) { bestScore = 92; bestPrefix = pref; wrapIntoContent = NO; }
             } else if ([lastLow isEqualToString:@"stardewmoddingapi.dll"]) {
                 NSString *pref = (parts.count > 1) ? [[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(0, parts.count - 1)]] stringByAppendingString:@"/"] : @"";
                 if (bestScore < 80) { bestScore = 80; bestPrefix = pref; wrapIntoContent = NO; }
@@ -3192,8 +3306,8 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
 // ============================================================================
 // GARDEN LAUNCHER UPDATE CHECKER + OTA HOT-PATCH ENGINE (0% IPA Re-Signing!)
 // ============================================================================
-#define kSDVAppVersion @"1.1.4"
-#define kSDVAppBuild   11400
+#define kSDVAppVersion @"1.1.5"
+#define kSDVAppBuild   11500
 static NSString *const kSDVUpdateNotification = @"SDVLauncherUpdateDidChangeNotification";
 static NSString *const kSDVDismissedUpdatePrefKey = @"sdv_dismissed_update_id";
 static NSString *const kSDVDefaultDiscordURL = @"https://discord.gg/tuTKv9xQ2Z";

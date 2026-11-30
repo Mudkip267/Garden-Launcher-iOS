@@ -4,7 +4,7 @@
   <p><b>Launcher &amp; Mod Manager cho Stardew Valley PC 1.6.15 trên iOS &amp; iPadOS</b></p>
 
   <p>
-    <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.4"><img src="https://img.shields.io/badge/Version-v1.1.4-2ea44f?style=flat-square" alt="Version v1.1.4" /></a>
+    <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.5"><img src="https://img.shields.io/badge/Version-v1.1.5-2ea44f?style=flat-square" alt="Version v1.1.5" /></a>
     <a href="https://discord.gg/tuTKv9xQ2Z"><img src="https://img.shields.io/badge/Discord-Vườn%20Bách%20Thú-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord Server" /></a>
     <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-14%20–%2027+-007aff?style=flat-square&logo=apple&logoColor=white" alt="iOS & iPadOS 14-27+" />
     <img src="https://img.shields.io/badge/SMAPI-4.5.2-6f42c1?style=flat-square" alt="SMAPI 4.5.2" />
@@ -19,16 +19,21 @@
 
 ---
 
-## 📥 Tải xuống (`v1.1.4`)
+## 📥 Tải xuống (`v1.1.5`)
 
 | Thiết bị | Phiên bản IPA | Tải về |
 | :--- | :--- | :---: |
-| **iOS / iPadOS 14 – 18** | `Garden-Launcher-1.1.4-iOS14-18.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS14-18.ipa) |
-| **iOS / iPadOS 26 – 27+** | `Garden-Launcher-1.1.4-iOS26-27.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS26-27.ipa) |
+| **iOS / iPadOS 14 – 18** | `Garden-Launcher-1.1.5-iOS14-18.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.5/Garden-Launcher-1.1.5-iOS14-18.ipa) |
+| **iOS / iPadOS 26 – 27+** | `Garden-Launcher-1.1.5-iOS26-27.ipa` | [**⬇️ Tải ngay**](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.5/Garden-Launcher-1.1.5-iOS26-27.ipa) |
 
 ---
 
-## ✨ Điểm mới nổi bật trong `v1.1.4`, `v1.1.3` & `v1.1.2`
+## ✨ Điểm mới nổi bật trong `v1.1.5`, `v1.1.4` & `v1.1.3`
+
+- **🛠️ Bản Vá Nạp Dữ Liệu Thủ Công `v1.1.5` — Sửa Dứt Điểm Crash Đỏ `TypeLoadException` (`GameRunner:gamePtr`) Khi Thiếu DLL Lõi PC & Tích Hợp Sẵn 3 Thư Viện MIT NuGet:**
+  - **Chặn crash ngay từ lúc khởi động (`GameHost.TryFindGameBinary` + `gameDataStatus`):** Kiểm tra đồng bộ đủ cả **4 tệp `.dll` lõi PC** (`Stardew Valley.dll`, `StardewValley.GameData.dll`, `xTile.dll`, `BmFont.dll`) cùng thư mục **`Content/`** không rỗng trước khi nạp game — khi thiếu bất kỳ tệp nào sẽ tự động mở màn hình **Thiết lập Mod Garden** liệt kê chính xác tên tệp còn thiếu thay vì rơi vào màn hình đỏ `System.TypeLoadException: Invalid type StardewValley.Game1`.
+  - **Tích hợp sẵn 3 thư viện mã nguồn mở MIT phụ trợ (`47 KB`, 0% tệp bản quyền ConcernedApe):** Đóng gói sẵn `System.Data.HashFunction.Interfaces.dll`, `System.Data.HashFunction.xxHash.dll` và `TextCopy.dll` ngay trong `SDViOS.app/` để người dùng chép thủ công **Cách 2** (`Content/` + 4 tệp `.dll` lõi PC) chạy mượt 100% không thiếu dependency phát sinh.
+  - **Tự sửa lỗi chép nhầm tên & thư mục trên iOS Files (APFS):** Tự động chuẩn hóa chữ hoa/thường (`xtile.dll` → `xTile.dll`, `bmfont.dll` → `BmFont.dll`, `stardewvalley.gamedata.dll` → `StardewValley.GameData.dll`, `content/` → `Content/`), sửa tên gõ thiếu dấu cách (`StardewValley.dll` → `Stardew Valley.dll`), tự gộp thư mục `Stardew Valley/` lồng thừa và hỗ trợ nhập gói `.ZIP` bổ sung riêng các tệp `.dll` còn thiếu.
 
 - **🛡️ Đại Tu Tổng Thể & Kiểm Định Thực Chiến `v1.1.4` — Vá 20+ Lỗi Lõi C#, IL Engine, Native iOS & Packager:**
   - **Bảo toàn 100% vật phẩm, Save & dữ liệu Mod:** Chặn mất đồ vĩnh viễn khi kéo vật phẩm từ Balô vào Rương đầy (`TransferQuantityBetweenInventories` hoàn trả về đúng ô gốc); sửa nhánh `libarchive` bị ngắt sớm trong `importGameDataZip` giúp giải nén mượt mọi file `.ZIP` Deflate64 đóng gói trên Windows; không xóa Save gốc khi sao lưu thất bại ở `sdvMigrateLegacyDocumentsSaves`, tăng vùng đọc `SaveGameInfo` lên `256 KB` cho Save mod lớn và giữ an toàn bản mod tắt tạm `.FolderName` trong `History.m` đến khi cài mới hoàn tất.
@@ -119,8 +124,8 @@ dotnet build ModGarden\SDVMobileControls\SDVMobileControls.csproj -c Release
 powershell -ExecutionPolicy Bypass -File scripts\patch_perf_v7.ps1
 
 # 3. Đóng gói 2 bản IPA sạch (iOS / iPadOS 26–27+ & iOS / iPadOS 14–18)
-python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios26 zsign.exe dist\Garden-Launcher-1.1.4-iOS26-27.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --min-ios=16.0
-python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios14 zsign.exe dist\Garden-Launcher-1.1.4-iOS14-18.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --no-scene --min-ios=14.0
+python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios26 zsign.exe dist\Garden-Launcher-1.1.5-iOS26-27.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --min-ios=16.0
+python scripts\package_embedded.py base-sdvios.ipa build\SDVModGarden_ios14 zsign.exe dist\Garden-Launcher-1.1.5-iOS14-18.ipa "$WorkDir\v7-host.dll" "$WorkDir\v7-touch.dll" "$WorkDir\Lidgren.Network.dll" --launcher --no-scene --min-ios=14.0
 ```
 
 </details>

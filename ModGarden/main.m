@@ -1976,23 +1976,28 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [_pane addArrangedSubview:mkGroupedCard(hero, UIEdgeInsetsMake(14, 14, 14, 14))];
         [_pane addArrangedSubview:[self makeDiscordHeroCardWithSubtitle:nil]];
 
-        [_pane addArrangedSubview:mkSectionTitle([NSString stringWithFormat:@"Trạng thái tệp · Tệp → Trên iPhone → %@", appNm])];
+        NSArray<NSString *> *missComp = gstat[@"missingCompanionDlls"] ?: @[];
+        BOOL hasComp = [gstat[@"hasCompanionDlls"] boolValue];
+        NSString *compSub = hasComp
+            ? @"Đủ StardewValley.GameData.dll, xTile.dll, BmFont.dll"
+            : [NSString stringWithFormat:@"Bắt buộc — còn thiếu: %@", [missComp componentsJoinedByString:@", "]];
+        [_pane addArrangedSubview:mkSectionTitle([NSString stringWithFormat:@"Trạng thái tệp · Tệp → Trên iPhone → %@ → StardewValley", appNm])];
         [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkChecklistRow:@"Stardew Valley.dll" sub:@"Bắt buộc — tệp chạy bản PC 1.6.15" ok:[gstat[@"hasSdvDll"] boolValue]],
+            [self mkChecklistRow:@"Stardew Valley.dll" sub:@"Bắt buộc — tệp chạy chính bản PC 1.6.15" ok:[gstat[@"hasSdvDll"] boolValue]],
+            [self mkChecklistRow:@"3 thư viện lõi PC (.dll)" sub:compSub ok:hasComp],
             [self mkChecklistRow:@"Thư mục Content/" sub:@"Bắt buộc — tài nguyên hình ảnh, bản đồ, âm thanh" ok:[gstat[@"hasContent"] boolValue]],
-            [self mkChecklistRow:@"SMAPI 4.5.2" sub:@"Đã tích hợp sẵn trong Launcher — tự nạp mod" ok:[gstat[@"hasSmapi"] boolValue]],
-            [self mkChecklistRow:@"Thư mục smapi-internal/" sub:@"Đã tích hợp sẵn (mã nguồn mở Pathoschild)" ok:[gstat[@"hasSmapiInternal"] boolValue]]
+            [self mkChecklistRow:@"SMAPI 4.5.2 & smapi-internal/" sub:@"Đã tích hợp sẵn trong Launcher (mã nguồn mở)" ok:([gstat[@"hasSmapi"] boolValue] && [gstat[@"hasSmapiInternal"] boolValue])]
         ], 44)];
 
         [_pane addArrangedSubview:mkSectionTitle(@"Hướng dẫn nạp dữ liệu PC")];
-        UILabel *howLbl = mkLabel([NSString stringWithFormat:@"• Cách 1 (Nhanh nhất): Nén thư mục Stardew Valley PC 1.6.15 thành tệp .ZIP/.RAR/.7Z rồi bấm Nhập gói dữ liệu game (.ZIP). Thư mục StardewValley/Content/, Mods, Saves và ErrorLogs đều hiển thị trực tiếp trong ứng dụng Tệp.\n• Cách 2 (Thủ công): Mở ứng dụng Tệp → Trên iPhone của tôi → %@ → StardewValley rồi chép Content/, Stardew Valley.dll, xTile.dll, BmFont.dll và StardewValley.GameData.dll vào đó.\n• Hoàn tất: Vuốt tắt hẳn ứng dụng rồi mở lại để vào game.", appNm], 13, UIFontWeightRegular, kInkSecondary);
+        UILabel *howLbl = mkLabel([NSString stringWithFormat:@"• Cách 1 (Khuyên dùng): Nén cả thư mục Stardew Valley PC 1.6.15 thành tệp .ZIP/.RAR/.7Z rồi bấm Nhập gói dữ liệu game (.ZIP) — tự động chép đủ mọi tệp cần thiết.\n• Cách 2 (Chép thủ công): Mở ứng dụng Tệp → Trên iPhone của tôi → %@ → StardewValley rồi chép ĐỦ 5 mục sau từ máy tính: thư mục Content/ cùng 4 tệp Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll và BmFont.dll (SMAPI 4.5.2 & các thư viện phụ trợ đã tích hợp sẵn).\n• Hoàn tất: Bấm Kiểm tra lại rồi vuốt tắt hẳn ứng dụng và mở lại để vào game.", appNm], 13, UIFontWeightRegular, kInkSecondary);
         [_pane addArrangedSubview:mkGroupedCard(howLbl, UIEdgeInsetsMake(12, 14, 12, 14))];
         return;
     }
     if (!_library) {
         UIStackView *box = mkVStack(10);
         [box addArrangedSubview:mkLabel(@"Dữ liệu game đã sẵn sàng", 16, UIFontWeightSemibold, kInkPrimary)];
-        [box addArrangedSubview:mkLabel(@"Đã phát hiện đầy đủ Stardew Valley.dll và Content/. Bấm nút dưới để nạp danh sách mod, hoặc mở lại app để vào game.", 13, UIFontWeightRegular, kInkSecondary)];
+        [box addArrangedSubview:mkLabel(@"Đã phát hiện đầy đủ 4 tệp .dll lõi PC và Content/. Bấm nút dưới để nạp danh sách mod, hoặc mở lại app để vào game.", 13, UIFontWeightRegular, kInkSecondary)];
         SDVAppleButton *btn = mkIOSButton(@"Đọc dữ liệu & danh sách Mod", @"arrow.clockwise", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(10, 14, 10, 14));
         [btn addTarget:self action:@selector(refresh) forControlEvents:UIControlEventTouchUpInside];
         [box addArrangedSubview:btn];
@@ -4858,8 +4863,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         void (^accessor)(NSURL *) = ^(NSURL *r) {
             @try {
                 NSDictionary *gst = gameDataStatus(r.path);
-                if (!childScope(r.path) && (![gst[@"hasContent"] boolValue] || !dir(inside(r.path, @"Mods")) || ![gst[@"hasSdvDll"] boolValue])) {
-                    fail(@"Hãy chọn thư mục chứa Mods, Content và Stardew Valley.dll.");
+                if (!childScope(r.path) && (![gst[@"ready"] boolValue] || !dir(inside(r.path, @"Mods")))) {
+                    fail(@"Hãy chọn thư mục chứa Mods, Content/ và đủ 4 tệp .dll lõi PC (Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll).");
                 }
                 NSError *readError = nil;
                 if (![fm() contentsOfDirectoryAtPath:r.path error:&readError]) fail(readError.localizedDescription ?: @"iOS chưa cấp quyền đọc thư mục.");
@@ -4960,8 +4965,10 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
     } else {
         NSMutableArray *miss = [NSMutableArray array];
         if (![st[@"hasSdvDll"] boolValue]) [miss addObject:@"Stardew Valley.dll"];
+        NSArray<NSString *> *missComp = st[@"missingCompanionDlls"];
+        if (missComp.count) [miss addObjectsFromArray:missComp];
         if (![st[@"hasContent"] boolValue]) [miss addObject:@"thư mục Content/"];
-        _message = [NSString stringWithFormat:@"Vẫn còn thiếu: %@. Hãy nhập gói .ZIP hoặc chép vào Tệp → Trên iPhone → %@.", [miss componentsJoinedByString:@", "], sdvAppDisplayName()];
+        _message = [NSString stringWithFormat:@"Vẫn còn thiếu: %@. Hãy nhập gói .ZIP đầy đủ hoặc chép bổ sung vào Tệp → Trên iPhone → %@ → StardewValley.", [miss componentsJoinedByString:@", "], sdvAppDisplayName()];
         _messageIsError = YES;
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
         [self renderAll:NO];
@@ -5034,12 +5041,21 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
                 [self scan:self->_root];
             }
         } done:^{
-            BOOL ready = [gameDataStatus(self->_root.path)[@"ready"] boolValue];
-            self->_message = ready
-                ? [NSString stringWithFormat:@"Đã nạp thành công %lu tệp dữ liệu game / Content! Khởi động lại game để áp dụng tài nguyên mới.", (unsigned long)extracted]
-                : [NSString stringWithFormat:@"Đã giải nén %lu tệp. Kiểm tra mục còn thiếu bên dưới.", (unsigned long)extracted];
-            self->_messageIsError = NO;
-            [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+            NSDictionary *st = gameDataStatus(self->_root.path);
+            BOOL ready = [st[@"ready"] boolValue];
+            if (ready) {
+                self->_message = [NSString stringWithFormat:@"Đã nạp thành công %lu tệp dữ liệu game / Content! Khởi động lại game để áp dụng tài nguyên mới.", (unsigned long)extracted];
+                self->_messageIsError = NO;
+            } else {
+                NSMutableArray *miss = [NSMutableArray array];
+                if (![st[@"hasSdvDll"] boolValue]) [miss addObject:@"Stardew Valley.dll"];
+                NSArray<NSString *> *mc = st[@"missingCompanionDlls"];
+                if (mc.count) [miss addObjectsFromArray:mc];
+                if (![st[@"hasContent"] boolValue]) [miss addObject:@"thư mục Content/"];
+                self->_message = [NSString stringWithFormat:@"Đã giải nén %lu tệp, nhưng vẫn còn thiếu: %@.", (unsigned long)extracted, [miss componentsJoinedByString:@", "]];
+                self->_messageIsError = YES;
+            }
+            [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:ready ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeWarning];
             [self renderAll:YES];
         }];
         return;

@@ -1,18 +1,18 @@
 {
-  "version": "1.1.4",
-  "build": 11400,
-  "min_ipa_build": 11400,
-  "date": "2026-11-28",
+  "version": "1.1.5",
+  "build": 11500,
+  "min_ipa_build": 11500,
+  "date": "2026-11-30",
   "discord_url": "https://discord.gg/tuTKv9xQ2Z",
-  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.4",
-  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS14-18.ipa",
-  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.4/Garden-Launcher-1.1.4-iOS26-27.ipa",
+  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.5",
+  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.5/Garden-Launcher-1.1.5-iOS14-18.ipa",
+  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.5/Garden-Launcher-1.1.5-iOS26-27.ipa",
   "hotpatch_url": "",
   "hotpatch_sha256": "",
   "hotpatch_size": 0,
   "summary": [
-    "Tổng rà soát & vá 20+ lỗi lõi C#, IL Engine, Native iOS & Packager qua kiểm thử thực tế với Stardew Valley 1.6.15 và 22 gói Mod/Việt hóa lớn (SVE, Content Patcher, FTM, CJB, UI Info Suite 2, NPC Map Locations...).",
-    "Sửa triệt để: mất đồ vĩnh viễn khi kéo vật phẩm từ Balô vào Rương đầy, lỗi Deflate64 không chuyển sang libarchive khi nhập gói game Windows ZIP, Pure Gamepad Mode bỏ qua vá APFS không phân biệt chữ hoa/thường (làm hỏng 1.174 đường dẫn SVE), nhảy nhịp 120Hz ProMotion (giảm ngưỡng VSync Snap xuống 1.2ms & khóa 1 lần/tick), và treo bàn phím/tay cầm khi bật /pause.",
-    "Hoàn thiện âm thanh Mod 1.6 (AudioEngine.GetCategoryIndex tuân theo thanh âm lượng Nhạc/Hiệu ứng, dùng SoundEffect.GetPooledInstance(true) không bị ngắt âm), sửa cắt góc tường/hàng rào khi Chạm đi A*, lưu bền vững cài đặt nền Aurora, tăng an toàn trình sửa config.json & di chuyển Save, bảo mật BugReportWorker v2.2 và đồng bộ 100% RAM/VRAM optimizer."
+    "Sửa triệt để lỗi Crash màn hình đỏ TypeLoadException (GameRunner:gamePtr) khi nạp thủ công chỉ có Content/ và Stardew Valley.dll mà thiếu 3 thư viện lõi PC (StardewValley.GameData.dll, xTile.dll, BmFont.dll).",
+    "Tích hợp sẵn 3 thư viện mã nguồn mở MIT phụ trợ NuGet (System.Data.HashFunction.Interfaces.dll, System.Data.HashFunction.xxHash.dll, TextCopy.dll — 0% tệp bản quyền ConcernedApe) ngay trong Launcher để Cách 2 chép thủ công (Content/ + 4 DLL lõi PC) vào game mượt 100% không thiếu dependency.",
+    "Cập nhật kiểm tra đủ 4 DLL lõi PC + Content/ đồng bộ cả ở Engine (GameHost.TryFindGameBinary) lẫn giao diện Thiết lập Mod Garden (liệt kê chính xác từng tệp còn thiếu), đồng thời tự chuẩn hóa chữ hoa/thường APFS, sửa lỗi gõ thiếu dấu cách (StardewValley.dll → Stardew Valley.dll) và tự giải lồng thư mục Stardew Valley/."
   ]
 }

@@ -160,6 +160,16 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
                 if (smapi_dir / "smapi-internal").is_dir():
                     for xml_doc in list((smapi_dir / "smapi-internal").rglob("*.xml")):
                         xml_doc.unlink(missing_ok=True)
+                # Bundle 3 tiny MIT open-source NuGet runtime helpers required by Stardew Valley PC 1.6.15
+                # (zero ConcernedApe files — keeps manual copy of Content/ + 4 core PC DLLs 100% crash-free!)
+                for mit_helper in (
+                    "System.Data.HashFunction.Interfaces.dll",
+                    "System.Data.HashFunction.xxHash.dll",
+                    "TextCopy.dll",
+                ):
+                    mkey = APP + "BundledGame/" + mit_helper
+                    if not (app / mit_helper).exists() and mkey in smapi_src.NameToInfo:
+                        (app / mit_helper).write_bytes(smapi_src.read(mkey))
                 # Supplement non-AOT compatibility helper DLLs if missing from an upstream Hybrid AOT base IPA
                 if extra_smapi_zip is not None:
                     for helper_dll in (
@@ -178,7 +188,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         prepare_binary(fw/FRAMEWORK, sig_capacity=48*1024)
         (fw/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable=FRAMEWORK,
             CFBundleName=FRAMEWORK,CFBundleIdentifier="dev.stardewmobile.gardenkit",
-            CFBundlePackageType="FMWK",CFBundleVersion="114",CFBundleShortVersionString="1.1.4",
+            CFBundlePackageType="FMWK",CFBundleVersion="115",CFBundleShortVersionString="1.1.5",
             MinimumOSVersion=min_ios,CFBundleSupportedPlatforms=["iPhoneOS"])))
         # Remove stale debug get-task-allow archived-expanded-entitlements.xcent (can conflict with Enterprise/TXM signers on iOS 26/27)
         stale_xcent = app / "archived-expanded-entitlements.xcent"
@@ -228,8 +238,8 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         ls_env["MONO_GC_PARAMS"] = "nursery-size=4m,evacuation-threshold=66"
         info.update(
             MinimumOSVersion=min_ios,
-            CFBundleShortVersionString="1.1.4",
-            CFBundleVersion="1.1.4",
+            CFBundleShortVersionString="1.1.5",
+            CFBundleVersion="1.1.5",
             UIFileSharingEnabled=True,
             LSSupportsOpeningDocumentsInPlace=True,
             UIApplicationSupportsIndirectInputEvents=True,
@@ -318,6 +328,12 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
                         assert "/Content/" not in n, f"Unexpected Content file: {n}"
                     assert (APP + f"Frameworks/{FRAMEWORK}.framework/BundledSMAPI/StardewModdingAPI.dll") in result.NameToInfo
                     assert (APP + f"Frameworks/{FRAMEWORK}.framework/BundledSMAPI/smapi-internal/metadata.json") in result.NameToInfo
+                    for mit_helper in (
+                        "System.Data.HashFunction.Interfaces.dll",
+                        "System.Data.HashFunction.xxHash.dll",
+                        "TextCopy.dll",
+                    ):
+                        assert (APP + mit_helper) in result.NameToInfo, f"Missing open-source MIT runtime helper: {mit_helper}"
                     if mc_dll.is_file():
                         assert hashlib.sha256(result.read(APP + f"Frameworks/{FRAMEWORK}.framework/BundledMods/SDVMobileControls/SDVMobileControls.dll")).digest() == hashlib.sha256(mc_dll.read_bytes()).digest()
                 else:

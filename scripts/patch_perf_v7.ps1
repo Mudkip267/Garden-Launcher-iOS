@@ -1920,6 +1920,135 @@ if ($tRsp -and $hCreateDir -and $hPathComb3 -and $hWriteText -and $hGetMtime -an
     Write-Host "  Cold-Boot Stamp Cache (Host): RuntimeSmapiPatcher caches StardewValley.dll, SMAPI.dll & SpaceCore.dll stamps!"
 }
 
+# 2.13 Validate Complete PC 1.6.15 Core Game Files in GameHost.TryFindGameBinary:
+#      Prevents cryptic TypeLoadException crash screen when user copies only Content/ + Stardew Valley.dll
+#      without StardewValley.GameData.dll, xTile.dll, or BmFont.dll (routes cleanly to Mod Garden Setup UI!).
+$mTryFind = $tGameHostType.Methods | Where-Object { $_.Name -eq "TryFindGameBinary" } | Select-Object -First 1
+$hGetDirName  = Find-Ref $hMod "System.String System.IO.Path::GetDirectoryName(System.String)"
+$hDirExists   = Find-Ref $hMod "System.Boolean System.IO.Directory::Exists(System.String)"
+$hDirEntries  = Find-Ref $hMod "System.String[] System.IO.Directory::GetFileSystemEntries(System.String)"
+$hStrConcat3  = Find-Ref $hMod "System.String System.String::Concat(System.String,System.String,System.String)"
+$fStrEmpty    = $hMod.GetMemberReferences() | Where-Object { $_.FullName -eq "System.String System.String::Empty" } | Select-Object -First 1
+$tEngLog      = $hMod.GetType("SDViOS.Diagnostics.EngineLogger")
+$mEngLogWarn  = if ($tEngLog) { $tEngLog.Methods | Where-Object { $_.Name -eq "LogWarning" -and $_.Parameters.Count -eq 1 } | Select-Object -First 1 } else { $null }
+if (-not ($mTryFind -and $hGetDirName -and $hDirExists -and $hDirEntries -and $hStrConcat3 -and $fStrEmpty -and $mEngLogWarn -and $hIsNullOrE -and $hPathCombine -and $hFileExists)) {
+    throw "Missing required references for GameHost.TryFindGameBinary completeness guard!"
+}
+
+$mValDir = New-Object Mono.Cecil.MethodDefinition("ValidateCompleteGameDir", [Mono.Cecil.MethodAttributes]"Private, Static", $hMod.TypeSystem.Boolean)
+$mValDir.Parameters.Add((New-Object Mono.Cecil.ParameterDefinition("sdvPath", [Mono.Cecil.ParameterAttributes]::None, $hMod.TypeSystem.String)))
+$mValDir.Body.InitLocals = $true
+$vDirV     = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
+$vContentV = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.String)
+$vResV     = New-Object Mono.Cecil.Cil.VariableDefinition($hMod.TypeSystem.Boolean)
+foreach ($vv in @($vDirV, $vContentV, $vResV)) { $mValDir.Body.Variables.Add($vv) }
+
+$vIL = $mValDir.Body.GetILProcessor()
+$lVTry      = $vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+$lVRet      = $vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vResV)
+$lVLeave    = $vIL.Create([Mono.Cecil.Cil.OpCodes]::Leave, $lVRet)
+$lVCatch    = $vIL.Create([Mono.Cecil.Cil.OpCodes]::Pop)
+$lVMissDll  = $vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "[GameHost] Incomplete PC 1.6.15 DLLs in ")
+$lVMissCnt  = $vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "[GameHost] Missing or empty Content/ folder in ")
+
+$vIL.Append($lVTry)
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hIsNullOrE))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lVLeave))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hGetDirName))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vDirV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vDirV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hIsNullOrE))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Brtrue, $lVLeave))
+
+foreach ($reqDll in @("StardewValley.GameData.dll", "xTile.dll", "BmFont.dll")) {
+    $vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vDirV))
+    $vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, $reqDll))
+    $vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hPathCombine))
+    $vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hFileExists))
+    $vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lVMissDll))
+}
+
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vDirV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, "Content"))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hPathCombine))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vContentV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vContentV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hDirExists))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $lVMissCnt))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vContentV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hDirEntries))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldlen))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Conv_I4))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ble, $lVMissCnt))
+
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Stloc, $vResV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Leave, $lVRet))
+
+$vIL.Append($lVMissDll)
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vDirV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, " (requires Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll). Showing Setup UI."))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hStrConcat3))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mEngLogWarn))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Leave, $lVRet))
+
+$vIL.Append($lVMissCnt)
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldloc, $vDirV))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ldstr, ". Showing Setup UI."))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $hStrConcat3))
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mEngLogWarn))
+$vIL.Append($lVLeave)
+
+$vIL.Append($lVCatch)
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Leave, $lVRet))
+$vIL.Append($lVRet)
+$vIL.Append($vIL.Create([Mono.Cecil.Cil.OpCodes]::Ret))
+
+$ehVal = New-Object Mono.Cecil.Cil.ExceptionHandler([Mono.Cecil.Cil.ExceptionHandlerType]::Catch)
+$ehVal.CatchType = $hMod.TypeSystem.Object
+$ehVal.TryStart = $lVTry; $ehVal.TryEnd = $lVCatch; $ehVal.HandlerStart = $lVCatch; $ehVal.HandlerEnd = $lVRet
+$mValDir.Body.ExceptionHandlers.Add($ehVal)
+$tGameHostType.Methods.Add($mValDir)
+
+Expand-ShortBranches $mTryFind
+$tfIns = $mTryFind.Body.Instructions
+$tfLen = $tfIns.Count
+if ($tfLen -lt 6 -or
+    $tfIns[$tfLen - 6].OpCode.Name -ne "ldarg.0" -or
+    $tfIns[$tfLen - 5].OpCode.Name -ne "ldind.ref" -or
+    $tfIns[$tfLen - 4].OpCode.Name -ne "call" -or
+    "$($tfIns[$tfLen - 4].Operand)" -notlike "*String::IsNullOrEmpty*" -or
+    $tfIns[$tfLen - 3].OpCode.Name -ne "ldc.i4.0" -or
+    $tfIns[$tfLen - 2].OpCode.Name -ne "ceq" -or
+    $tfIns[$tfLen - 1].OpCode.Name -ne "ret") {
+    throw "Unexpected tail IL in GameHost.TryFindGameBinary!"
+}
+$tfOldHead = $tfIns[$tfLen - 6]
+$tfOldTail = @($tfIns[$tfLen - 6], $tfIns[$tfLen - 5], $tfIns[$tfLen - 4], $tfIns[$tfLen - 3], $tfIns[$tfLen - 2], $tfIns[$tfLen - 1])
+$tfIL = $mTryFind.Body.GetILProcessor()
+$tfNewHead = $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+$tfFailLbl = $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ldarg_0)
+foreach ($ni in @(
+    $tfNewHead,
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ldind_Ref),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Call, $mValDir),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Brfalse, $tfFailLbl),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_1),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ret),
+    $tfFailLbl,
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ldsfld, $fStrEmpty),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Stind_Ref),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4_0),
+    $tfIL.Create([Mono.Cecil.Cil.OpCodes]::Ret)
+)) {
+    $tfIL.InsertBefore($tfOldHead, $ni)
+}
+Retarget-Branches $mTryFind $tfOldHead $tfNewHead
+foreach ($oi in $tfOldTail) { $tfIL.Remove($oi) }
+Write-Host "  Complete PC 1.6.15 Core Files Guard (Host): GameHost.TryFindGameBinary validates StardewValley.GameData.dll, xTile.dll, BmFont.dll & non-empty Content/!"
+
 $hAsm.Write($outHost)
 $hAsm.Dispose()
 Verify-Assembly $outHost

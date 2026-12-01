@@ -37,12 +37,12 @@
 <br />
 
 <p>
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–18-22c55e?style=for-the-badge" alt="Download iOS 14-18 IPA" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–15-22c55e?style=for-the-badge" alt="Download iOS 14-15 IPA" />
   </a>
   &nbsp;
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2026–27+-0ea5e9?style=for-the-badge" alt="Download iOS 26-27+ IPA" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2016–27+-0ea5e9?style=for-the-badge" alt="Download iOS 16-27+ IPA" />
   </a>
 </p>
 
@@ -99,7 +99,7 @@
 
 | Step | Action | Details |
 | :--- | :--- | :--- |
-| **1. Install IPA** | Download [`iOS 14–18 IPA`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa) or [`iOS 26–27+ IPA`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa) | Pick **iOS 14–18** (Classic) or **iOS 26–27+** (Modern Scene) and sideload via **TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign**. |
+| **1. Install IPA** | Download [`iOS 14–15 IPA`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa) or [`iOS 16–27+ IPA`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa) | Pick **iOS 14–15** (Classic) or **iOS 16–27+** (Modern Scene) and sideload via **TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign**. |
 | **2. Import Game Data** | Supply your own legal **Stardew Valley PC 1.6.15** files | Open Garden Launcher → choose language (`English` / `Tiếng Việt`) → tap **Import Game Data** and pick your PC `.zip`/`.rar`/`.7z` or folder (`Content/` + core PC `.dll`s). |
 | **3. Mod & Play** | Close & reopen the app, then **3-finger double-tap** once loaded | Open **Mod Garden** after loading completes to install mods, switch profiles, customize controls & up to 200% Smart UI Scale, manage saves, or inspect live SMAPI logs. |
 
@@ -157,14 +157,14 @@ flowchart LR
 ### Packaging Command
 ```bash
 dotnet build ModGarden/SDVMobileControls/SDVMobileControls.csproj -c Release
-# Build iOS 14–18 (Classic UIApplicationDelegate)
+# Build iOS 14–15 (Classic UIApplicationDelegate)
 python scripts/package_embedded.py --launcher --no-scene --min-ios=14.0 \
-  <base.ipa> <SDVModGarden_ios14.dylib> <zsign> Garden-Launcher-2.0.2-iOS14-18.ipa \
+  <base.ipa> <SDVModGarden_ios14.dylib> <zsign> Garden-Launcher-2.0.2-iOS14-15.ipa \
   <v7-host.dll> <v7-touch.dll> <Lidgren.Network.dll>
 
-# Build iOS 26–27+ (Modern UIScene / SDVSceneDelegate)
+# Build iOS 16–27+ (Modern UIScene / SDVSceneDelegate)
 python scripts/package_embedded.py --launcher --min-ios=16.0 \
-  <base.ipa> <SDVModGarden_ios26.dylib> <zsign> Garden-Launcher-2.0.2-iOS26-27.ipa \
+  <base.ipa> <SDVModGarden_ios16.dylib> <zsign> Garden-Launcher-2.0.2-iOS16-27.ipa \
   <v7-host.dll> <v7-touch.dll> <Lidgren.Network.dll>
 ```
 

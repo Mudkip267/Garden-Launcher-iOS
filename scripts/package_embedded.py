@@ -253,7 +253,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
             },
         )
         if use_scene:
-            # iOS 26–27+ build uses the modern UIWindowScene lifecycle (SDVSceneDelegate + UIDesignRequiresCompatibility).
+            # iOS 16–27+ build uses the modern UIWindowScene lifecycle (SDVSceneDelegate + UIDesignRequiresCompatibility).
             info["UIApplicationSceneManifest"] = {
                 "UIApplicationSupportsMultipleScenes": False,
                 "UISceneConfigurations": {
@@ -267,7 +267,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
             }
             info["UIDesignRequiresCompatibility"] = True
         else:
-            # iOS 14–18 build uses the classic UIApplicationDelegate lifecycle for maximum compatibility on iOS 14–18.
+            # iOS 14–15 build uses the classic UIApplicationDelegate lifecycle for maximum compatibility on iOS 14–15.
             info.pop("UIApplicationSceneManifest", None)
             info.pop("UIDesignRequiresCompatibility", None)
         if launcher_only:

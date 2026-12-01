@@ -37,12 +37,12 @@
 <br />
 
 <p>
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–18-22c55e?style=for-the-badge" alt="Tải IPA iOS 14-18" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–15-22c55e?style=for-the-badge" alt="Tải IPA iOS 14-15" />
   </a>
   &nbsp;
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2026–27+-0ea5e9?style=for-the-badge" alt="Tải IPA iOS 26-27+" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2016–27+-0ea5e9?style=for-the-badge" alt="Tải IPA iOS 16-27+" />
   </a>
 </p>
 
@@ -99,7 +99,7 @@
 
 | Bước | Thao tác | Chi tiết |
 | :--- | :--- | :--- |
-| **1. Cài IPA** | Tải [`IPA iOS 14–18`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa) hoặc [`IPA iOS 26–27+`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa) | Chọn **iOS 14–18** (Classic) hoặc **iOS 26–27+** (Scene mới) rồi ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. |
+| **1. Cài IPA** | Tải [`IPA iOS 14–15`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa) hoặc [`IPA iOS 16–27+`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa) | Chọn **iOS 14–15** (Classic) hoặc **iOS 16–27+** (Scene mới) rồi ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. |
 | **2. Nạp dữ liệu PC** | Chuẩn bị dữ liệu **Stardew Valley PC 1.6.15** bản quyền của bạn | Mở Garden Launcher → chọn ngôn ngữ (`English` / `Tiếng Việt`) → bấm **Nhập dữ liệu game** rồi chọn file `.zip`/`.rar`/`.7z` hoặc thư mục game PC (`Content/` + 4 DLL lõi PC). |
 | **3. Cài Mod &amp; Chơi** | Đóng rồi mở lại app, sau đó **chạm 3 ngón × 2** sau khi tải xong | Mở **Mod Garden** sau khi vào game để cài Mod, đổi Hồ sơ, tinh chỉnh điều khiển & tỉ lệ UI thông minh tới 200%, quản lý Save hoặc xem Nhật ký SMAPI. |
 

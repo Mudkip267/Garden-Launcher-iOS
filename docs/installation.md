@@ -6,14 +6,14 @@ Garden Launcher `v2.0.2` ships **two dedicated official IPAs** tailored to your 
 
 | Your iOS / iPadOS Version | Official IPA File | Lifecycle Architecture |
 | :--- | :--- | :--- |
-| **iOS / iPadOS 14.0 – 18.x** | `Garden-Launcher-2.0.2-iOS14-18.ipa` | Classic `UIApplicationDelegate` (maximum stability on iOS 14–18) |
-| **iOS / iPadOS 26.0 – 27+** | `Garden-Launcher-2.0.2-iOS26-27.ipa` | Modern `UIScene` (`SDVSceneDelegate`) + `UIDesignRequiresCompatibility` |
+| **iOS / iPadOS 14.0 – 15.x** | `Garden-Launcher-2.0.2-iOS14-15.ipa` | Classic `UIApplicationDelegate` (maximum stability on iOS 14–15) |
+| **iOS / iPadOS 16.0 – 27+** | `Garden-Launcher-2.0.2-iOS16-27.ipa` | Modern `UIScene` (`SDVSceneDelegate`) + `UIDesignRequiresCompatibility` |
 
 ---
 
 ## Step 1 — Download & Sideload the Matching IPA
 
-1. Download **`Garden-Launcher-2.0.2-iOS14-18.ipa`** (for iOS 14–18) or **`Garden-Launcher-2.0.2-iOS26-27.ipa`** (for iOS 26–27+) from the [Latest GitHub Release](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest).
+1. Download **`Garden-Launcher-2.0.2-iOS14-15.ipa`** (for iOS 14–15) or **`Garden-Launcher-2.0.2-iOS16-27.ipa`** (for iOS 16–27+) from the [Latest GitHub Release](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest).
 2. Sideload and sign the `.ipa` using any standard iOS signer:
    - **TrollStore** *(permanent signing on supported iOS versions)*
    - **SideStore / AltStore** *(free Apple ID, 7-day auto-refresh)*

@@ -4459,10 +4459,10 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSString *updateId = info[@"updateId"] ?: @"";
     BOOL canHotPatch = [info[@"canHotPatch"] boolValue];
     long long hpSize = [info[@"hotpatchSize"] respondsToSelector:@selector(longLongValue)] ? [info[@"hotpatchSize"] longLongValue] : 0;
-    BOOL isIos26 = (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26);
-    NSString *ipaLabel = isIos26
-        ? SDVL(@"Download IPA (iOS 26–27+)", @"Tải IPA (iOS 26–27+)")
-        : SDVL(@"Download IPA (iOS 14–18)", @"Tải IPA (iOS 14–18)");
+    BOOL isIos16Plus = (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 16);
+    NSString *ipaLabel = isIos16Plus
+        ? SDVL(@"Download IPA (iOS 16–27+)", @"Tải IPA (iOS 16–27+)")
+        : SDVL(@"Download IPA (iOS 14–15)", @"Tải IPA (iOS 14–15)");
     NSString *dlUrl = sdvRecommendedUpdateDownloadURL(info);
     NSString *relUrl = info[@"releaseUrl"] ?: @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
 

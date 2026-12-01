@@ -5,25 +5,26 @@
   "date": "2026-12-01",
   "discord_url": "https://discord.gg/tuTKv9xQ2Z",
   "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.2",
-  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa",
-  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa",
-  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa",
+  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa",
+  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa",
+  "ios16_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa",
+  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa",
   "hotpatch_url": "",
   "hotpatch_sha256": "",
   "hotpatch_size": 0,
   "summary": [
-    "Restored dedicated Dual-IPA builds for maximum compatibility across every iPhone & iPad: Garden-Launcher-2.0.2-iOS14-18.ipa (Classic UIApplicationDelegate for iOS / iPadOS 14.0–18.x) and Garden-Launcher-2.0.2-iOS26-27.ipa (Modern UIScene / SDVSceneDelegate for iOS / iPadOS 26.0–27+).",
+    "Restored dedicated Dual-IPA builds covering every iPhone & iPad: Garden-Launcher-2.0.2-iOS14-15.ipa (Classic UIApplicationDelegate for iOS / iPadOS 14–15) and Garden-Launcher-2.0.2-iOS16-27.ipa (Modern UIScene / SDVSceneDelegate for iOS / iPadOS 16–27+).",
     "Added an automatic iOS 14 SF Symbols compatibility fallback map across all 16 modern iOS 15–17 symbols in Mod Garden so every icon renders crisply on iOS 14 & iOS 15 with zero blank icons.",
-    "Updated the built-in Mod Garden Update Checker to automatically recommend the exact matching IPA for your device (iOS 14–18 vs iOS 26–27+) and synced GitHub, Docs, Website & Discord."
+    "Updated the built-in Mod Garden Update Checker to automatically recommend the exact matching IPA for your device (iOS 14–15 vs iOS 16–27+) and synced GitHub, Docs, Website & Discord."
   ],
   "summary_en": [
-    "Restored dedicated Dual-IPA builds for maximum compatibility across every iPhone & iPad: Garden-Launcher-2.0.2-iOS14-18.ipa (Classic UIApplicationDelegate for iOS / iPadOS 14.0–18.x) and Garden-Launcher-2.0.2-iOS26-27.ipa (Modern UIScene / SDVSceneDelegate for iOS / iPadOS 26.0–27+).",
+    "Restored dedicated Dual-IPA builds covering every iPhone & iPad: Garden-Launcher-2.0.2-iOS14-15.ipa (Classic UIApplicationDelegate for iOS / iPadOS 14–15) and Garden-Launcher-2.0.2-iOS16-27.ipa (Modern UIScene / SDVSceneDelegate for iOS / iPadOS 16–27+).",
     "Added an automatic iOS 14 SF Symbols compatibility fallback map across all 16 modern iOS 15–17 symbols in Mod Garden so every icon renders crisply on iOS 14 & iOS 15 with zero blank icons.",
-    "Updated the built-in Mod Garden Update Checker to automatically recommend the exact matching IPA for your device (iOS 14–18 vs iOS 26–27+) and synced GitHub, Docs, Website & Discord."
+    "Updated the built-in Mod Garden Update Checker to automatically recommend the exact matching IPA for your device (iOS 14–15 vs iOS 16–27+) and synced GitHub, Docs, Website & Discord."
   ],
   "summary_vi": [
-    "Khôi phục lại 2 bản IPA chuyên biệt như trước để tương thích tối đa cho mọi đời máy: Garden-Launcher-2.0.2-iOS14-18.ipa (vòng đời Classic cho iOS / iPadOS 14.0–18.x) và Garden-Launcher-2.0.2-iOS26-27.ipa (chuẩn UIScene / SDVSceneDelegate cho iOS / iPadOS 26.0–27+).",
+    "Khôi phục lại 2 bản IPA chuyên biệt hỗ trợ đầy đủ mọi đời máy: Garden-Launcher-2.0.2-iOS14-15.ipa (vòng đời Classic cho iOS / iPadOS 14–15) và Garden-Launcher-2.0.2-iOS16-27.ipa (chuẩn UIScene / SDVSceneDelegate cho iOS / iPadOS 16–27+).",
     "Bổ sung bảng ánh xạ dự phòng SF Symbols cho iOS 14 (16 biểu tượng iOS 15–17 mới) để toàn bộ biểu tượng trong Mod Garden hiển thị đầy đủ sắc nét trên iOS 14 & iOS 15.",
-    "Trình kiểm tra cập nhật trong Mod Garden tự động nhận diện phiên bản iOS của máy để gợi ý đúng bản IPA (iOS 14–18 hoặc iOS 26–27+), đồng bộ hoàn toàn trên GitHub, Web tài liệu & Discord."
+    "Trình kiểm tra cập nhật trong Mod Garden tự động nhận diện phiên bản iOS của máy để gợi ý đúng bản IPA (iOS 14–15 hoặc iOS 16–27+), đồng bộ hoàn toàn trên GitHub, Web tài liệu & Discord."
   ]
 }

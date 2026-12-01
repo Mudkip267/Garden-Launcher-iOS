@@ -79,7 +79,7 @@ static NSDictionary *journal(NSString *p) {
     NSDictionary *j = [NSDictionary dictionaryWithContentsOfFile:join(p, @"journal.plist")];
     if (![j isKindOfClass:NSDictionary.class] || ![j[@"rows"] isKindOfClass:NSArray.class]) {
         sdvRemoveItemQuiet(p);
-        fail(@"Bản sao lưu không đọc được (đã tự động dọn dẹp mục lỗi).");
+        fail(SDVL(@"Backup could not be read (corrupt entry was cleaned up automatically).", @"Bản sao lưu không đọc được (đã tự động dọn dẹp mục lỗi)."));
     }
     return j;
 }
@@ -89,7 +89,7 @@ static void restoreInternal(NSURL *root, NSString *h, BOOL forceBestEffort) {
     NSDictionary *j = [NSDictionary dictionaryWithContentsOfFile:join(h, @"journal.plist")];
     if (![j isKindOfClass:NSDictionary.class] || ![j[@"rows"] isKindOfClass:NSArray.class]) {
         sdvRemoveItemQuiet(h);
-        if (!forceBestEffort) fail(@"Bản sao lưu không đọc được (đã tự động dọn dẹp mục lỗi).");
+        if (!forceBestEffort) fail(SDVL(@"Backup could not be read (corrupt entry was cleaned up automatically).", @"Bản sao lưu không đọc được (đã tự động dọn dẹp mục lỗi)."));
         return;
     }
     NSArray *rows = j[@"rows"];
@@ -110,12 +110,12 @@ static void restoreInternal(NSURL *root, NSString *h, BOOL forceBestEffort) {
             NSString *hash = safeHistoryFileHash(p, &isD);
             BOOL alreadyDeletedNewFile = (!before.length && !hash.length && !isD);
             if (!alreadyDeletedNewFile && ![hash isEqualToString:before] && ![hash isEqualToString:after]) {
-                fail([@"Tệp đã được sửa sau khi cài. Đã dừng hoàn tác: " stringByAppendingString:relPath]);
+                fail([SDVL(@"File was modified after install. Undo aborted: ", @"Tệp đã được sửa sau khi cài. Đã dừng hoàn tác: ") stringByAppendingString:relPath]);
             }
             if (before.length) {
                 NSString *bkHash = safeHistoryFileHash(join(h, backup), NULL);
                 if (![bkHash isEqualToString:before]) {
-                    fail(@"Bản sao lưu bị hỏng.");
+                    fail(SDVL(@"Backup archive is corrupted.", @"Bản sao lưu bị hỏng."));
                 }
             }
         }}
@@ -223,7 +223,7 @@ static NSUInteger installBatch(NSURL *root, NSString *stage, NSDictionary *map, 
             return [@(b.length) compare:@(a.length)];
         }];
         NSDictionary *j = @{@"name": name ?: @"Mod", @"rows": rows, @"dirs": ordered};
-        if (![j writeToFile:join(h, @"journal.plist") atomically:YES]) fail(@"Không lưu được lịch sử.");
+        if (![j writeToFile:join(h, @"journal.plist") atomically:YES]) fail(SDVL(@"Could not save install history.", @"Không lưu được lịch sử."));
         for (NSDictionary *row in rows) { @autoreleasepool {
             NSString *r = row[@"path"];
             writeFile(readFile(inside(stage, map[r])), gamePath(root.path, r));

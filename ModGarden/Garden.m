@@ -7,10 +7,11 @@
 #import <unistd.h>
 #import <wchar.h>
 #import "vendor/miniz.h"
+#import "Localization.m"
 
 static NSFileManager *fm(void) { return NSFileManager.defaultManager; }
 static void fail(NSString *s) { @throw [NSException exceptionWithName:@"GardenError" reason:s userInfo:nil]; }
-static void check(BOOL ok, NSError *error) { if (!ok) fail(error.localizedDescription ?: @"Không thể đọc hoặc ghi tệp."); }
+static void check(BOOL ok, NSError *error) { if (!ok) fail(error.localizedDescription ?: SDVL(@"Could not read or write file.", @"Không thể đọc hoặc ghi tệp.")); }
 static NSString *join(NSString *a, NSString *b) { return [a stringByAppendingPathComponent:b]; }
 static BOOL dir(NSString *p) { BOOL d=NO; return [fm() fileExistsAtPath:p isDirectory:&d] && d; }
 static void sdvUnlockPermissionsRecursive(NSString *p) {
@@ -185,7 +186,7 @@ static NSData *stripJson5ForIOS14(NSData *raw) {
 
 static id jsonAt(NSString *p) {
     NSData *raw = readFile(p);
-    if (!raw.length) fail([NSString stringWithFormat:@"%@ — tệp trống.", p.lastPathComponent]);
+    if (!raw.length) fail([NSString stringWithFormat:SDVL(@"%@ — empty file.", @"%@ — tệp trống."), p.lastPathComponent]);
     // Handle UTF-16LE / UTF-16BE BOM transparently (common in Windows-edited Vietnamese mods!)
     const unsigned char *b = (const unsigned char *)raw.bytes;
     if (raw.length >= 2 && ((b[0] == 0xFF && b[1] == 0xFE) || (b[0] == 0xFE && b[1] == 0xFF))) {
@@ -1000,26 +1001,26 @@ static NSString *decodeZipEntryName(const char *bytes, unsigned len) {
 }
 
 static NSString *clean(NSString *path) {
-    if (![path isKindOfClass:NSString.class] || !path.length || path.length > 1400) fail(@"Đường dẫn tệp trống hoặc quá dài.");
+    if (![path isKindOfClass:NSString.class] || !path.length || path.length > 1400) fail(SDVL(@"File path is empty or too long.", @"Đường dẫn tệp trống hoặc quá dài."));
     NSString *norm = [path stringByReplacingOccurrencesOfString:@"\\" withString:@"/"];
     NSMutableArray<NSString *> *outParts = [NSMutableArray array];
     for (NSString *rawSeg in [norm componentsSeparatedByString:@"/"]) {
         if (!rawSeg.length || [rawSeg isEqualToString:@"."]) continue;
         if ([rawSeg isEqualToString:@".."] || [rawSeg rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound) {
-            fail(@"Gói chứa đường dẫn không hợp lệ.");
+            fail(SDVL(@"Package contains an invalid file path.", @"Gói chứa đường dẫn không hợp lệ."));
         }
         // Replace stray colons in archive names (Windows/macOS zip edge cases) safely instead of aborting
         NSString *seg = [rawSeg stringByReplacingOccurrencesOfString:@":" withString:@"_"];
         [outParts addObject:seg];
     }
-    if (!outParts.count) fail(@"Đường dẫn tệp trống.");
+    if (!outParts.count) fail(SDVL(@"File path is empty.", @"Đường dẫn tệp trống."));
     return [outParts componentsJoinedByString:@"/"];
 }
 static NSString *inside(NSString *root, NSString *rel) {
     NSString *p=root;
     for(NSString *s in [clean(rel) componentsSeparatedByString:@"/"]) {
         p=join(p,s);
-        if([[[fm() attributesOfItemAtPath:p error:nil] fileType] isEqual:NSFileTypeSymbolicLink]) fail(@"Đường dẫn chứa liên kết tượng trưng.");
+        if([[[fm() attributesOfItemAtPath:p error:nil] fileType] isEqual:NSFileTypeSymbolicLink]) fail(SDVL(@"Path contains a symbolic link.", @"Đường dẫn chứa liên kết tượng trưng."));
     }
     return p;
 }
@@ -1169,11 +1170,11 @@ static void copyModDirectoryRecursive(NSString *srcDir, NSString *dstDir) {
             NSString *type = en.fileAttributes.fileType;
             if (![type isEqualToString:NSFileTypeRegular]) continue;
             if (isJunkArchiveEntry(rel)) continue;
-            if (++count > 40000) fail(@"Thư mục mod vượt quá 40.000 tệp.");
+            if (++count > 40000) fail(SDVL(@"Mod folder exceeds 40,000 files.", @"Thư mục mod vượt quá 40.000 tệp."));
             NSString *srcFile = join(srcDir, rel);
             unsigned long long sz = [en.fileAttributes fileSize];
             if (sz > 1024ULL * 1024 * 1024 || (total += sz) > 4ULL * 1024 * 1024 * 1024) {
-                fail(@"Thư mục mod vượt giới hạn dung lượng (4 GB).");
+                fail(SDVL(@"Mod folder exceeds size limit (4 GB).", @"Thư mục mod vượt giới hạn dung lượng (4 GB)."));
             }
             NSString *dstFile = inside(dstDir, rel);
             mkdirs(dstFile.stringByDeletingLastPathComponent);
@@ -1281,12 +1282,12 @@ static void extractArchiveFileToDir(NSString *archivePath, NSString *displayName
 static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, NSString *tmp, int depth, NSMutableArray<NSString *> *nestedArchives, NSString **outErr) {
     const SDVLibArchiveAPI *api = sdvLibArchive();
     if (!api->ready) {
-        if (outErr) *outErr = @"Không tải được bộ giải nén hệ thống iOS (libarchive).";
+        if (outErr) *outErr = SDVL(@"Could not load iOS system extractor (libarchive).", @"Không tải được bộ giải nén hệ thống iOS (libarchive).");
         return NO;
     }
     void *a = api->read_new();
     if (!a) {
-        if (outErr) *outErr = @"Không khởi tạo được bộ giải nén.";
+        if (outErr) *outErr = SDVL(@"Could not initialize archive extractor.", @"Không khởi tạo được bộ giải nén.");
         return NO;
     }
     api->support_filter_all(a);
@@ -1294,7 +1295,7 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
 
     if (api->open_filename(a, archivePath.fileSystemRepresentation, 65536) != 0) {
         const char *es = api->error_string ? api->error_string(a) : NULL;
-        if (outErr) *outErr = [NSString stringWithFormat:@"Không mở được tệp nén '%@' (%s).", displayName, es ?: "tệp hỏng hoặc định dạng không hỗ trợ"];
+        if (outErr) *outErr = [NSString stringWithFormat:SDVL(@"Could not open archive '%@' (%s).", @"Không mở được tệp nén '%@' (%s)."), displayName, es ?: "corrupt or unsupported format"];
         api->read_free(a);
         return NO;
     }
@@ -1305,7 +1306,7 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
     uint8_t *buf = (uint8_t *)malloc(65536);
     if (!buf) {
         api->read_free(a);
-        if (outErr) *outErr = @"Thiếu bộ nhớ tạm khi giải nén.";
+        if (outErr) *outErr = SDVL(@"Insufficient memory during extraction.", @"Thiếu bộ nhớ tạm khi giải nén.");
         return NO;
     }
 
@@ -1316,12 +1317,12 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
         if (rc == 1) break; // ARCHIVE_EOF
         if (rc < 0 && rc != -20) { // allow ARCHIVE_WARN (-20)
             const char *es = api->error_string ? api->error_string(a) : NULL;
-            if (outErr) *outErr = [NSString stringWithFormat:@"Tệp nén '%@' không đọc được header (%s).", displayName, es ?: "dữ liệu lỗi"];
+            if (outErr) *outErr = [NSString stringWithFormat:SDVL(@"Failed to read archive header in '%@' (%s).", @"Tệp nén '%@' không đọc được header (%s)."), displayName, es ?: "corrupt header"];
             ok = NO;
             break;
         }
         if (++count > 40000) {
-            if (outErr) *outErr = @"Gói nén vượt quá 40.000 mục.";
+            if (outErr) *outErr = SDVL(@"Archive exceeds 40,000 entries.", @"Gói nén vượt quá 40.000 mục.");
             ok = NO;
             break;
         }
@@ -1339,7 +1340,7 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
                 continue;
             }
             if (api->entry_is_encrypted && api->entry_is_encrypted(entry)) {
-                if (outErr) *outErr = [NSString stringWithFormat:@"Tệp nén '%@' có đặt mật khẩu bảo vệ (mục '%@'). Hãy giải nén bằng mật khẩu trước rồi chọn thư mục Mod!", displayName, rawName.lastPathComponent];
+                if (outErr) *outErr = [NSString stringWithFormat:SDVL(@"Archive '%@' is password-protected (entry '%@'). Extract it first, then select the folder.", @"Tệp nén '%@' có đặt mật khẩu bảo vệ (mục '%@'). Hãy giải nén bằng mật khẩu trước rồi chọn thư mục Mod!"), displayName, rawName.lastPathComponent];
                 ok = NO;
                 break;
             }
@@ -1350,7 +1351,7 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
                 p = inside(tmp, r);
                 mkdirs(p.stringByDeletingLastPathComponent);
             } @catch (NSException *ex) {
-                if (outErr) *outErr = ex.reason ?: @"Đường dẫn trong gói nén không hợp lệ.";
+                if (outErr) *outErr = ex.reason ?: SDVL(@"Archive contains an invalid path.", @"Đường dẫn trong gói nén không hợp lệ.");
                 ok = NO;
                 break;
             }
@@ -1358,7 +1359,7 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
             sdvPrepareWritableFileTarget(p);
             FILE *fp = fopen(p.fileSystemRepresentation, "wb");
             if (!fp) {
-                if (outErr) *outErr = [NSString stringWithFormat:@"Không tạo được tệp '%@'.", r.lastPathComponent];
+                if (outErr) *outErr = [NSString stringWithFormat:SDVL(@"Could not create file '%@'.", @"Không tạo được tệp '%@'."), r.lastPathComponent];
                 ok = NO;
                 break;
             }
@@ -1371,20 +1372,20 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
                     const char *es = api->error_string ? api->error_string(a) : NULL;
                     BOOL isRar = [displayName.lowercaseString hasSuffix:@".rar"];
                     NSString *hint = isRar
-                        ? @" (Gợi ý: iOS cũ có thể không hỗ trợ chuẩn nén RAR5 mới của WinRAR 6/7 — hãy đổi sang tệp .ZIP hoặc giải nén sẵn thành thư mục rồi chọn!)"
+                        ? SDVL(@" (Tip: RAR5 archives from WinRAR 6/7 may not be supported on iOS — repack as .ZIP or extract to a folder first.)", @" (Gợi ý: iOS có thể không hỗ trợ chuẩn nén RAR5 mới của WinRAR 6/7 — hãy đổi sang tệp .ZIP hoặc giải nén sẵn thành thư mục rồi chọn!)")
                         : @"";
-                    if (outErr) *outErr = [NSString stringWithFormat:@"Không giải nén được '%@' trong '%@' (%s).%@", r.lastPathComponent, displayName, es ?: "chuẩn nén đặc biệt hoặc có mật khẩu", hint];
+                    if (outErr) *outErr = [NSString stringWithFormat:SDVL(@"Could not extract '%@' from '%@' (%s).%@", @"Không giải nén được '%@' trong '%@' (%s).%@"), r.lastPathComponent, displayName, es ?: "unsupported compression or password", hint];
                     entryOk = NO;
                     break;
                 }
                 total += (uint64_t)rd;
                 if (total > 4ULL * 1024 * 1024 * 1024) {
-                    if (outErr) *outErr = @"Gói vượt giới hạn giải nén (4 GB).";
+                    if (outErr) *outErr = SDVL(@"Archive exceeds extraction limit (4 GB).", @"Gói vượt giới hạn giải nén (4 GB).");
                     entryOk = NO;
                     break;
                 }
                 if (fwrite(buf, 1, (size_t)rd, fp) != (size_t)rd) {
-                    if (outErr) *outErr = @"Không ghi được tệp khi giải nén (kiểm tra dung lượng trống trên iPhone).";
+                    if (outErr) *outErr = SDVL(@"Failed to write extracted file (check available iOS storage).", @"Không ghi được tệp khi giải nén (kiểm tra dung lượng trống trên thiết bị).");
                     entryOk = NO;
                     break;
                 }
@@ -1405,7 +1406,7 @@ static BOOL extractWithLibArchive(NSString *archivePath, NSString *displayName, 
     free(buf);
     api->read_free(a);
     if (ok && extracted == 0 && count == 0) {
-        if (outErr) *outErr = [NSString stringWithFormat:@"Tệp nén '%@' trống hoặc không chứa tệp hợp lệ.", displayName];
+        if (outErr) *outErr = [NSString stringWithFormat:SDVL(@"Archive '%@' is empty or contains no valid files.", @"Tệp nén '%@' trống hoặc không chứa tệp hợp lệ."), displayName];
         return NO;
     }
     return ok;
@@ -1447,7 +1448,7 @@ static void extractArchiveFileToDir(NSString *archivePath, NSString *displayName
             @try {
                 uint64_t total = 0;
                 unsigned count = mz_zip_reader_get_num_files(&z);
-                if (count > 40000) fail(@"Gói vượt 40.000 mục.");
+                if (count > 40000) fail(SDVL(@"Archive exceeds 40,000 entries.", @"Gói vượt 40.000 mục."));
                 for (unsigned i = 0; i < count; i++) { @autoreleasepool {
                     mz_zip_archive_file_stat st;
                     if (!mz_zip_reader_file_stat(&z, i, &st)) { fallbackToLibArchive = YES; break; }
@@ -1462,7 +1463,7 @@ static void extractArchiveFileToDir(NSString *archivePath, NSString *displayName
                     if (isJunkArchiveEntry(rawName)) continue;
                     if (((st.m_external_attr >> 16) & 0170000) == 0120000) continue;
                     if (st.m_is_encrypted) {
-                        fail([NSString stringWithFormat:@"Tệp nén '%@' có đặt mật khẩu bảo vệ (mục '%@'). Hãy giải nén bằng mật khẩu trước rồi chọn thư mục Mod!", displayName, rawName.lastPathComponent]);
+                        fail([NSString stringWithFormat:SDVL(@"Archive '%@' is password-protected (entry '%@'). Extract it first, then select the folder.", @"Tệp nén '%@' có đặt mật khẩu bảo vệ (mục '%@'). Hãy giải nén bằng mật khẩu trước rồi chọn thư mục Mod!"), displayName, rawName.lastPathComponent]);
                     }
                     if (!st.m_is_supported) {
                         // e.g. Deflate64 / LZMA / BZip2 / Zstd inside .zip -> let libarchive handle it!
@@ -1470,7 +1471,7 @@ static void extractArchiveFileToDir(NSString *archivePath, NSString *displayName
                         break;
                     }
                     if (st.m_uncomp_size > 1024ULL * 1024 * 1024 || (total += st.m_uncomp_size) > 4ULL * 1024 * 1024 * 1024) {
-                        fail(@"Gói vượt giới hạn giải nén (4 GB).");
+                        fail(SDVL(@"Archive exceeds extraction limit (4 GB).", @"Gói vượt giới hạn giải nén (4 GB)."));
                     }
                     NSString *r = clean(rawName);
                     NSString *p = inside(tmp, r);
@@ -1497,7 +1498,7 @@ static void extractArchiveFileToDir(NSString *archivePath, NSString *displayName
 
     NSString *laErr = nil;
     if (!extractWithLibArchive(archivePath, displayName, tmp, depth, nestedArchives, &laErr)) {
-        fail(laErr ?: [NSString stringWithFormat:@"Không giải nén được '%@'.", displayName]);
+        fail(laErr ?: [NSString stringWithFormat:SDVL(@"Could not extract '%@'.", @"Không giải nén được '%@'."), displayName]);
     }
     unpackNestedArchives(nestedArchives, depth);
 }
@@ -1572,7 +1573,7 @@ static BOOL sdvDirContainsPcCoreGameEntry(NSString *dirPath) {
 
 static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath) {
     NSString *srcRoot = dirUrl.path;
-    if (!dir(srcRoot)) fail(@"Không đọc được thư mục dữ liệu đã chọn.");
+    if (!dir(srcRoot)) fail(SDVL(@"Could not read the selected data folder.", @"Không đọc được thư mục dữ liệu đã chọn."));
     BOOL hasExistingSdv = [gameDataStatus(docsPath)[@"hasSdvDll"] boolValue];
 
     // Detect whether user picked Stardew Valley root folder, Content/ folder, or a Content subfolder (e.g. Portraits/)
@@ -1601,7 +1602,7 @@ static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath)
         }
     }
     if (!srcGameRoot && !contentOnlyPrefix) {
-        fail(@"Thư mục này không chứa dữ liệu game PC (Stardew Valley.dll, thư viện lõi .dll hoặc Content/).");
+        fail(SDVL(@"This folder does not contain PC Stardew Valley data (Stardew Valley.dll, core .dlls, or Content/).", @"Thư mục này không chứa dữ liệu game PC (Stardew Valley.dll, thư viện lõi .dll hoặc Content/)."));
     }
 
     mkdirs(docsPath);
@@ -1646,7 +1647,7 @@ static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath)
             written++;
         }
     }}
-    if (written == 0) fail(@"Không chép được tệp dữ liệu nào từ thư mục đã chọn.");
+    if (written == 0) fail(SDVL(@"No game data files could be copied from the selected folder.", @"Không chép được tệp dữ liệu nào từ thư mục đã chọn."));
     sdvMigrateDocumentsToHiddenLayout(docsPath);
     syncBundledLidgren(docsPath);
     syncBundledSmapi(docsPath);
@@ -1656,7 +1657,7 @@ static NSUInteger importGameDataFromDirectory(NSURL *dirUrl, NSString *docsPath)
 
 static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
     const SDVLibArchiveAPI *api = sdvLibArchive();
-    if (!api->ready) fail(@"Không tải được bộ giải nén hệ thống iOS (libarchive).");
+    if (!api->ready) fail(SDVL(@"Could not load iOS system extractor (libarchive).", @"Không tải được bộ giải nén hệ thống iOS (libarchive)."));
     BOOL hasExistingSdv = [gameDataStatus(docsPath)[@"hasSdvDll"] boolValue];
 
     // Pass 1: Detect wrapper folder prefix containing Stardew Valley.dll / Content/ / Content subfolders / StardewModdingAPI.dll
@@ -1669,7 +1670,7 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
         api->support_format_all(a);
         if (api->open_filename(a, url.fileSystemRepresentation, 65536) != 0) {
             const char *es = api->error_string ? api->error_string(a) : NULL;
-            NSString *msg = [NSString stringWithFormat:@"Không mở được gói dữ liệu '%@' (%s).", url.lastPathComponent ?: @"archive", es ?: "định dạng không hỗ trợ"];
+            NSString *msg = [NSString stringWithFormat:SDVL(@"Could not open data package '%@' (%s).", @"Không mở được gói dữ liệu '%@' (%s)."), url.lastPathComponent ?: @"archive", es ?: "unsupported format"];
             api->read_free(a);
             fail(msg);
         }
@@ -1679,11 +1680,11 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
             int rc = api->next_header(a, &entry);
             if (rc == 1) break;
             if (rc < 0 && rc != -20) break;
-            if (++count > 80000) { api->read_free(a); fail(@"Gói vượt quá 80.000 mục."); }
+            if (++count > 80000) { api->read_free(a); fail(SDVL(@"Package exceeds 80,000 entries.", @"Gói vượt quá 80.000 mục.")); }
             @autoreleasepool {
                 if (api->entry_is_encrypted && api->entry_is_encrypted(entry)) {
                     api->read_free(a);
-                    fail(@"Gói dữ liệu có đặt mật khẩu bảo vệ. Hãy giải nén bằng mật khẩu trước rồi chọn lại!");
+                    fail(SDVL(@"Data package is password-protected. Extract it first, then select the folder.", @"Gói dữ liệu có đặt mật khẩu bảo vệ. Hãy giải nén bằng mật khẩu trước rồi chọn lại!"));
                 }
                 NSString *raw = decodeLibArchiveEntryName(api, entry);
                 if (api->data_skip) api->data_skip(a);
@@ -1724,10 +1725,10 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
     }
 
     if (bestScore < 0 || bestPrefix == nil) {
-        fail(@"Gói nén này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/). Nếu đây là file mod, hãy dùng nút Chọn tệp Mod!");
+        fail(SDVL(@"This archive does not contain PC Stardew Valley data (Stardew Valley.dll or Content/). For mods, use the Mod Picker instead.", @"Gói nén này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/). Nếu đây là file mod, hãy dùng nút Chọn tệp Mod!"));
     }
     if (bestScore < 85) {
-        fail(@"SMAPI 4.5.2 bản iOS đã tích hợp sẵn trong Garden Launcher — bạn không cần nhập gói SMAPI từ PC! Hãy chọn gói dữ liệu game PC chứa Stardew Valley.dll và thư mục Content/.");
+        fail(SDVL(@"SMAPI 4.5.2 iOS is already built into Garden Launcher — you don't need to import PC SMAPI! Please select your PC Stardew Valley game files (Stardew Valley.dll & Content/).", @"SMAPI 4.5.2 bản iOS đã tích hợp sẵn trong Garden Launcher — bạn không cần nhập gói SMAPI từ PC! Hãy chọn gói dữ liệu game PC chứa Stardew Valley.dll và thư mục Content/."));
     }
 
     // Pass 2: Stream-extract into visible Documents/StardewValley/ (and Mods/ if included), safely overwriting read-only XNB files!
@@ -1747,7 +1748,7 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
     api->support_format_all(a);
     if (api->open_filename(a, url.fileSystemRepresentation, 65536) != 0) {
         api->read_free(a);
-        fail(@"Không mở lại được gói dữ liệu để giải nén.");
+        fail(SDVL(@"Could not reopen data package for extraction.", @"Không mở lại được gói dữ liệu để giải nén."));
     }
     uint8_t *buf = (uint8_t *)malloc(65536);
     uint64_t totalBytes = 0;
@@ -1805,7 +1806,7 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
                 mkdirs(dst.stringByDeletingLastPathComponent);
                 if ([fm() fileExistsAtPath:dst]) sdvRemoveItemQuiet(dst);
                 FILE *fp = fopen(dst.fileSystemRepresentation, "wb");
-                if (!fp) fail([NSString stringWithFormat:@"Không tạo được tệp dữ liệu game (%@).", rel.lastPathComponent]);
+                if (!fp) fail([NSString stringWithFormat:SDVL(@"Could not create game file (%@).", @"Không tạo được tệp dữ liệu game (%@)."), rel.lastPathComponent]);
                 for (;;) {
                     ssize_t rd = api->read_data(a, buf, 65536);
                     if (rd == 0) break;
@@ -1813,10 +1814,10 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
                         const char *es = api->error_string ? api->error_string(a) : NULL;
                         fclose(fp);
                         unlink(dst.fileSystemRepresentation);
-                        fail([NSString stringWithFormat:@"Giải nén tệp '%@' thất bại (%s).", rel.lastPathComponent, es ?: "chuẩn nén không hỗ trợ"]);
+                        fail([NSString stringWithFormat:SDVL(@"Failed to extract '%@' (%s).", @"Giải nén tệp '%@' thất bại (%s)."), rel.lastPathComponent, es ?: "unsupported compression"]);
                     }
-                    if ((totalBytes += (uint64_t)rd) > 8ULL * 1024 * 1024 * 1024) { fclose(fp); fail(@"Vượt giới hạn dung lượng 8 GB."); }
-                    if (fwrite(buf, 1, (size_t)rd, fp) != (size_t)rd) { fclose(fp); fail(@"Không ghi được dữ liệu game (kiểm tra bộ nhớ trống)."); }
+                    if ((totalBytes += (uint64_t)rd) > 8ULL * 1024 * 1024 * 1024) { fclose(fp); fail(SDVL(@"Exceeded 8 GB size limit.", @"Vượt giới hạn dung lượng 8 GB.")); }
+                    if (fwrite(buf, 1, (size_t)rd, fp) != (size_t)rd) { fclose(fp); fail(SDVL(@"Failed to write game data (check free storage).", @"Không ghi được dữ liệu game (kiểm tra bộ nhớ trống).")); }
                 }
                 fclose(fp);
                 chmod(dst.fileSystemRepresentation, 0644);
@@ -1827,7 +1828,7 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
         free(buf);
         api->read_free(a);
     }
-    if (written == 0) fail(@"Không giải nén được tệp nào từ gói dữ liệu.");
+    if (written == 0) fail(SDVL(@"No files could be extracted from the data package.", @"Không giải nén được tệp nào từ gói dữ liệu."));
     sdvMigrateDocumentsToHiddenLayout(docsPath);
     syncBundledLidgren(docsPath);
     syncBundledSmapi(docsPath);
@@ -1836,7 +1837,7 @@ static NSUInteger importGameDataWithLibArchive(NSURL *url, NSString *docsPath) {
 }
 
 static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
-    if (!docsPath.length) fail(@"Không tìm thấy thư mục Documents của game.");
+    if (!docsPath.length) fail(SDVL(@"Game Documents folder not found.", @"Không tìm thấy thư mục Documents của game."));
     BOOL isDirPick = NO;
     if ([fm() fileExistsAtPath:url.path isDirectory:&isDirPick] && isDirPick) {
         return importGameDataFromDirectory(url, docsPath);
@@ -1854,7 +1855,7 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
     NSUInteger written = 0;
     @try {
         unsigned count = mz_zip_reader_get_num_files(&z);
-        if (count == 0 || count > 80000) fail(@"Gói ZIP trống hoặc vượt quá 80.000 mục.");
+        if (count == 0 || count > 80000) fail(SDVL(@"ZIP archive is empty or exceeds 80,000 entries.", @"Gói ZIP trống hoặc vượt quá 80.000 mục."));
 
         // Pass 1: Detect wrapper folder prefix AND check if ANY entry uses Deflate64/LZMA/BZip2/Zstd (!st.m_is_supported)
         // Windows Explorer "Compress to ZIP" uses Deflate64 on Wave Bank.xwb (~440 MB) — falling back to libarchive prevents silent missing audio/XNB (#GL-FKRBMM)!
@@ -1866,7 +1867,7 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
             if (!mz_zip_reader_file_stat(&z, i, &st)) { fallbackToLibArchive = YES; break; }
             if (st.m_is_directory) continue;
             if (st.m_is_encrypted) {
-                fail(@"Gói ZIP có đặt mật khẩu bảo vệ. Hãy giải nén bằng mật khẩu trước rồi chọn lại!");
+                fail(SDVL(@"ZIP archive is password-protected. Extract it first, then select the folder.", @"Gói ZIP có đặt mật khẩu bảo vệ. Hãy giải nén bằng mật khẩu trước rồi chọn lại!"));
             }
             unsigned n = mz_zip_reader_get_filename(&z, i, NULL, 0);
             if (n < 2 || n > 4096) continue;
@@ -1912,10 +1913,10 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
 
         if (!fallbackToLibArchive) {
             if (bestScore < 0 || bestPrefix == nil) {
-                fail(@"Gói ZIP này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/). Nếu đây là file mod, hãy dùng nút Chọn tệp Mod!");
+                fail(SDVL(@"This ZIP does not contain PC Stardew Valley data (Stardew Valley.dll or Content/). For mods, use the Mod Picker instead.", @"Gói ZIP này không chứa dữ liệu game PC (Stardew Valley.dll hoặc Content/). Nếu đây là file mod, hãy dùng nút Chọn tệp Mod!"));
             }
             if (bestScore < 85) {
-                fail(@"SMAPI 4.5.2 bản iOS đã tích hợp sẵn trong Garden Launcher — bạn không cần nhập gói SMAPI từ PC! Hãy chọn gói dữ liệu game PC chứa Stardew Valley.dll và thư mục Content/.");
+                fail(SDVL(@"SMAPI 4.5.2 iOS is already built into Garden Launcher — you don't need to import PC SMAPI! Please select your PC Stardew Valley game files (Stardew Valley.dll & Content/).", @"SMAPI 4.5.2 bản iOS đã tích hợp sẵn trong Garden Launcher — bạn không cần nhập gói SMAPI từ PC! Hãy chọn gói dữ liệu game PC chứa Stardew Valley.dll và thư mục Content/."));
             }
 
             // Pass 2: Extract cleanly into visible Documents/StardewValley/ (and Mods/ if included, skipping unused PC doc/license/runtime files!)
@@ -1976,7 +1977,7 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
 
                 // Allow large single files like Content/XACT/Wave Bank.xwb (~440 MB) up to 2 GB each / 8 GB total
                 if (st.m_uncomp_size > 2ULL * 1024 * 1024 * 1024 || (totalBytes += st.m_uncomp_size) > 8ULL * 1024 * 1024 * 1024) {
-                    fail(@"Gói dữ liệu vượt quá giới hạn dung lượng (tối đa 2 GB/tệp, 8 GB tổng).");
+                    fail(SDVL(@"Data package exceeds size limit (max 2 GB/file, 8 GB total).", @"Gói dữ liệu vượt quá giới hạn dung lượng (tối đa 2 GB/tệp, 8 GB tổng)."));
                 }
                 NSString *targetBase = [topLow isEqualToString:@"mods"] ? docsPath : gameRoot;
                 NSString *dst = inside(targetBase, rel);
@@ -1996,7 +1997,7 @@ static NSUInteger importGameDataZip(NSURL *url, NSString *docsPath) {
     if (fallbackToLibArchive) {
         return importGameDataWithLibArchive(url, docsPath);
     }
-    if (written == 0) fail(@"Không giải nén được tệp nào từ gói ZIP.");
+    if (written == 0) fail(SDVL(@"No files could be extracted from the ZIP archive.", @"Không giải nén được tệp nào từ gói ZIP."));
     sdvMigrateDocumentsToHiddenLayout(docsPath);
     syncBundledLidgren(docsPath);
     syncBundledSmapi(docsPath);
@@ -2032,7 +2033,7 @@ static NSString *field(NSDictionary *m, NSString *key) {
 static NSDictionary *manifest(NSString *p) {
     id m = jsonAt(p);
     if (![m isKindOfClass:NSDictionary.class] || !field(m, @"UniqueID").length) {
-        fail([@"Manifest thiếu UniqueID trong " stringByAppendingString:p.stringByDeletingLastPathComponent.lastPathComponent]);
+        fail([SDVL(@"Manifest missing UniqueID in ", @"Manifest thiếu UniqueID trong ") stringByAppendingString:p.stringByDeletingLastPathComponent.lastPathComponent]);
     }
     return m;
 }
@@ -2057,7 +2058,7 @@ static NSString *gamePath(NSString *root, NSString *relative) {
         return inside(root, cr);
     }
     NSArray *parts=clean(relative).pathComponents;
-    if (![parts.firstObject isEqual:root.lastPathComponent]) fail([NSString stringWithFormat:@"Gói này cần thư mục %@. Nhấn Đổi thư mục rồi chọn %@ trong Stardew Mobile.", parts.firstObject, parts.firstObject]);
+    if (![parts.firstObject isEqual:root.lastPathComponent]) fail([NSString stringWithFormat:SDVL(@"This package requires the %@ folder. Change folder and select %@.", @"Gói này cần thư mục %@. Nhấn Đổi thư mục rồi chọn %@ trong Stardew Mobile."), parts.firstObject, parts.firstObject]);
     if (parts.count==1) return root;
     return inside(root,[NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(1,parts.count-1)]]);
 }
@@ -2191,7 +2192,7 @@ static NSArray<NSDictionary *> *modCatalog(NSString *root) {
 
 static void toggleModEnabled(NSString *root, NSString *topFolder) {
     NSString *cleanName = [topFolder hasPrefix:@"."] ? [topFolder substringFromIndex:1] : topFolder;
-    if ([cleanName caseInsensitiveCompare:@"SDViOSTouchControls"] == NSOrderedSame) fail(@"Không thể tắt mod điều khiển hệ thống.");
+    if ([cleanName caseInsensitiveCompare:@"SDViOSTouchControls"] == NSOrderedSame) fail(SDVL(@"Cannot disable system touch controls mod.", @"Không thể tắt mod điều khiển hệ thống."));
     NSString *mods = gamePath(root, @"Mods");
     NSString *src = inside(mods, topFolder);
     NSString *dstName = [topFolder hasPrefix:@"."] ? cleanName : [@"." stringByAppendingString:topFolder];
@@ -2204,7 +2205,7 @@ static void toggleModEnabled(NSString *root, NSString *topFolder) {
 
 static void deleteModFolder(NSString *root, NSString *topFolder) {
     NSString *cleanName = [topFolder hasPrefix:@"."] ? [topFolder substringFromIndex:1] : topFolder;
-    if ([cleanName caseInsensitiveCompare:@"SDViOSTouchControls"] == NSOrderedSame) fail(@"Không thể xóa mod điều khiển hệ thống.");
+    if ([cleanName caseInsensitiveCompare:@"SDViOSTouchControls"] == NSOrderedSame) fail(SDVL(@"Cannot delete system touch controls mod.", @"Không thể xóa mod điều khiển hệ thống."));
     NSString *mods = gamePath(root, @"Mods");
     // Remove requested folder AND any opposite-state leftover (.Folder / Folder) so reinstalling NEVER collides!
     removeItem(inside(mods, topFolder));
@@ -2385,7 +2386,7 @@ static NSSet<NSString *> *sdvExtractModHookDomains(NSString *packDir, NSString *
 
     (void)dllData;
     if (hasShaderFiles) {
-        [domains addObject:@"shader:Hiệu ứng Shader tùy chỉnh (.mgfxo)"];
+        [domains addObject:SDVL(@"shader:Custom Shaders (.mgfxo)", @"shader:Hiệu ứng Shader tùy chỉnh (.mgfxo)")];
     }
     return domains;
 }
@@ -2417,12 +2418,12 @@ static NSDictionary<NSString *, NSSet<NSString *> *> *sdvCollectInstalledCpLoadT
 
 static NSString *sdvTranslateSmapiSkipReason(NSString *reason) {
     NSString *low = reason.lowercaseString;
-    if ([low containsString:@"no longer compatible"]) return @"không còn tương thích Stardew Valley 1.6.15 (cần bản cập nhật mới hoặc xóa bớt).";
-    if ([low containsString:@"none of them are manifest.json"]) return @"chứa tệp nhưng thiếu manifest.json (thư mục rác/cài thiếu).";
-    if ([low containsString:@"empty folder"]) return @"thư mục trống không có dữ liệu mod.";
-    if ([low containsString:@"requires mods which aren't installed"]) return [NSString stringWithFormat:@"thiếu mod phụ thuộc (%@).", reason];
-    if ([low containsString:@"multiple copies"]) return @"cài trùng nhiều bản sao cùng lúc.";
-    if ([low containsString:@"couldn't be loaded"]) return [NSString stringWithFormat:@"lỗi nạp tệp DLL (%@).", reason];
+    if ([low containsString:@"no longer compatible"]) return SDVL(@"no longer compatible with Stardew Valley 1.6.15 (update or remove).", @"không còn tương thích Stardew Valley 1.6.15 (cần bản cập nhật mới hoặc xóa bớt).");
+    if ([low containsString:@"none of them are manifest.json"]) return SDVL(@"contains files but no manifest.json (incomplete or orphan folder).", @"chứa tệp nhưng thiếu manifest.json (thư mục rác/cài thiếu).");
+    if ([low containsString:@"empty folder"]) return SDVL(@"empty folder with no mod files.", @"thư mục trống không có dữ liệu mod.");
+    if ([low containsString:@"requires mods which aren't installed"]) return [NSString stringWithFormat:SDVL(@"missing required dependencies (%@).", @"thiếu mod phụ thuộc (%@)."), reason];
+    if ([low containsString:@"multiple copies"]) return SDVL(@"duplicate copies installed simultaneously.", @"cài trùng nhiều bản sao cùng lúc.");
+    if ([low containsString:@"couldn't be loaded"]) return [NSString stringWithFormat:SDVL(@"failed to load DLL (%@).", @"lỗi nạp tệp DLL (%@)."), reason];
     return reason;
 }
 
@@ -2463,8 +2464,8 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
             m = manifest(inside(mods, r));
         } @catch (NSException *ex) {
             addIssue([@"badmf:" stringByAppendingString:r], @"error",
-                [NSString stringWithFormat:@"Lỗi manifest.json: %@", top ?: r],
-                ex.reason ?: @"Tệp manifest.json bị sai cú pháp JSON.", nil);
+                [NSString stringWithFormat:SDVL(@"Invalid manifest.json: %@", @"Lỗi manifest.json: %@"), top ?: r],
+                ex.reason ?: SDVL(@"manifest.json has invalid JSON syntax.", @"Tệp manifest.json bị sai cú pháp JSON."), nil);
             continue;
         }
         NSString *uid = field(m, @"UniqueID");
@@ -2484,30 +2485,30 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
             NSString *entryDll = field(m, @"EntryDll");
             if (minApi.length && sdvCompareSemver(minApi, @"4.5.2") > 0) {
                 addIssue([@"api:" stringByAppendingString:uidLow], @"error",
-                    [NSString stringWithFormat:@"Cần SMAPI mới hơn: %@", dispName],
-                    [NSString stringWithFormat:@"Yêu cầu SMAPI v%@ (Garden Launcher hiện dùng 4.5.2).", minApi], nil);
+                    [NSString stringWithFormat:SDVL(@"Requires newer SMAPI: %@", @"Cần SMAPI mới hơn: %@"), dispName],
+                    [NSString stringWithFormat:SDVL(@"Requires SMAPI v%@ (Garden Launcher bundles 4.5.2).", @"Yêu cầu SMAPI v%@ (Garden Launcher hiện dùng 4.5.2)."), minApi], nil);
             } else if (entryDll.length && minApi.length && sdvCompareSemver(minApi, @"3.0.0") < 0) {
                 addIssue([@"legacy:" stringByAppendingString:uidLow], @"warn",
-                    [NSString stringWithFormat:@"Mod C# rất cũ (< SMAPI 3.0): %@", dispName],
-                    [NSString stringWithFormat:@"Khai báo SMAPI %@ — có thể không tương thích Stardew 1.6.15.", minApi], nil);
+                    [NSString stringWithFormat:SDVL(@"Legacy C# mod (< SMAPI 3.0): %@", @"Mod C# rất cũ (< SMAPI 3.0): %@"), dispName],
+                    [NSString stringWithFormat:SDVL(@"Targets SMAPI %@ — may not be compatible with Stardew 1.6.15.", @"Khai báo SMAPI %@ — có thể không tương thích Stardew 1.6.15."), minApi], nil);
             }
             if (entryDll.length) {
                 if ([uidLow containsString:@"portraiture"] || [uidLow containsString:@"hdportraits"] || [uidLow containsString:@"hd.portraits"]) {
                     addIssue([@"harmonyportrait:" stringByAppendingString:uidLow], @"warn",
-                        [NSString stringWithFormat:@"Mod chân dung cần Harmony/JIT: %@", dispName],
-                        @"Trên iOS 0% JIT (không bật Harmony), Portraiture / HD Portraits không thể móc nối vẽ chân dung. Hãy dùng gói chân dung dạng Content Patcher ([CP]) chuẩn (như [CP] OhoDavi Anime).", nil);
+                        [NSString stringWithFormat:SDVL(@"Portrait mod requires Harmony/JIT: %@", @"Mod chân dung cần Harmony/JIT: %@"), dispName],
+                        SDVL(@"In 0% JIT iOS mode, Portraiture / HD Portraits cannot hook portrait rendering. Use a standard Content Patcher ([CP]) portrait pack instead.", @"Trên iOS 0% JIT (không bật Harmony), Portraiture / HD Portraits không thể móc nối vẽ chân dung. Hãy dùng gói chân dung dạng Content Patcher ([CP]) chuẩn."), nil);
                 }
                 NSString *dllFull = join(packDir, entryDll);
                 if (![fm() fileExistsAtPath:dllFull]) {
                     addIssue([@"missdll:" stringByAppendingString:uidLow], @"error",
-                        [NSString stringWithFormat:@"Thiếu tệp DLL: %@", dispName],
-                        [NSString stringWithFormat:@"manifest.json khai báo %@ nhưng không tìm thấy tệp trong thư mục mod (có thể giải nén thiếu hoặc nhầm mã nguồn).", entryDll], nil);
+                        [NSString stringWithFormat:SDVL(@"Missing DLL file: %@", @"Thiếu tệp DLL: %@"), dispName],
+                        [NSString stringWithFormat:SDVL(@"manifest.json declares %@ but the file was not found (incomplete extraction or source repo).", @"manifest.json khai báo %@ nhưng không tìm thấy tệp trong thư mục mod (có thể giải nén thiếu hoặc nhầm mã nguồn)."), entryDll], nil);
                 } else {
                     NSData *dd = [NSData dataWithContentsOfFile:dllFull options:NSDataReadingMappedIfSafe error:nil];
                     if (sdvDataContainsAscii(dd, "Mono.Android") || sdvDataContainsAscii(dd, "SMAPI.Android")) {
                         addIssue([@"androiddll:" stringByAppendingString:uidLow], @"error",
-                            [NSString stringWithFormat:@"Mod biên dịch riêng Android: %@", dispName],
-                            [NSString stringWithFormat:@"%@ dùng SMAPI Android, có thể lỗi trên bản PC 1.6.15 — khuyên tải bản PC.", entryDll], nil);
+                            [NSString stringWithFormat:SDVL(@"Android-only build: %@", @"Mod biên dịch riêng Android: %@"), dispName],
+                            [NSString stringWithFormat:SDVL(@"%@ targets SMAPI Android and may fail on PC 1.6.15 — install the PC version instead.", @"%@ dùng SMAPI Android, có thể lỗi trên bản PC 1.6.15 — khuyên tải bản PC."), entryDll], nil);
                     }
                     // Group Harmony C# mods into ONE calm info summary instead of spamming scary per-mod warnings!
                     BOOL isSafeHarmonyUser = [uidLow hasPrefix:@"pathoschild.contentpatcher"] ||
@@ -2527,8 +2528,8 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
             if (sdvHasMobileEditionMarker(dispName) || sdvHasMobileEditionMarker(uid) ||
                 sdvHasMobileEditionMarker(field(m, @"Description")) || sdvHasMobileEditionMarker(top)) {
                 addIssue([@"mobile:" stringByAppendingString:uidLow], @"warn",
-                    [NSString stringWithFormat:@"Mod bản Mobile/Android: %@", dispName],
-                    @"Được đánh dấu dành cho bản Mobile — có thể lệch giao diện hoặc lỗi nhỏ trên lõi PC 1.6.15.", nil);
+                    [NSString stringWithFormat:SDVL(@"Mobile/Android edition mod: %@", @"Mod bản Mobile/Android: %@"), dispName],
+                    SDVL(@"Tagged for Mobile/Android — may cause UI alignment issues on the PC 1.6.15 engine.", @"Được đánh dấu dành cho bản Mobile — có thể lệch giao diện hoặc lỗi nhỏ trên lõi PC 1.6.15."), nil);
             }
             id cpf = dictValueCI(m, @"ContentPackFor");
             if ([cpf isKindOfClass:NSDictionary.class] &&
@@ -2540,8 +2541,8 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                     NSData *cjd = [NSData dataWithContentsOfFile:cj options:NSDataReadingMappedIfSafe error:nil];
                     if (sdvDataContainsAscii(cjd, "MobileAtlas") || sdvDataContainsAscii(cjd, "mobileatlas")) {
                         addIssue([@"mobileatlas:" stringByAppendingString:uidLow], @"warn",
-                            [NSString stringWithFormat:@"Content Pack bản Mobile: %@", dispName],
-                            @"Chỉnh sửa tài nguyên MobileAtlas riêng của bản Mobile — khuyên tải bản PC 1.6.", nil);
+                            [NSString stringWithFormat:SDVL(@"Mobile Content Pack: %@", @"Content Pack bản Mobile: %@"), dispName],
+                            SDVL(@"Edits MobileAtlas assets specific to Mobile — use the PC 1.6 version instead.", @"Chỉnh sửa tài nguyên MobileAtlas riêng của bản Mobile — khuyên tải bản PC 1.6."), nil);
                     }
                     // Detect villager Portrait packs (EditImage/Load on Portraits/* or Seasonal Cute Characters Data/Characters redirect)
                     NSString *metaLow = [[NSString stringWithFormat:@"%@ %@ %@", dispName, uid, field(m, @"Description")] lowercaseString];
@@ -2565,8 +2566,8 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
         if (flist.count > 1) {
             NSString *nm = activeById[uidLow][@"name"] ?: uidLow;
             addIssue([@"dup:" stringByAppendingString:uidLow], @"error",
-                [NSString stringWithFormat:@"Cài trùng %lu bản: %@", (unsigned long)flist.count, nm],
-                [NSString stringWithFormat:@"Cùng UniqueID ở thư mục: %@. SMAPI sẽ bỏ qua cả hai — hãy xóa bớt 1 bản.", [flist componentsJoinedByString:@", "]], nil);
+                [NSString stringWithFormat:SDVL(@"Duplicate install (%lu copies): %@", @"Cài trùng %lu bản: %@"), (unsigned long)flist.count, nm],
+                [NSString stringWithFormat:SDVL(@"Same UniqueID in folders: %@. SMAPI skips duplicates — remove one copy.", @"Cùng UniqueID ở thư mục: %@. SMAPI sẽ bỏ qua cả hai — hãy xóa bớt 1 bản."), [flist componentsJoinedByString:@", "]], nil);
         }
     }
 
@@ -2579,10 +2580,10 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
         if ([topWithManifest containsObject:entry]) continue;
         BOOL hasDisabledTwin = dir(join(mods, [@"." stringByAppendingString:entry]));
         NSString *detail = hasDisabledTwin
-            ? [NSString stringWithFormat:@"Thư mục Mods/%@ còn sót tệp (thiếu manifest.json) bên cạnh bản đã tắt .%@ khiến SMAPI báo lỗi đỏ khi mở game.", entry, entry]
-            : [NSString stringWithFormat:@"Thư mục Mods/%@ không chứa manifest.json nên SMAPI không thể nạp.", entry];
+            ? [NSString stringWithFormat:SDVL(@"Mods/%@ has leftover files (no manifest.json) alongside disabled .%@ causing SMAPI errors.", @"Thư mục Mods/%@ còn sót tệp (thiếu manifest.json) bên cạnh bản đã tắt .%@ khiến SMAPI báo lỗi đỏ khi mở game."), entry, entry]
+            : [NSString stringWithFormat:SDVL(@"Mods/%@ has no manifest.json so SMAPI cannot load it.", @"Thư mục Mods/%@ không chứa manifest.json nên SMAPI không thể nạp."), entry];
         addIssue([@"orphan:" stringByAppendingString:entry.lowercaseString], @"warn",
-            [NSString stringWithFormat:@"Thư mục lỗi: %@", entry], detail, entry);
+            [NSString stringWithFormat:SDVL(@"Orphan folder: %@", @"Thư mục lỗi: %@"), entry], detail, entry);
     }
 
     // 4. Missing / Disabled dependencies & MinimumVersion mismatch across active mods
@@ -2604,20 +2605,20 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
             if (!activeById[depLow]) {
                 if (disabledMap[depLow]) {
                     addIssue([NSString stringWithFormat:@"disdep:%@:%@", uidLow, depLow], @"error",
-                        [NSString stringWithFormat:@"%@: thiếu mod đang bị tắt", dispName],
-                        [NSString stringWithFormat:@"Cần %@ (hiện đang tắt ở %@) — hãy bật lại trong Thư viện.", depId, disabledMap[depLow]], nil);
+                        [NSString stringWithFormat:SDVL(@"%@: required mod is disabled", @"%@: thiếu mod đang bị tắt"), dispName],
+                        [NSString stringWithFormat:SDVL(@"Needs %@ (currently disabled in %@) — enable it in Library.", @"Cần %@ (hiện đang tắt ở %@) — hãy bật lại trong Thư viện."), depId, disabledMap[depLow]], nil);
                 } else {
                     addIssue([NSString stringWithFormat:@"missdep:%@:%@", uidLow, depLow], @"error",
-                        [NSString stringWithFormat:@"%@: thiếu mod phụ thuộc", dispName],
-                        [NSString stringWithFormat:@"Cần cài thêm %@ để mod hoạt động.", depId], nil);
+                        [NSString stringWithFormat:SDVL(@"%@: missing dependency", @"%@: thiếu mod phụ thuộc"), dispName],
+                        [NSString stringWithFormat:SDVL(@"Install %@ for this mod to work.", @"Cần cài thêm %@ để mod hoạt động."), depId], nil);
                 }
             } else {
                 NSString *minV = field(dep, @"MinimumVersion");
                 NSString *instV = field(activeById[depLow][@"m"], @"Version");
                 if (minV.length && instV.length && sdvCompareSemver(instV, minV) < 0) {
                     addIssue([NSString stringWithFormat:@"olddep:%@:%@", uidLow, depLow], @"error",
-                        [NSString stringWithFormat:@"%@: phụ thuộc quá cũ", dispName],
-                        [NSString stringWithFormat:@"Yêu cầu %@ ≥ v%@ (hiện đang cài v%@).", depId, minV, instV], nil);
+                        [NSString stringWithFormat:SDVL(@"%@: outdated dependency", @"%@: phụ thuộc quá cũ"), dispName],
+                        [NSString stringWithFormat:SDVL(@"Requires %@ ≥ v%@ (installed v%@).", @"Yêu cầu %@ ≥ v%@ (hiện đang cài v%@)."), depId, minV, instV], nil);
                 }
             }
         }
@@ -2638,11 +2639,11 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                 NSString *n1 = activeById[k1][@"name"] ?: k1;
                 NSString *n2 = activeById[k2][@"name"] ?: k2;
                 NSString *sample = (overlap.count > 2)
-                    ? [NSString stringWithFormat:@"%@, %@ (+%lu mục)", overlap[0], overlap[1], (unsigned long)(overlap.count - 2)]
+                    ? [NSString stringWithFormat:SDVL(@"%@, %@ (+%lu more)", @"%@, %@ (+%lu mục)"), overlap[0], overlap[1], (unsigned long)(overlap.count - 2)]
                     : [overlap componentsJoinedByString:@", "];
                 addIssue([NSString stringWithFormat:@"cpconf:%@:%@", k1, k2], @"warn",
-                    [NSString stringWithFormat:@"Xung đột ghi đè: %@ ↔ %@", n1, n2],
-                    [NSString stringWithFormat:@"Cả 2 cùng dùng Action: Load cho %@ — chỉ 1 mod có hiệu lực, nên tắt bớt 1 mod.", sample], nil);
+                    [NSString stringWithFormat:SDVL(@"Override conflict: %@ ↔ %@", @"Xung đột ghi đè: %@ ↔ %@"), n1, n2],
+                    [NSString stringWithFormat:SDVL(@"Both use Action: Load on %@ — only one takes effect; consider disabling one.", @"Cả 2 cùng dùng Action: Load cho %@ — chỉ 1 mod có hiệu lực, nên tắt bớt 1 mod."), sample], nil);
             }
         }
     }
@@ -2666,8 +2667,8 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                 NSString *n1 = activeById[k1][@"name"] ?: k1;
                 NSString *n2 = activeById[k2][@"name"] ?: k2;
                 addIssue([NSString stringWithFormat:@"hookconf:%@:%@", k1, k2], @"warn",
-                    [NSString stringWithFormat:@"Có thể xung đột hiển thị/hook: %@ ↔ %@", n1, n2],
-                    [NSString stringWithFormat:@"Cả 2 mod C# cùng can thiệp vào %@. Nếu bị mất hiệu ứng hoặc lỗi hình ảnh, hãy thử tắt bớt 1 trong 2 mod.", [sharedLabels componentsJoinedByString:@", "]], nil);
+                    [NSString stringWithFormat:SDVL(@"Possible render/hook conflict: %@ ↔ %@", @"Có thể xung đột hiển thị/hook: %@ ↔ %@"), n1, n2],
+                    [NSString stringWithFormat:SDVL(@"Both C# mods touch %@. Disable one if visual glitches appear.", @"Cả 2 mod C# cùng can thiệp vào %@. Nếu bị mất hiệu ứng hoặc lỗi hình ảnh, hãy thử tắt bớt 1 trong 2 mod."), [sharedLabels componentsJoinedByString:@", "]], nil);
             }
         }
     }
@@ -2681,10 +2682,10 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                 NSDictionary *p2 = portraitPacks[pKeys[j]];
                 BOOL hasSeasonal = [p1[@"seasonal"] boolValue] || [p2[@"seasonal"] boolValue];
                 NSString *detail = hasSeasonal
-                    ? @"Gói trang phục theo mùa (như Seasonal Cute Characters) đổi đường dẫn trong Data/Characters sang Portraits/*_Spring/_Summer… nên sẽ ĐÈ HOÀN TOÀN ảnh Anime/Portrait của gói còn lại! Hãy tắt bớt 1 gói trong Thư viện rồi khởi động lại game."
-                    : @"Cả 2 gói đều chỉnh sửa Portraits/* của dân làng nên sẽ đè lên nhau — chỉ 1 gói hiện đầy đủ. Hãy tắt bớt 1 gói trong Thư viện.";
+                    ? SDVL(@"Seasonal outfit packs redirect Data/Characters to Portraits/*_Spring/_Summer… overriding other portrait packs. Disable one in Library.", @"Gói trang phục theo mùa (như Seasonal Cute Characters) đổi đường dẫn trong Data/Characters sang Portraits/*_Spring/_Summer… nên sẽ ĐÈ HOÀN TOÀN ảnh Anime/Portrait của gói còn lại! Hãy tắt bớt 1 gói trong Thư viện.")
+                    : SDVL(@"Both packs edit villager Portraits/* and overwrite each other. Disable one in Library.", @"Cả 2 gói đều chỉnh sửa Portraits/* của dân làng nên sẽ đè lên nhau — chỉ 1 gói hiện đầy đủ. Hãy tắt bớt 1 gói trong Thư viện.");
                 addIssue([NSString stringWithFormat:@"portraitconf:%@:%@", pKeys[i], pKeys[j]], @"warn",
-                    [NSString stringWithFormat:@"Xung đột chân dung (Portrait): %@ ↔ %@", p1[@"name"], p2[@"name"]],
+                    [NSString stringWithFormat:SDVL(@"Portrait conflict: %@ ↔ %@", @"Xung đột chân dung (Portrait): %@ ↔ %@"), p1[@"name"], p2[@"name"]],
                     detail, nil);
             }
         }
@@ -2731,12 +2732,12 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                             NSString *entry = [line substringFromIndex:dashR.location + dashR.length];
                             NSRange becR = [entry rangeOfString:@" because "];
                             NSString *modTitle = (becR.location != NSNotFound) ? [entry substringToIndex:becR.location] : entry;
-                            NSString *reason = (becR.location != NSNotFound) ? [entry substringFromIndex:becR.location + becR.length] : @"không thể nạp.";
+                            NSString *reason = (becR.location != NSNotFound) ? [entry substringFromIndex:becR.location + becR.length] : SDVL(@"could not be loaded.", @"không thể nạp.");
                             // Skip if already reported as orphan folder
                             NSString *orphanKey = [@"orphan:" stringByAppendingString:modTitle.lowercaseString];
                             if ([seenKeys containsObject:orphanKey]) continue;
                             addIssue([@"skip:" stringByAppendingString:modTitle.lowercaseString], @"error",
-                                [NSString stringWithFormat:@"SMAPI bỏ qua: %@", modTitle],
+                                [NSString stringWithFormat:SDVL(@"Skipped by SMAPI: %@", @"SMAPI bỏ qua: %@"), modTitle],
                                 sdvTranslateSmapiSkipReason(reason), nil);
                         }
                     } else if (uniqueErrMods < 12 && [line containsString:@" ERROR "]) {
@@ -2761,7 +2762,7 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                                 }
                                 if (msg.length > 220) msg = [[msg substringToIndex:220] stringByAppendingString:@"…"];
                                 addIssue(rtKey, @"error",
-                                    [NSString stringWithFormat:@"Lỗi khi chạy: %@", modSrc], msg, nil);
+                                    [NSString stringWithFormat:SDVL(@"Runtime error: %@", @"Lỗi khi chạy: %@"), modSrc], msg, nil);
                                 uniqueErrMods++;
                             }
                         }
@@ -2777,11 +2778,11 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
         NSUInteger showN = MIN((NSUInteger)5, harmonyMods.count);
         NSString *sample = [[harmonyMods subarrayWithRange:NSMakeRange(0, showN)] componentsJoinedByString:@", "];
         if (harmonyMods.count > showN) {
-            sample = [NSString stringWithFormat:@"%@ (+%lu mod khác)", sample, (unsigned long)(harmonyMods.count - showN)];
+            sample = [NSString stringWithFormat:SDVL(@"%@ (+%lu more)", @"%@ (+%lu mod khác)"), sample, (unsigned long)(harmonyMods.count - showN)];
         }
         addIssue(@"harmony0jit:summary", @"info",
-            [NSString stringWithFormat:@"Thông tin 0%% JIT (%lu mod C# có gọi Harmony)", (unsigned long)harmonyMods.count],
-            [NSString stringWithFormat:@"Gồm: %@. Phần sự kiện SMAPI & gói Content Patcher ([CP]) vẫn hoạt động bình thường; chỉ các móc nối Harmony C# bên trong được bỏ qua tự động để không văng game.", sample],
+            [NSString stringWithFormat:SDVL(@"0%% JIT Info (%lu C# mods call Harmony)", @"Thông tin 0%% JIT (%lu mod C# có gọi Harmony)"), (unsigned long)harmonyMods.count],
+            [NSString stringWithFormat:SDVL(@"Includes: %@. Standard SMAPI events & Content Patcher ([CP]) packs work normally; Harmony hooks are safely skipped to prevent crashes.", @"Gồm: %@. Phần sự kiện SMAPI & gói Content Patcher ([CP]) vẫn hoạt động bình thường; chỉ các móc nối Harmony C# bên trong được bỏ qua tự động để không văng game."), sample],
             nil);
     }
 
@@ -2800,7 +2801,7 @@ static NSArray<NSDictionary *> *sdvDiagnoseMods(NSString *root) {
                 NSString *sev = [field(rl, @"severity").lowercaseString isEqualToString:@"error"] ? @"error" : @"warn";
                 NSString *rTitle = field(rl, @"title");
                 NSString *rDetail = field(rl, @"detail");
-                if (!rTitle.length) rTitle = [NSString stringWithFormat:@"Cảnh báo tương thích: %@", activeById[ruid][@"name"] ?: ruid];
+                if (!rTitle.length) rTitle = [NSString stringWithFormat:SDVL(@"Compatibility notice: %@", @"Cảnh báo tương thích: %@"), activeById[ruid][@"name"] ?: ruid];
                 if (rDetail.length) {
                     addIssue([@"otarule:" stringByAppendingString:ruid], sev, rTitle, rDetail, nil);
                 }
@@ -2930,7 +2931,7 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
     // Check staged archive / folder filenames for Mobile / Android edition markers
     for (NSString *sf in stagedFileNames) {
         if (sdvHasMobileEditionMarker(sf)) {
-            addMobileWarn([NSString stringWithFormat:@"Tệp nguồn \"%@\" có tên dành cho bản Mobile/Android.", sf]);
+            addMobileWarn([NSString stringWithFormat:SDVL(@"Source file \"%@\" is labeled for Mobile/Android.", @"Tệp nguồn \"%@\" có tên dành cho bản Mobile/Android."), sf]);
         }
     }
 
@@ -2994,7 +2995,7 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
         NSString *desc = field(m, @"Description");
         if (sdvHasMobileEditionMarker(dispName) || sdvHasMobileEditionMarker(uid) ||
             sdvHasMobileEditionMarker(desc) || sdvHasMobileEditionMarker(base)) {
-            addMobileWarn([NSString stringWithFormat:@"Mod \"%@\" được đánh dấu dành cho bản Mobile/Android.", dispName]);
+            addMobileWarn([NSString stringWithFormat:SDVL(@"Mod \"%@\" is tagged for Mobile/Android.", @"Mod \"%@\" được đánh dấu dành cho bản Mobile/Android."), dispName]);
         }
         NSString *entryDll = field(m, @"EntryDll");
         if (entryDll.length) {
@@ -3003,7 +3004,7 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
             if (sdvDataContainsAscii(dllData, "Mono.Android") ||
                 sdvDataContainsAscii(dllData, "SMAPI.Android") ||
                 sdvDataContainsAscii(dllData, "StardewValley.Android")) {
-                addMobileWarn([NSString stringWithFormat:@"Mod \"%@\" (%@) biên dịch riêng cho SMAPI Android — có thể lỗi hoặc không tải được trên bản PC 1.6.15.", dispName, entryDll]);
+                addMobileWarn([NSString stringWithFormat:SDVL(@"Mod \"%@\" (%@) was built for SMAPI Android and may fail on PC 1.6.15.", @"Mod \"%@\" (%@) biên dịch riêng cho SMAPI Android — có thể lỗi hoặc không tải được trên bản PC 1.6.15."), dispName, entryDll]);
             }
         }
         NSString *cpJsonPath = inside(stage, base.length ? join(base, @"content.json") : @"content.json");
@@ -3012,12 +3013,12 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
             if (sdvDataContainsAscii(cjData, "MobileAtlas") ||
                 sdvDataContainsAscii(cjData, "mobileatlas") ||
                 sdvDataContainsAscii(cjData, "NRTnarathip")) {
-                addMobileWarn([NSString stringWithFormat:@"Content Pack \"%@\" chỉnh sửa tài nguyên riêng của bản Mobile (MobileAtlas).", dispName]);
+                addMobileWarn([NSString stringWithFormat:SDVL(@"Content Pack \"%@\" edits Mobile-specific assets (MobileAtlas).", @"Content Pack \"%@\" chỉnh sửa tài nguyên riêng của bản Mobile (MobileAtlas)."), dispName]);
             }
         }
     }
     for (NSString *bm in badManifests) {
-        [warnings addObject:[@"Bỏ qua manifest lỗi: " stringByAppendingString:bm]];
+        [warnings addObject:[SDVL(@"Skipped invalid manifest: ", @"Bỏ qua manifest lỗi: ") stringByAppendingString:bm]];
     }
 
     NSArray *bases = [incoming.allKeys sortedArrayUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
@@ -3032,9 +3033,9 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
         NSString *minApi = field(m, @"MinimumApiVersion");
         if (minApi.length) {
             if (sdvCompareSemver(minApi, @"4.5.2") > 0) {
-                [warnings addObject:[NSString stringWithFormat:@"%@ yêu cầu SMAPI v%@ (hiện tại 4.5.2).", dispName, minApi]];
+                [warnings addObject:[NSString stringWithFormat:SDVL(@"%@ requires SMAPI v%@ (bundled 4.5.2).", @"%@ yêu cầu SMAPI v%@ (hiện tại 4.5.2)."), dispName, minApi]];
             } else if (field(m, @"EntryDll").length && sdvCompareSemver(minApi, @"3.0.0") < 0) {
-                [warnings addObject:[NSString stringWithFormat:@"%@ là mod C# rất cũ (SMAPI %@) — có thể không tương thích Stardew 1.6.15.", dispName, minApi]];
+                [warnings addObject:[NSString stringWithFormat:SDVL(@"%@ is a legacy C# mod (SMAPI %@) — may not work on Stardew 1.6.15.", @"%@ là mod C# rất cũ (SMAPI %@) — có thể không tương thích Stardew 1.6.15."), dispName, minApi]];
             }
         }
         NSMutableArray *deps = [NSMutableArray array];
@@ -3050,15 +3051,15 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
             if (uid.length && ![req isEqual:@NO]) {
                 if (!combinedLibrary[uidLow]) {
                     if (disabledMap[uidLow]) {
-                        [warnings addObject:[NSString stringWithFormat:@"Mod phụ thuộc đang bị TẮT: %@ (hãy bật lại trong Thư viện).", uid]];
+                        [warnings addObject:[NSString stringWithFormat:SDVL(@"Required mod is DISABLED: %@ (enable it in Library).", @"Mod phụ thuộc đang bị TẮT: %@ (hãy bật lại trong Thư viện)."), uid]];
                     } else {
-                        [warnings addObject:[@"Thiếu mod phụ thuộc: " stringByAppendingString:uid]];
+                        [warnings addObject:[SDVL(@"Missing dependency: ", @"Thiếu mod phụ thuộc: ") stringByAppendingString:uid]];
                     }
                 } else {
                     NSString *minV = field(dep, @"MinimumVersion");
                     NSString *instV = field(combinedLibrary[uidLow][@"manifest"], @"Version");
                     if (minV.length && instV.length && sdvCompareSemver(instV, minV) < 0) {
-                        [warnings addObject:[NSString stringWithFormat:@"%@ cần %@ ≥ v%@ (đang có v%@).", dispName, uid, minV, instV]];
+                        [warnings addObject:[NSString stringWithFormat:SDVL(@"%@ needs %@ ≥ v%@ (installed v%@).", @"%@ cần %@ ≥ v%@ (đang có v%@)."), dispName, uid, minV, instV]];
                     }
                 }
             }
@@ -3078,9 +3079,9 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
                 if (overlap.count) {
                     NSString *otherName = field(library[otherKey][@"manifest"], @"Name");
                     if (!otherName.length) otherName = otherKey;
-                    [warnings addObject:[NSString stringWithFormat:@"Xung đột Content Patcher với \"%@\": cùng Load %@%@",
+                    [warnings addObject:[NSString stringWithFormat:SDVL(@"Content Patcher conflict with \"%@\": both Load %@%@", @"Xung đột Content Patcher với \"%@\": cùng Load %@%@"),
                         otherName, overlap.firstObject,
-                        overlap.count > 1 ? [NSString stringWithFormat:@" (+%lu mục)", (unsigned long)(overlap.count - 1)] : @""]];
+                        overlap.count > 1 ? [NSString stringWithFormat:SDVL(@" (+%lu more)", @" (+%lu mục)"), (unsigned long)(overlap.count - 1)] : @""]];
                 }
             }
         }
@@ -3128,17 +3129,17 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
                     ([fnLow hasPrefix:@"mobileatlas"] || [fnLow isEqualToString:@"titlebuttons.xnb"] ||
                      [fnLow isEqualToString:@"menutiles.xnb"] || [fnLow isEqualToString:@"cursors.xnb"] ||
                      [fnLow isEqualToString:@"clouds.xnb"])) {
-                    [warnings addObject:[NSString stringWithFormat:@"Bỏ qua XNB giao diện bản Mobile (%@) để bảo vệ Content gốc — mod đã dùng Content Patcher.", r.lastPathComponent]];
-                    addMobileWarn([NSString stringWithFormat:@"Gói có chứa tệp giao diện bản Mobile (%@) — đã tự bỏ qua để bảo vệ Content PC gốc.", r.lastPathComponent]);
+                    [warnings addObject:[NSString stringWithFormat:SDVL(@"Skipped Mobile UI XNB (%@) to protect PC Content — mod already uses Content Patcher.", @"Bỏ qua XNB giao diện bản Mobile (%@) để bảo vệ Content gốc — mod đã dùng Content Patcher."), r.lastPathComponent]];
+                    addMobileWarn([NSString stringWithFormat:SDVL(@"Package contained Mobile UI asset (%@) — automatically skipped to protect PC Content.", @"Gói có chứa tệp giao diện bản Mobile (%@) — đã tự bỏ qua để bảo vệ Content PC gốc."), r.lastPathComponent]);
                     continue;
                 }
                 if ([fnLow hasPrefix:@"mobileatlas"]) {
-                    addMobileWarn([NSString stringWithFormat:@"Chứa tệp riêng bản Mobile (%@) — có thể không tương thích giao diện PC 1.6.15.", r.lastPathComponent]);
+                    addMobileWarn([NSString stringWithFormat:SDVL(@"Contains Mobile-only asset (%@) — may not match PC 1.6.15 UI.", @"Chứa tệp riêng bản Mobile (%@) — có thể không tương thích giao diện PC 1.6.15."), r.lastPathComponent]);
                 }
                 NSString *canonSubRel = sdvCanonicalizeContentSubpath(root, subRel);
                 add(join(@"Content", canonSubRel), r);
                 NSString *topSub = canonSubRel.pathComponents.firstObject ?: parts[contentIdx + 1];
-                NSString *lbl = [NSString stringWithFormat:@"Content/%@ (Việt hóa / Tài nguyên)", topSub];
+                NSString *lbl = [NSString stringWithFormat:SDVL(@"Content/%@ (Assets / Translation)", @"Content/%@ (Việt hóa / Tài nguyên)"), topSub];
                 if (![addedExtraNames containsObject:lbl]) { [addedExtraNames addObject:lbl]; [names addObject:lbl]; }
                 continue;
             }
@@ -3164,10 +3165,10 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
                     [matches addObject:combinedLibrary[selected][@"dir"]];
                 } else if (bases.count > 0 || out.count > 0) {
                     // Multi-mod pack contains an i18n file for a mod not currently installed -> warn & continue instead of aborting!
-                    if (owner.length) [warnings addObject:[NSString stringWithFormat:@"Bỏ qua bản dịch i18n cho mod chưa cài: %@", owner]];
+                    if (owner.length) [warnings addObject:[NSString stringWithFormat:SDVL(@"Skipped i18n translation for uninstalled mod: %@", @"Bỏ qua bản dịch i18n cho mod chưa cài: %@"), owner]];
                     continue;
                 } else {
-                    if (!combinedLibrary.count) fail(@"Cài mod gốc trước (hoặc chọn chung với mod gốc) khi thêm bản dịch i18n.");
+                    if (!combinedLibrary.count) fail(SDVL(@"Install the base mod first (or select it together) when adding an i18n translation.", @"Cài mod gốc trước (hoặc chọn chung với mod gốc) khi thêm bản dịch i18n."));
                     translationOwner = owner;
                     break;
                 }
@@ -3175,12 +3176,12 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
             @try {
                 if (![jsonAt(inside(stage, r)) isKindOfClass:NSDictionary.class]) continue;
             } @catch (NSException *ex) {
-                [warnings addObject:[NSString stringWithFormat:@"Bỏ qua tệp dịch lỗi: %@", r.lastPathComponent]];
+                [warnings addObject:[NSString stringWithFormat:SDVL(@"Skipped invalid translation file: %@", @"Bỏ qua tệp dịch lỗi: %@"), r.lastPathComponent]];
                 continue;
             }
             NSString *targetDir = matches[0];
             add(join(join(@"Mods", targetDir), [NSString pathWithComponents:[parts subarrayWithRange:NSMakeRange(idx, parts.count - idx)]]), r);
-            NSString *lbl = [NSString stringWithFormat:@"Bản dịch i18n → %@", targetDir.lastPathComponent];
+            NSString *lbl = [NSString stringWithFormat:SDVL(@"i18n Translation → %@", @"Bản dịch i18n → %@"), targetDir.lastPathComponent];
             if (![addedExtraNames containsObject:lbl]) { [addedExtraNames addObject:lbl]; [names addObject:lbl]; }
             continue;
         }
@@ -3189,20 +3190,20 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
         // If this archive already installs SMAPI/Content Patcher mods, never silently overwrite PC Content/*.xnb
         // with loose sibling Android/Mobile XNB files (e.g. TitleButtons.xnb, MenuTiles.xnb, MobileAtlas*.xnb).
         if (bases.count > 0) {
-            [warnings addObject:[NSString stringWithFormat:@"Bỏ qua XNB đi kèm (%@) vì gói đã có mod SMAPI/Content Patcher.", r.lastPathComponent]];
+            [warnings addObject:[NSString stringWithFormat:SDVL(@"Skipped bundled XNB (%@) because package already has SMAPI/CP mods.", @"Bỏ qua XNB đi kèm (%@) vì gói đã có mod SMAPI/Content Patcher."), r.lastPathComponent]];
             if ([r.lastPathComponent.lowercaseString hasPrefix:@"mobileatlas"] ||
                 [r.lastPathComponent.lowercaseString isEqualToString:@"titlebuttons.xnb"] ||
                 [r.lastPathComponent.lowercaseString isEqualToString:@"menutiles.xnb"]) {
-                addMobileWarn([NSString stringWithFormat:@"Gói có kẹp tệp XNB giao diện bản Mobile (%@) — đã tự bỏ qua để tránh hỏng màn hình.", r.lastPathComponent]);
+                addMobileWarn([NSString stringWithFormat:SDVL(@"Skipped Mobile UI XNB (%@) to avoid breaking the screen.", @"Gói có kẹp tệp XNB giao diện bản Mobile (%@) — đã tự bỏ qua để tránh hỏng màn hình."), r.lastPathComponent]);
             }
             continue;
         }
         if ([r.lastPathComponent.lowercaseString hasPrefix:@"mobileatlas"]) {
-            addMobileWarn([NSString stringWithFormat:@"Tệp XNB riêng của bản Mobile (%@) — có thể gây lỗi hiển thị trên bản PC 1.6.15.", r.lastPathComponent]);
+            addMobileWarn([NSString stringWithFormat:SDVL(@"Mobile-only XNB (%@) — may cause display glitches on PC 1.6.15.", @"Tệp XNB riêng của bản Mobile (%@) — có thể gây lỗi hiển thị trên bản PC 1.6.15."), r.lastPathComponent]);
         }
         NSData *data = readFile(inside(stage, r));
         if (data.length < 10 || memcmp(data.bytes, "XNB", 3)) {
-            [warnings addObject:[@"Bỏ qua tệp XNB không hợp lệ: " stringByAppendingString:r.lastPathComponent]];
+            [warnings addObject:[SDVL(@"Skipped invalid XNB file: ", @"Bỏ qua tệp XNB không hợp lệ: ") stringByAppendingString:r.lastPathComponent]];
             continue;
         }
         if (!assets) assets = files(gamePath(root, @"Content"));
@@ -3240,10 +3241,10 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
                 continue;
             }
             if (out.count > 0) {
-                [warnings addObject:[@"Bỏ qua XNB không rõ thư mục Content: " stringByAppendingString:r.lastPathComponent]];
+                [warnings addObject:[SDVL(@"Skipped XNB with unknown Content folder: ", @"Bỏ qua XNB không rõ thư mục Content: ") stringByAppendingString:r.lastPathComponent]];
                 continue;
             }
-            fail([@"Không tìm thấy XNB tương ứng trong Content: " stringByAppendingString:r.lastPathComponent]);
+            fail([SDVL(@"No matching XNB found in Content/: ", @"Không tìm thấy XNB tương ứng trong Content: ") stringByAppendingString:r.lastPathComponent]);
         }
         NSString *dst = nil;
         if (matches.count == 1) dst = matches[0];
@@ -3287,9 +3288,9 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
 
     if (!out.count && !choices.count && translationOwner == nil) {
         if (badManifests.count) {
-            fail([@"Không tìm thấy mod hợp lệ. Lỗi manifest: " stringByAppendingString:badManifests.firstObject]);
+            fail([SDVL(@"No valid mods found. Manifest error: ", @"Không tìm thấy mod hợp lệ. Lỗi manifest: ") stringByAppendingString:badManifests.firstObject]);
         }
-        fail(@"Gói cần có manifest.json, thư mục Content/, bản dịch i18n hoặc tệp XNB.");
+        fail(SDVL(@"Package must contain manifest.json, a Content/ folder, i18n translations, or .XNB files.", @"Gói cần có manifest.json, thư mục Content/, bản dịch i18n hoặc tệp XNB."));
     }
     return @{
         @"map": out,
@@ -3306,8 +3307,8 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
 // ============================================================================
 // GARDEN LAUNCHER UPDATE CHECKER + OTA HOT-PATCH ENGINE (0% IPA Re-Signing!)
 // ============================================================================
-#define kSDVAppVersion @"1.1.5"
-#define kSDVAppBuild   11500
+#define kSDVAppVersion @"2.0.0"
+#define kSDVAppBuild   20000
 static NSString *const kSDVUpdateNotification = @"SDVLauncherUpdateDidChangeNotification";
 static NSString *const kSDVDismissedUpdatePrefKey = @"sdv_dismissed_update_id";
 static NSString *const kSDVDefaultDiscordURL = @"https://discord.gg/tuTKv9xQ2Z";
@@ -3501,7 +3502,7 @@ static NSArray<NSDictionary *> *sdvListSavedModProfiles(NSString *root) {
 
 static void sdvSaveModProfileNamed(NSString *root, NSString *profileName) {
     NSString *trim = [profileName stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!trim.length) fail(@"Tên hồ sơ không được để trống.");
+    if (!trim.length) fail(SDVL(@"Profile name cannot be empty.", @"Tên hồ sơ không được để trống."));
     NSArray<NSDictionary *> *cat = modCatalog(root);
     NSMutableArray<NSString *> *enabledClean = [NSMutableArray array];
     for (NSDictionary *m in cat) {
@@ -3552,7 +3553,7 @@ static NSUInteger sdvApplyModProfileMode(NSString *root, NSString *mode) {
                 break;
             }
         }
-        if (!targetOnClean) fail(@"Không tìm thấy hồ sơ Mod đã lưu.");
+        if (!targetOnClean) fail(SDVL(@"Saved mod profile not found.", @"Không tìm thấy hồ sơ Mod đã lưu."));
     }
 
     NSUInteger toggled = 0;
@@ -3600,12 +3601,12 @@ static NSDictionary *sdvComputeCoopModpackInfo(NSString *root) {
     NSString *code = sigItems.count
         ? [NSString stringWithFormat:@"#COOP-%@", [fullSha substringToIndex:6]]
         : @"#COOP-VANILLA";
-    NSMutableString *copyText = [NSMutableString stringWithFormat:@"Mã đồng bộ Co-op: %@ (Stardew 1.6.15 · %lu Mod active)", code, (unsigned long)sigItems.count];
+    NSMutableString *copyText = [NSMutableString stringWithFormat:SDVL(@"Co-op Sync Code: %@ (Stardew 1.6.15 · %lu active mods)", @"Mã đồng bộ Co-op: %@ (Stardew 1.6.15 · %lu Mod active)"), code, (unsigned long)sigItems.count];
     if (humanLines.count) {
         [copyText appendString:@"\n"];
         NSUInteger lim = MIN((NSUInteger)25, humanLines.count);
         for (NSUInteger i = 0; i < lim; i++) [copyText appendFormat:@"%@\n", humanLines[i]];
-        if (humanLines.count > lim) [copyText appendFormat:@"… (+%lu mod khác)", (unsigned long)(humanLines.count - lim)];
+        if (humanLines.count > lim) [copyText appendFormat:SDVL(@"… (+%lu more mods)", @"… (+%lu mod khác)"), (unsigned long)(humanLines.count - lim)];
     }
     return @{
         @"code": code,
@@ -3638,19 +3639,19 @@ static void sdvCleanupHotPatchExtraFiles(NSString *docsPath) {
 
 static BOOL sdvValidateHotPatchRelPathAndData(NSString *rawRel, NSData *data, NSString **outReason) {
     if (!rawRel.length || !data.length) {
-        if (outReason) *outReason = @"Tệp trong gói cập nhật nhanh bị trống.";
+        if (outReason) *outReason = SDVL(@"Hot-Patch file is empty.", @"Tệp trong gói cập nhật nhanh bị trống.");
         return NO;
     }
     NSString *rel = [[rawRel stringByReplacingOccurrencesOfString:@"\\" withString:@"/"]
         stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/ "]];
     NSArray<NSString *> *parts = rel.pathComponents;
     if (!parts.count) {
-        if (outReason) *outReason = @"Đường dẫn tệp không hợp lệ.";
+        if (outReason) *outReason = SDVL(@"Invalid file path.", @"Đường dẫn tệp không hợp lệ.");
         return NO;
     }
     for (NSString *seg in parts) {
         if (!seg.length || [seg isEqualToString:@"."] || [seg isEqualToString:@".."]) {
-            if (outReason) *outReason = [NSString stringWithFormat:@"Đường dẫn không an toàn: %@", rel];
+            if (outReason) *outReason = [NSString stringWithFormat:SDVL(@"Unsafe path: %@", @"Đường dẫn không an toàn: %@"), rel];
             return NO;
         }
     }
@@ -3658,7 +3659,7 @@ static BOOL sdvValidateHotPatchRelPathAndData(NSString *rawRel, NSData *data, NS
     if ([ext isEqualToString:@"dylib"] || [ext isEqualToString:@"so"] || [ext isEqualToString:@"exe"] ||
         [ext isEqualToString:@"app"] || [ext isEqualToString:@"ipa"] || [ext isEqualToString:@"sh"] ||
         [ext isEqualToString:@"bat"] || [ext isEqualToString:@"cmd"]) {
-        if (outReason) *outReason = [NSString stringWithFormat:@"Gói cập nhật nhanh không được phép chứa mã thực thi hệ thống (%@) — cần cài bản IPA đầy đủ.", rel.lastPathComponent];
+        if (outReason) *outReason = [NSString stringWithFormat:SDVL(@"Hot-Patch cannot include native executables (%@) — install the full IPA instead.", @"Gói cập nhật nhanh không được phép chứa mã thực thi hệ thống (%@) — cần cài bản IPA đầy đủ."), rel.lastPathComponent];
         return NO;
     }
     if (data.length >= 4) {
@@ -3666,7 +3667,7 @@ static BOOL sdvValidateHotPatchRelPathAndData(NSString *rawRel, NSData *data, NS
         memcpy(&magic, data.bytes, 4);
         if (magic == 0xfeedfacfU || magic == 0xcffaedfeU || magic == 0xfeedfaceU ||
             magic == 0xcefaedfeU || magic == 0xcafebabeU || magic == 0xbebafecaU) {
-            if (outReason) *outReason = [NSString stringWithFormat:@"Phát hiện nhị phân Mach-O gốc (%@) — cần cài lại IPA đầy đủ.", rel.lastPathComponent];
+            if (outReason) *outReason = [NSString stringWithFormat:SDVL(@"Native Mach-O binary detected (%@) — install the full IPA instead.", @"Phát hiện nhị phân Mach-O gốc (%@) — cần cài lại IPA đầy đủ."), rel.lastPathComponent];
             return NO;
         }
     }
@@ -3685,13 +3686,13 @@ static BOOL sdvValidateHotPatchRelPathAndData(NSString *rawRel, NSData *data, NS
         allowed = YES;
     }
     if (!allowed) {
-        if (outReason) *outReason = [NSString stringWithFormat:@"Đường dẫn nằm ngoài danh mục cho phép của Hot-Patch: %@", rel];
+        if (outReason) *outReason = [NSString stringWithFormat:SDVL(@"Path outside Hot-Patch allowlist: %@", @"Đường dẫn nằm ngoài danh mục cho phép của Hot-Patch: %@"), rel];
         return NO;
     }
     if ([ext isEqualToString:@"dll"]) {
         const unsigned char *b = (const unsigned char *)data.bytes;
         if (data.length < 128 || b[0] != 'M' || b[1] != 'Z') {
-            if (outReason) *outReason = [NSString stringWithFormat:@"Tệp thư viện .NET không hợp lệ hoặc bị hỏng: %@", rel.lastPathComponent];
+            if (outReason) *outReason = [NSString stringWithFormat:SDVL(@"Invalid or corrupted .NET library: %@", @"Tệp thư viện .NET không hợp lệ hoặc bị hỏng: %@"), rel.lastPathComponent];
             return NO;
         }
     } else if ([ext isEqualToString:@"json"]) {
@@ -3699,7 +3700,7 @@ static BOOL sdvValidateHotPatchRelPathAndData(NSString *rawRel, NSData *data, NS
         NSError *je = nil;
         id obj = [NSJSONSerialization JSONObjectWithData:san options:NSJSONReadingAllowFragments error:&je];
         if (!obj) {
-            if (outReason) *outReason = [NSString stringWithFormat:@"Tệp cấu hình JSON lỗi cú pháp (%@): %@", rel.lastPathComponent, je.localizedDescription ?: @"?"];
+            if (outReason) *outReason = [NSString stringWithFormat:SDVL(@"Invalid JSON syntax (%@): %@", @"Tệp cấu hình JSON lỗi cú pháp (%@): %@"), rel.lastPathComponent, je.localizedDescription ?: @"?"];
             return NO;
         }
     }
@@ -3873,7 +3874,7 @@ static NSUInteger sdvDeployActiveHotPatchFiles(NSString *docsPath) {
 }
 
 static NSUInteger sdvInstallHotPatchSync(NSDictionary *info, NSString *docsPath) {
-    if (!docsPath.length) fail(@"Không tìm thấy thư mục Documents của ứng dụng.");
+    if (!docsPath.length) fail(SDVL(@"App Documents folder not found.", @"Không tìm thấy thư mục Documents của ứng dụng."));
     NSString *ver = [info[@"version"] isKindOfClass:NSString.class] ? info[@"version"] : @"";
     NSInteger build = [info[@"build"] respondsToSelector:@selector(integerValue)] ? [info[@"build"] integerValue] : 0;
     NSInteger minIpaBuild = [info[@"minIpaBuild"] respondsToSelector:@selector(integerValue)] ? [info[@"minIpaBuild"] integerValue] : kSDVAppBuild;
@@ -3882,13 +3883,13 @@ static NSUInteger sdvInstallHotPatchSync(NSDictionary *info, NSString *docsPath)
     NSString *dateStr = [info[@"date"] isKindOfClass:NSString.class] ? info[@"date"] : @"";
 
     if (!ver.length || !hpUrl.length || ![hpUrl.lowercaseString hasPrefix:@"https://"]) {
-        fail(@"Bản cập nhật này không cung cấp liên kết cập nhật nhanh HTTPS hợp lệ.");
+        fail(SDVL(@"This update does not provide a valid HTTPS Hot-Patch link.", @"Bản cập nhật này không cung cấp liên kết cập nhật nhanh HTTPS hợp lệ."));
     }
     if (!sdvIsHexSha256String(expSha)) {
-        fail(@"Thiếu mã xác thực bảo mật SHA-256 cho gói cập nhật nhanh.");
+        fail(SDVL(@"Missing SHA-256 verification hash for Hot-Patch package.", @"Thiếu mã xác thực bảo mật SHA-256 cho gói cập nhật nhanh."));
     }
     if (minIpaBuild > kSDVAppBuild) {
-        fail([NSString stringWithFormat:@"Bản cập nhật v%@ yêu cầu nền IPA mới hơn (build ≥ %ld). Vui lòng bấm Tải IPA để cập nhật.", ver, (long)minIpaBuild]);
+        fail([NSString stringWithFormat:SDVL(@"Update v%@ requires a newer base IPA (build ≥ %ld). Tap Download IPA instead.", @"Bản cập nhật v%@ yêu cầu nền IPA mới hơn (build ≥ %ld). Vui lòng bấm Tải IPA để cập nhật."), ver, (long)minIpaBuild]);
     }
 
     // 1. Download hotpatch package over HTTPS (ephemeral, zero cache)
@@ -3916,18 +3917,18 @@ static NSUInteger sdvInstallHotPatchSync(NSDictionary *info, NSString *docsPath)
     long waitRc = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(50 * NSEC_PER_SEC)));
     [sess finishTasksAndInvalidate];
 
-    if (waitRc != 0) fail(@"Quá thời gian tải gói cập nhật nhanh. Vui lòng kiểm tra kết nối mạng và thử lại.");
+    if (waitRc != 0) fail(SDVL(@"Hot-Patch download timed out. Check your connection and try again.", @"Quá thời gian tải gói cập nhật nhanh. Vui lòng kiểm tra kết nối mạng và thử lại."));
     if (dlErr || httpCode != 200 || !dlData.length) {
-        fail([NSString stringWithFormat:@"Không tải được gói cập nhật nhanh (HTTP %ld%@).", (long)httpCode, dlErr ? [NSString stringWithFormat:@" — %@", dlErr.localizedDescription] : @""]);
+        fail([NSString stringWithFormat:SDVL(@"Failed to download Hot-Patch (HTTP %ld%@).", @"Không tải được gói cập nhật nhanh (HTTP %ld%@)."), (long)httpCode, dlErr ? [NSString stringWithFormat:@" — %@", dlErr.localizedDescription] : @""]);
     }
     if (dlData.length < 64 || dlData.length > 64 * 1024 * 1024) {
-        fail([NSString stringWithFormat:@"Kích thước gói cập nhật nhanh không hợp lệ (%lu bytes).", (unsigned long)dlData.length]);
+        fail([NSString stringWithFormat:SDVL(@"Invalid Hot-Patch package size (%lu bytes).", @"Kích thước gói cập nhật nhanh không hợp lệ (%lu bytes)."), (unsigned long)dlData.length]);
     }
 
     // 2. Cryptographic SHA-256 verification BEFORE touching disk extraction!
     NSString *actualSha = [hashData(dlData) lowercaseString];
     if (![actualSha isEqualToString:expSha]) {
-        fail([NSString stringWithFormat:@"Mã xác thực SHA-256 không khớp (nhận %@…, cần %@…). Đã hủy cài đặt để bảo vệ an toàn!", [actualSha substringToIndex:10], [expSha substringToIndex:10]]);
+        fail([NSString stringWithFormat:SDVL(@"SHA-256 checksum mismatch (got %@…, expected %@…). Installation aborted for safety.", @"Mã xác thực SHA-256 không khớp (nhận %@…, cần %@…). Đã hủy cài đặt để bảo vệ an toàn!"), [actualSha substringToIndex:10], [expSha substringToIndex:10]]);
     }
 
     // 3. Extract & strictly whitelist every file in isolated temp directories
@@ -3943,7 +3944,7 @@ static NSUInteger sdvInstallHotPatchSync(NSDictionary *info, NSString *docsPath)
         extractArchiveFileToDir(tmpZip, [NSString stringWithFormat:@"Garden-HotPatch-%@.zip", ver], tmpUnpack, 0);
 
         NSArray<NSString *> *rawItems = files(tmpUnpack);
-        if (!rawItems.count) fail(@"Gói cập nhật nhanh trống.");
+        if (!rawItems.count) fail(SDVL(@"Hot-Patch archive is empty.", @"Gói cập nhật nhanh trống."));
 
         // Support optional single top-level wrapper folder (e.g. Garden-HotPatch-1.0.4/Mods/...)
         NSSet<NSString *> *knownRoots = [NSSet setWithArray:@[@"mods", @"stardewvalley", @".garden"]];
@@ -3974,12 +3975,12 @@ static NSUInteger sdvInstallHotPatchSync(NSDictionary *info, NSString *docsPath)
             NSData *fd = readFile(inside(tmpUnpack, it));
             NSString *badReason = nil;
             if (!sdvValidateHotPatchRelPathAndData(normRel, fd, &badReason)) {
-                fail(badReason ?: @"Tệp trong gói cập nhật nhanh không hợp lệ.");
+                fail(badReason ?: SDVL(@"Invalid file inside Hot-Patch package.", @"Tệp trong gói cập nhật nhanh không hợp lệ."));
             }
             writeFile(fd, inside(readyPayload, normRel));
             validFiles++;
         }
-        if (validFiles == 0) fail(@"Không tìm thấy tệp cập nhật hợp lệ trong gói.");
+        if (validFiles == 0) fail(SDVL(@"No valid update files found in Hot-Patch.", @"Không tìm thấy tệp cập nhật hợp lệ trong gói."));
 
         NSDictionary *meta = @{
             @"version": ver,
@@ -3993,7 +3994,7 @@ static NSUInteger sdvInstallHotPatchSync(NSDictionary *info, NSString *docsPath)
             @"bootAttempts": @(0)
         };
         NSData *metaData = [NSJSONSerialization dataWithJSONObject:meta options:NSJSONWritingPrettyPrinted error:nil];
-        if (!metaData.length) fail(@"Không tạo được tệp metadata cho bản cập nhật nhanh.");
+        if (!metaData.length) fail(SDVL(@"Failed to generate Hot-Patch metadata.", @"Không tạo được tệp metadata cho bản cập nhật nhanh."));
         writeFile(metaData, join(tmpReady, @"meta.json"));
 
         // 4. Clean up any files from a previous Hot-Patch, restore base bundled files, then swap & deploy new Hot-Patch atomically!
@@ -4080,7 +4081,7 @@ static NSString *sdvNormalizeSummaryLines(id rawSummary, NSString *fallbackBody)
         }
     }
     if (!lines.count) {
-        [lines addObject:@"• Cải thiện hiệu năng, độ ổn định và sửa các lỗi người dùng báo cáo."];
+        [lines addObject:SDVL(@"• Performance, stability improvements, and bug fixes.", @"• Cải thiện hiệu năng, độ ổn định và sửa các lỗi người dùng báo cáo.")];
     }
     return [lines componentsJoinedByString:@"\n"];
 }
@@ -4103,8 +4104,8 @@ static void sdvDismissLauncherUpdate(NSString *updateId) {
 
 static NSString *sdvRecommendedUpdateDownloadURL(NSDictionary *info) {
     if (!info) return @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
-    NSInteger majorIOS = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion;
-    NSString *pick = (majorIOS >= 19) ? info[@"ios26Url"] : info[@"ios14Url"];
+    NSString *pick = info[@"ipaUrl"];
+    if (!pick.length) pick = info[@"ios26Url"];
     if (!pick.length) pick = info[@"releaseUrl"];
     return pick.length ? pick : @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
 }
@@ -4129,7 +4130,7 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
     NSInteger minIpaBuild = kSDVAppBuild;
     NSString *dateStr = @"";
     NSString *summary = @"";
-    NSString *ios14Url = @"";
+    NSString *ipaUrl = @"";
     NSString *ios26Url = @"";
     NSString *hotpatchUrl = @"";
     NSString *hotpatchSha256 = @"";
@@ -4145,8 +4146,9 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
         }
         if ([json[@"date"] isKindOfClass:NSString.class]) dateStr = json[@"date"];
         if ([json[@"release_url"] isKindOfClass:NSString.class] && [json[@"release_url"] length]) relUrl = json[@"release_url"];
-        if ([json[@"ios14_url"] isKindOfClass:NSString.class]) ios14Url = json[@"ios14_url"];
+        if ([json[@"ipa_url"] isKindOfClass:NSString.class]) ipaUrl = json[@"ipa_url"];
         if ([json[@"ios26_url"] isKindOfClass:NSString.class]) ios26Url = json[@"ios26_url"];
+        if (!ipaUrl.length && ios26Url.length) ipaUrl = ios26Url;
         if ([json[@"hotpatch_url"] isKindOfClass:NSString.class]) hotpatchUrl = json[@"hotpatch_url"];
         if ([json[@"hotpatch_sha256"] isKindOfClass:NSString.class]) hotpatchSha256 = [json[@"hotpatch_sha256"] lowercaseString];
         if ([json[@"hotpatch_size"] respondsToSelector:@selector(longLongValue)]) hotpatchSize = [json[@"hotpatch_size"] longLongValue];
@@ -4160,7 +4162,10 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
                 }
             });
         }
-        summary = sdvNormalizeSummaryLines(json[@"summary"], nil);
+        id sumObj = (!sdvIsVietnamese() && json[@"summary_en"]) ? json[@"summary_en"]
+                  : (sdvIsVietnamese() && json[@"summary_vi"]) ? json[@"summary_vi"]
+                  : json[@"summary"];
+        summary = sdvNormalizeSummaryLines(sumObj, nil);
     } else {
         ver = [json[@"tag_name"] isKindOfClass:NSString.class] ? json[@"tag_name"] : @"";
         if ([ver hasPrefix:@"v"] || [ver hasPrefix:@"V"]) ver = [ver substringFromIndex:1];
@@ -4174,9 +4179,10 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
             NSString *nm = [a[@"name"] isKindOfClass:NSString.class] ? [a[@"name"] lowercaseString] : @"";
             NSString *dl = [a[@"browser_download_url"] isKindOfClass:NSString.class] ? a[@"browser_download_url"] : @"";
             if (!dl.length) continue;
-            if ([nm containsString:@"ios14"]) ios14Url = dl;
-            else if ([nm containsString:@"ios26"]) ios26Url = dl;
-            else if ([nm containsString:@"hotpatch"] && [nm hasSuffix:@".zip"]) {
+            if ([nm hasSuffix:@".ipa"]) {
+                if (!ipaUrl.length || (![nm containsString:@"ios14"])) ipaUrl = dl;
+                if ([nm containsString:@"ios26"]) ios26Url = dl;
+            } else if ([nm containsString:@"hotpatch"] && [nm hasSuffix:@".zip"]) {
                 hotpatchUrl = dl;
                 if ([a[@"size"] respondsToSelector:@selector(longLongValue)]) hotpatchSize = [a[@"size"] longLongValue];
                 NSString *dig = [a[@"digest"] isKindOfClass:NSString.class] ? [a[@"digest"] lowercaseString] : @"";
@@ -4186,8 +4192,6 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
             }
         }
         NSString *body = [json[@"body"] isKindOfClass:NSString.class] ? json[@"body"] : @"";
-        // Only trust GitHub Release fallback hot-patch if release body explicitly specifies `min_ipa_build: <int>`;
-        // otherwise require full IPA or version.json so an older base IPA never installs an incompatible Hot-Patch!
         minIpaBuild = NSIntegerMax;
         if (body.length) {
             NSRegularExpression *reMin = [NSRegularExpression regularExpressionWithPattern:@"min_ipa_build\\s*[:=]\\s*(\\d{4,6})" options:NSRegularExpressionCaseInsensitive error:nil];
@@ -4200,20 +4204,16 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
     }
 
     if (!ver.length) {
-        sdvCompletePendingUpdateCallbacks(nil, @"Không đọc được thông tin phiên bản từ máy chủ.", NO);
+        sdvCompletePendingUpdateCallbacks(nil, SDVL(@"Could not parse version info from server.", @"Không đọc được thông tin phiên bản từ máy chủ."), NO);
         return;
     }
 
     NSString *curVer = sdvEffectiveAppVersion();
     NSInteger curBuild = sdvEffectiveAppBuild();
     BOOL isNewer = (build > curBuild) || (build == 0 && sdvCompareSemver(ver, curVer) > 0);
-    // Only synthesize default IPA download URLs when version.json omitted them AND this is not a hotpatch-only release!
     if (!isGithubReleaseApi && !hotpatchUrl.length) {
-        if (!ios14Url.length) {
-            ios14Url = [NSString stringWithFormat:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v%@/Garden-Launcher-%@-iOS14-18.ipa", ver, ver];
-        }
-        if (!ios26Url.length) {
-            ios26Url = [NSString stringWithFormat:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v%@/Garden-Launcher-%@-iOS26-27.ipa", ver, ver];
+        if (!ipaUrl.length) {
+            ipaUrl = [NSString stringWithFormat:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v%@/Garden-Launcher-%@-iOS.ipa", ver, ver];
         }
     }
 
@@ -4230,8 +4230,8 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
         @"updateId": updateId,
         @"date": dateStr ?: @"",
         @"summary": summary ?: @"",
-        @"ios14Url": ios14Url,
-        @"ios26Url": ios26Url,
+        @"ipaUrl": ipaUrl,
+        @"ios26Url": ios26Url.length ? ios26Url : ipaUrl,
         @"releaseUrl": relUrl,
         @"canHotPatch": @(canHotPatch),
         @"hotpatchUrl": hotpatchUrl ?: @"",
@@ -4245,10 +4245,10 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
         if (info) {
             [NSNotificationCenter.defaultCenter postNotificationName:kSDVUpdateNotification object:nil];
             msg = canHotPatch
-                ? [NSString stringWithFormat:@"Đã có bản cập nhật nhanh v%@ — cập nhật trực tiếp ngay trong app, không cần ký lại IPA!", ver]
-                : [NSString stringWithFormat:@"Đã tìm thấy bản cập nhật mới v%@!", ver];
+                ? [NSString stringWithFormat:SDVL(@"Hot-Patch v%@ available — install directly in-app without re-signing IPA!", @"Đã có bản cập nhật nhanh v%@ — cập nhật trực tiếp ngay trong app, không cần ký lại IPA!"), ver]
+                : [NSString stringWithFormat:SDVL(@"New update v%@ available!", @"Đã tìm thấy bản cập nhật mới v%@!"), ver];
         } else {
-            msg = [NSString stringWithFormat:@"Bạn đang dùng phiên bản mới nhất (v%@).", sdvEffectiveAppVersion()];
+            msg = [NSString stringWithFormat:SDVL(@"You're on the latest version (v%@).", @"Bạn đang dùng phiên bản mới nhất (v%@)."), sdvEffectiveAppVersion()];
         }
         sdvCompletePendingUpdateCallbacks(info, msg, YES);
     });
@@ -4264,7 +4264,7 @@ static void sdvCheckLauncherUpdate(BOOL force, SDVUpdateCheckCompletion completi
     NSTimeInterval now = CFAbsoluteTimeGetCurrent();
     if (!force && gSdvLastUpdateCheckAt > 0 && (now - gSdvLastUpdateCheckAt) < 1800.0) {
         if (completion) {
-            completion(gSdvLatestUpdateInfo, gSdvLatestUpdateInfo ? nil : [NSString stringWithFormat:@"Bạn đang dùng phiên bản mới nhất (v%@).", sdvEffectiveAppVersion()]);
+            completion(gSdvLatestUpdateInfo, gSdvLatestUpdateInfo ? nil : [NSString stringWithFormat:SDVL(@"You're on the latest version (v%@).", @"Bạn đang dùng phiên bản mới nhất (v%@)."), sdvEffectiveAppVersion()]);
         }
         return;
     }
@@ -4336,7 +4336,7 @@ static void sdvCheckLauncherUpdate(BOOL force, SDVUpdateCheckCompletion completi
                         return;
                     }
                 }
-                sdvCompletePendingUpdateCallbacks(nil, @"Không thể kết nối kiểm tra cập nhật. Vui lòng thử lại khi có mạng.", NO);
+                sdvCompletePendingUpdateCallbacks(nil, SDVL(@"Could not connect to check for updates. Please try again when online.", @"Không thể kết nối kiểm tra cập nhật. Vui lòng thử lại khi có mạng."), NO);
                 [sess finishTasksAndInvalidate];
             }] resume];
         }] resume];

@@ -34,12 +34,12 @@ static NSString *sdvXmlExtractTag(NSString *xml, NSString *tag) {
 }
 
 static NSString *sdvSeasonLabelVN(NSString *raw) {
-    if (!raw.length) return @"Xuân";
+    if (!raw.length) return SDVL(@"Spring", @"Xuân");
     NSString *lo = raw.lowercaseString;
-    if ([lo isEqualToString:@"0"] || [lo isEqualToString:@"spring"]) return @"Xuân";
-    if ([lo isEqualToString:@"1"] || [lo isEqualToString:@"summer"]) return @"Hè";
-    if ([lo isEqualToString:@"2"] || [lo isEqualToString:@"fall"])   return @"Thu";
-    if ([lo isEqualToString:@"3"] || [lo isEqualToString:@"winter"]) return @"Đông";
+    if ([lo isEqualToString:@"0"] || [lo isEqualToString:@"spring"]) return SDVL(@"Spring", @"Xuân");
+    if ([lo isEqualToString:@"1"] || [lo isEqualToString:@"summer"]) return SDVL(@"Summer", @"Hè");
+    if ([lo isEqualToString:@"2"] || [lo isEqualToString:@"fall"])   return SDVL(@"Fall", @"Thu");
+    if ([lo isEqualToString:@"3"] || [lo isEqualToString:@"winter"]) return SDVL(@"Winter", @"Đông");
     return raw;
 }
 
@@ -262,7 +262,7 @@ static NSArray<NSDictionary *> *sdvListSaves(NSString *docsPath) {
         NSString *mainTail = mainPath ? sdvReadFileTailUtf8(mainPath, 131072) : nil;
 
         NSString *farmerName = sdvXmlExtractTag(infoXml, @"name") ?: sdvXmlExtractTag(mainHead, @"name") ?: entry;
-        NSString *farmName = sdvXmlExtractTag(infoXml, @"farmName") ?: sdvXmlExtractTag(mainHead, @"farmName") ?: @"Nông trại";
+        NSString *farmName = sdvXmlExtractTag(infoXml, @"farmName") ?: sdvXmlExtractTag(mainHead, @"farmName") ?: SDVL(@"Farm", @"Nông trại");
         NSString *day = sdvXmlExtractTag(infoXml, @"dayOfMonthForSaveGame")
             ?: sdvXmlExtractTag(mainHead, @"dayOfMonthForSaveGame")
             ?: sdvXmlExtractTag(mainTail, @"dayOfMonth")
@@ -324,7 +324,7 @@ static NSArray<NSDictionary *> *sdvListSaves(NSString *docsPath) {
 
 // Repairs an existing save folder in place (fixes case-mismatch main save filename, strips BOM, synthesizes missing SaveGameInfo)
 static NSString *sdvRepairSaveFolder(NSString *folderPath) {
-    if (!folderPath.length || !dir(folderPath)) fail(@"Không tìm thấy thư mục Save cần sửa.");
+    if (!folderPath.length || !dir(folderPath)) fail(SDVL(@"Save folder not found.", @"Không tìm thấy thư mục Save cần sửa."));
     NSString *folderName = folderPath.lastPathComponent;
     NSString *expectedMain = join(folderPath, folderName);
     NSString *foundMain = ([fm() fileExistsAtPath:expectedMain] && !dir(expectedMain)) ? expectedMain : nil;
@@ -334,7 +334,7 @@ static NSString *sdvRepairSaveFolder(NSString *folderPath) {
             if (sdvLooksLikeMainSaveXml(cand)) { foundMain = cand; break; }
         }
     }
-    if (!foundMain) fail(@"Thư mục Save không có dữ liệu <SaveGame> hợp lệ.");
+    if (!foundMain) fail(SDVL(@"Save folder does not contain valid <SaveGame> XML data.", @"Thư mục Save không có dữ liệu <SaveGame> hợp lệ."));
 
     NSMutableArray<NSString *> *fixes = [NSMutableArray array];
     NSData *rawMain = readFile(foundMain);
@@ -342,7 +342,7 @@ static NSString *sdvRepairSaveFolder(NSString *folderPath) {
     if (![foundMain.lastPathComponent isEqualToString:folderName] || cleanMain.length != rawMain.length) {
         writeFile(cleanMain, expectedMain);
         if (![foundMain isEqualToString:expectedMain]) removeItem(foundMain);
-        [fixes addObject:@"chuẩn hóa tên tệp & UTF-8"];
+        [fixes addObject:SDVL(@"normalized filename & UTF-8", @"chuẩn hóa tên tệp & UTF-8")];
     }
 
     NSString *infoPath = join(folderPath, @"SaveGameInfo");
@@ -358,10 +358,10 @@ static NSString *sdvRepairSaveFolder(NSString *folderPath) {
         if (infoData.length) {
             writeFile(infoData, infoPath);
             if (ciInfo) removeItem(ciInfo);
-            [fixes addObject:ciInfo ? @"sửa tên SaveGameInfo" : @"tự tạo SaveGameInfo"];
+            [fixes addObject:ciInfo ? SDVL(@"fixed SaveGameInfo casing", @"sửa tên SaveGameInfo") : SDVL(@"synthesized SaveGameInfo", @"tự tạo SaveGameInfo")];
         }
     }
-    return fixes.count ? [fixes componentsJoinedByString:@" · "] : @"Save đã đạt chuẩn";
+    return fixes.count ? [fixes componentsJoinedByString:@" · "] : SDVL(@"Save is already healthy", @"Save đã đạt chuẩn");
 }
 
 // Deletes a save folder AND its companion QuickSave JSON & Multi-Slot SaveSlots snapshots cleanly
@@ -406,7 +406,7 @@ static NSString *sdvDetectSourcePlatform(NSString *srcDir, NSString *mainHead, B
         [mainHead rangeOfString:@"Pathoschild"].location != NSNotFound) {
         return @"PC / SMAPI Modded";
     }
-    return @"PC / Android / Đa nền tảng";
+    return SDVL(@"PC / Android / Cross-Platform", @"PC / Android / Đa nền tảng");
 }
 
 // Imports 1 or more picked URLs (ZIP/RAR/7Z/TAR.GZ archives, save folders, or raw save XML files),
@@ -414,7 +414,7 @@ static NSString *sdvDetectSourcePlatform(NSString *srcDir, NSString *mainHead, B
 // restores any companion QuickSave JSON, and installs directly into Documents/.config/StardewValley/Saves/.
 static NSDictionary *sdvImportSavesFromURLs(NSArray<NSURL *> *urls, NSString *docsPath) {
     if (!urls.count || !docsPath.length) {
-        fail(@"Chưa chọn tệp hoặc thư mục Save.");
+        fail(SDVL(@"No save file or folder selected.", @"Chưa chọn tệp hoặc thư mục Save."));
     }
     NSString *tmpRoot = join(NSTemporaryDirectory(), [NSString stringWithFormat:@"GardenSaveImport_%u", arc4random_uniform(999999)]);
     removeItem(tmpRoot);
@@ -475,7 +475,7 @@ static NSDictionary *sdvImportSavesFromURLs(NSArray<NSURL *> *urls, NSString *do
         }
 
         if (!mainFiles.count) {
-            fail(@"Không tìm thấy file Save Stardew Valley hợp lệ (<SaveGame>) trong gói/thư mục đã chọn. Hãy chọn file .ZIP hoặc thư mục chứa Save (VD: TenFarm_123456789).");
+            fail(SDVL(@"No valid Stardew Valley save (<SaveGame>) found in the selected archive or folder. Select a .ZIP or folder containing your save (e.g. FarmName_123456789).", @"Không tìm thấy file Save Stardew Valley hợp lệ (<SaveGame>) trong gói/thư mục đã chọn. Hãy chọn file .ZIP hoặc thư mục chứa Save (VD: TenFarm_123456789)."));
         }
 
         NSString *savesDir = sdvLiveSavesDir(docsPath);
@@ -592,14 +592,14 @@ static NSDictionary *sdvImportSavesFromURLs(NSArray<NSURL *> *urls, NSString *do
             [importedNames addObject:label];
         }
 
-        if (synthInfoCount > 0) [notes addObject:[NSString stringWithFormat:@"tự tạo %ld SaveGameInfo bị thiếu", (long)synthInfoCount]];
-        if (quickRestoredCount > 0) [notes addObject:[NSString stringWithFormat:@"khôi phục %ld QuickSave", (long)quickRestoredCount]];
-        if (backupCount > 0) [notes addObject:[NSString stringWithFormat:@"sao lưu %ld bản cũ vào Saves_Backup/", (long)backupCount]];
-        if (legacy15Count > 0) [notes addObject:@"Save bản 1.5 sẽ tự nâng lên 1.6 khi vào game"];
+        if (synthInfoCount > 0) [notes addObject:[NSString stringWithFormat:SDVL(@"synthesized %ld missing SaveGameInfo", @"tự tạo %ld SaveGameInfo bị thiếu"), (long)synthInfoCount]];
+        if (quickRestoredCount > 0) [notes addObject:[NSString stringWithFormat:SDVL(@"restored %ld QuickSave(s)", @"khôi phục %ld QuickSave"), (long)quickRestoredCount]];
+        if (backupCount > 0) [notes addObject:[NSString stringWithFormat:SDVL(@"backed up %ld existing save(s) to Saves_Backup/", @"sao lưu %ld bản cũ vào Saves_Backup/"), (long)backupCount]];
+        if (legacy15Count > 0) [notes addObject:SDVL(@"1.5 saves auto-upgrade to 1.6 on load", @"Save bản 1.5 sẽ tự nâng lên 1.6 khi vào game")];
 
         NSString *platSummary = [[detectedPlatforms allObjects] componentsJoinedByString:@", "];
         NSString *extra = notes.count ? [NSString stringWithFormat:@" · %@", [notes componentsJoinedByString:@" · "]] : @"";
-        NSString *msg = [NSString stringWithFormat:@"Đã nhập & chuẩn hóa %lu Save (%@) từ %@%@. Vào game chọn Load để chơi ngay!",
+        NSString *msg = [NSString stringWithFormat:SDVL(@"Imported & normalized %lu save(s) (%@) from %@%@. Open Load in-game to play!", @"Đã nhập & chuẩn hóa %lu Save (%@) từ %@%@. Vào game chọn Load để chơi ngay!"),
             (unsigned long)importedNames.count,
             [importedNames componentsJoinedByString:@", "],
             platSummary,
@@ -685,7 +685,7 @@ static NSArray<NSDictionary *> *sdvListQuickSavesAndSlots(NSString *docsPath) {
                 [out addObject:@{
                     @"kind": @"slot",
                     @"title": [NSString stringWithFormat:@"%@ · %@", charName, slotSub],
-                    @"subtitle": [NSString stringWithFormat:@"Ô lưu nhanh · %@%@", formatBytes(sz), dt ? [NSString stringWithFormat:@" · %@", [df stringFromDate:dt]] : @""],
+                    @"subtitle": [NSString stringWithFormat:@"%@ · %@%@", SDVL(@"Quick Save Slot", @"Ô lưu nhanh"), formatBytes(sz), dt ? [NSString stringWithFormat:@" · %@", [df stringFromDate:dt]] : @""],
                     @"path": slotPath,
                     @"bytes": @(sz),
                     @"mtime": @(dt ? dt.timeIntervalSince1970 : 0.0)
@@ -700,7 +700,7 @@ static NSArray<NSDictionary *> *sdvListQuickSavesAndSlots(NSString *docsPath) {
 // exportMode: 0 = Universal PC/Mac/Linux/Android SMAPI/iOS, 1 = Full Garden iOS Backup (with QuickSave), 2 = Vanilla Mobile (iOS/Android)
 static NSURL *sdvExportSaveToZip(NSString *saveFolderPath, NSString *docsPath, NSInteger exportMode) {
     if (!saveFolderPath.length || !dir(saveFolderPath)) {
-        fail(@"Không tìm thấy thư mục Save cần xuất.");
+        fail(SDVL(@"Save folder to export was not found.", @"Không tìm thấy thư mục Save cần xuất."));
     }
     NSString *folderName = saveFolderPath.lastPathComponent;
 
@@ -714,7 +714,7 @@ static NSURL *sdvExportSaveToZip(NSString *saveFolderPath, NSString *docsPath, N
         }
     }
     if (!mainPath) {
-        fail(@"Thư mục Save bị thiếu tệp dữ liệu chính.");
+        fail(SDVL(@"Save folder is missing its main save file.", @"Thư mục Save bị thiếu tệp dữ liệu chính."));
     }
 
     NSData *cleanMain = sdvStripUtf8Bom(readFile(mainPath));
@@ -743,19 +743,19 @@ static NSURL *sdvExportSaveToZip(NSString *saveFolderPath, NSString *docsPath, N
 
     mz_zip_archive z = {0};
     if (!mz_zip_writer_init_file(&z, zipPath.fileSystemRepresentation, 0)) {
-        fail(@"Không thể tạo tệp nén .ZIP xuất Save.");
+        fail(SDVL(@"Could not create export .ZIP archive.", @"Không thể tạo tệp nén .ZIP xuất Save."));
     }
 
     BOOL ok = YES;
     @try {
         NSString *mainEntry = [NSString stringWithFormat:@"%@/%@", folderName, folderName];
         ok = mz_zip_writer_add_mem(&z, mainEntry.UTF8String, cleanMain.bytes, cleanMain.length, MZ_DEFAULT_COMPRESSION);
-        if (!ok) fail(@"Lỗi nén dữ liệu chính của Save.");
+        if (!ok) fail(SDVL(@"Failed to compress main save data.", @"Lỗi nén dữ liệu chính của Save."));
 
         if (cleanInfo.length) {
             NSString *infoEntry = [NSString stringWithFormat:@"%@/SaveGameInfo", folderName];
             ok = mz_zip_writer_add_mem(&z, infoEntry.UTF8String, cleanInfo.bytes, cleanInfo.length, MZ_DEFAULT_COMPRESSION);
-            if (!ok) fail(@"Lỗi nén SaveGameInfo.");
+            if (!ok) fail(SDVL(@"Failed to compress SaveGameInfo.", @"Lỗi nén SaveGameInfo."));
         }
 
         if (exportMode == 2) {
@@ -812,7 +812,7 @@ static NSURL *sdvExportSaveToZip(NSString *saveFolderPath, NSString *docsPath, N
         }
 
         if (!mz_zip_writer_finalize_archive(&z)) {
-            fail(@"Lỗi hoàn tất tệp .ZIP.");
+            fail(SDVL(@"Failed to finalize .ZIP archive.", @"Lỗi hoàn tất tệp .ZIP."));
         }
     } @finally {
         mz_zip_writer_end(&z);

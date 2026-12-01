@@ -1,0 +1,60 @@
+name: Bug Report
+description: Report a crash, mod loading error, or launcher UI issue on iOS / iPadOS 16–27+
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Fastest way to report a bug:** Open **Mod Garden → Bug Report** inside the app — it automatically bundles your privacy-sanitized `ErrorLogs.zip` and device diagnostics!
+        >
+        > ⚠️ Never upload copyrighted Stardew Valley game files (`Stardew Valley.dll`, `Content/`).
+
+  - type: input
+    id: launcher_version
+    attributes:
+      label: Garden Launcher Version
+      placeholder: "e.g. v2.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: device_ios
+    attributes:
+      label: Device & iOS / iPadOS Version
+      description: iOS / iPadOS 16.0 or newer is required.
+      placeholder: "e.g. iPhone 15 Pro — iOS 18.3 / iPadOS 26.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Issue Category
+      options:
+        - Game Crash / Red Screen
+        - Mod Loading / Conflict
+        - Touch Controls / Gamepad / Keyboard
+        - Graphics / Shader
+        - Audio
+        - Save Manager / QuickSave
+        - Co-op / Networking
+        - Launcher UI / Localization
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened & steps to reproduce?
+      description: Tell us clearly what you were doing right before the issue happened.
+      placeholder: "1. Opened Garden Launcher...\n2. Installed mod X...\n3. Game crashed when..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: ErrorLogs.zip / SMAPI Log (Recommended)
+      description: Drag and drop your `ErrorLogs.zip` (exported from Mod Garden → Bug Report) or paste the relevant `SMAPI-latest.txt` snippet here.
+      render: text

@@ -20,7 +20,7 @@ static NSString *sdvAppDisplayName(void) {
     return n.length ? n : @"Garden Launcher";
 }
 
-// ---- POSIX Network Helpers (universal iOS 14 - iOS 26+) ----
+// ---- POSIX Network Helpers (iOS / iPadOS 16 - 27+) ----
 static NSArray<NSDictionary *> *sdvLocalIPv4Interfaces(void) {
     NSMutableArray *list = [NSMutableArray array];
     struct ifaddrs *addrs = NULL;
@@ -35,7 +35,7 @@ static NSArray<NSDictionary *> *sdvLocalIPv4Interfaces(void) {
         NSString *name = [NSString stringWithUTF8String:cur->ifa_name ?: ""];
         NSString *ip = [NSString stringWithUTF8String:ipBuf];
         if ([ip hasPrefix:@"169.254."] || [ip hasPrefix:@"127."]) continue;
-        NSString *kind = @"Mạng khác";
+        NSString *kind = SDVL(@"Other Network", @"Mạng khác");
         NSInteger order = 2;
         if ([name isEqualToString:@"en0"] || [name hasPrefix:@"en"]) {
             kind = @"Wi-Fi / LAN";
@@ -44,7 +44,7 @@ static NSArray<NSDictionary *> *sdvLocalIPv4Interfaces(void) {
             kind = @"VPN / Tailscale / ZeroTier";
             order = 1;
         } else if ([name hasPrefix:@"pdp_ip"]) {
-            kind = @"Di động (4G/5G)";
+            kind = SDVL(@"Cellular (4G/5G)", @"Di động (4G/5G)");
             order = 3;
         }
         [list addObject:@{@"iface": name, @"ip": ip, @"kind": kind, @"order": @(order)}];
@@ -59,7 +59,7 @@ static NSArray<NSDictionary *> *sdvLocalIPv4Interfaces(void) {
 
 static NSString *sdvProbeLocalNetwork(void) {
     int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (fd < 0) return @"Không mở được UDP socket trên thiết bị.";
+    if (fd < 0) return SDVL(@"Could not open UDP socket on device.", @"Không mở được UDP socket trên thiết bị.");
     int yes = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &yes, sizeof(yes));
@@ -72,7 +72,7 @@ static NSString *sdvProbeLocalNetwork(void) {
     if (bind(fd, (struct sockaddr *)&bindAddr, sizeof(bindAddr)) != 0) {
         int e = errno;
         close(fd);
-        return [NSString stringWithFormat:@"Lỗi bind UDP (errno %d).", e];
+        return [NSString stringWithFormat:SDVL(@"UDP bind error (errno %d).", @"Lỗi bind UDP (errno %d)."), e];
     }
 
     struct sockaddr_in dst;
@@ -101,12 +101,12 @@ static NSString *sdvProbeLocalNetwork(void) {
     close(fd);
 
     if (sent >= 0) {
-        return @"UDP cổng 24642 đã sẵn sàng! Nếu iOS hiện bảng hỏi 'Mạng cục bộ', hãy chọn Cho phép (Allow).";
+        return SDVL(@"UDP port 24642 is ready! Tap Allow if iOS prompts for Local Network access.", @"UDP cổng 24642 đã sẵn sàng! Chọn Cho phép (Allow) nếu iOS hỏi quyền Mạng cục bộ.");
     }
     if (sendErr == EHOSTUNREACH || sendErr == EACCES || sendErr == EPERM) {
-        return [NSString stringWithFormat:@"iOS đang chặn quyền Mạng cục bộ. Vào Cài đặt → Quyền riêng tư & Bảo mật → Mạng cục bộ → bật %@.", sdvAppDisplayName()];
+        return [NSString stringWithFormat:SDVL(@"Local Network blocked by iOS. Enable %@ in Settings → Privacy & Security → Local Network.", @"iOS đang chặn Mạng cục bộ. Bật %@ trong Cài đặt → Quyền riêng tư & Bảo mật → Mạng cục bộ."), sdvAppDisplayName()];
     }
-    return [NSString stringWithFormat:@"Đã kiểm tra UDP (mã %d). Đảm bảo iPhone đang bật Wi-Fi hoặc Tailscale/ZeroTier.", sendErr];
+    return [NSString stringWithFormat:SDVL(@"UDP probe completed (code %d). Check Wi-Fi or Tailscale/ZeroTier.", @"Đã kiểm tra UDP (mã %d). Đảm bảo đã bật Wi-Fi hoặc Tailscale/ZeroTier."), sendErr];
 }
 
 // ---- Native iOS Rounded Screen Preview for Menu Bar ----
@@ -737,7 +737,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         UIStackView *midCol = mkVStack(3.5);
 
         UIStackView *badgeRow = mkHStack(6.0);
-        UILabel *tagPill = mkBadgePill(@"DISCORD CHÍNH THỨC", [UIColor colorWithWhite:1.0 alpha:0.17], rgb(0xE0E7FF), 9.5);
+        UILabel *tagPill = mkBadgePill(SDVL(@"OFFICIAL DISCORD", @"DISCORD CHÍNH THỨC"), [UIColor colorWithWhite:1.0 alpha:0.17], rgb(0xE0E7FF), 9.5);
 
         UIView *livePill = [UIView new];
         livePill.backgroundColor = [rgb(0x052E16) colorWithAlphaComponent:0.52];
@@ -762,7 +762,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         liveCore.layer.cornerRadius = 3.0;
         [liveDotBox addSubview:liveCore];
 
-        _liveStatsLbl = mkLabel(@"TRỰC TUYẾN", 9.5, UIFontWeightBold, rgb(0x86EFAC));
+        _liveStatsLbl = mkLabel(SDVL(@"ONLINE", @"TRỰC TUYẾN"), 9.5, UIFontWeightBold, rgb(0x86EFAC));
         _liveStatsLbl.numberOfLines = 1;
         [liveInner addArrangedSubview:liveDotBox];
         [liveInner addArrangedSubview:_liveStatsLbl];
@@ -773,22 +773,22 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [badgeRow addArrangedSubview:livePill];
         [badgeRow addArrangedSubview:[UIView new]];
 
-        UILabel *titleLbl = mkLabel(@"Vườn Bách Thú 🦖 · Garden Launcher", 15.0, UIFontWeightBold, UIColor.whiteColor);
+        UILabel *titleLbl = mkLabel(SDVL(@"Garden Launcher Community · Discord", @"Vườn Bách Thú 🦖 · Garden Launcher"), 15.0, UIFontWeightBold, UIColor.whiteColor);
         titleLbl.numberOfLines = 1;
         titleLbl.adjustsFontSizeToFitWidth = YES;
         titleLbl.minimumScaleFactor = 0.82;
 
         NSString *subText = customSubtitle.length
             ? customSubtitle
-            : @"Giao lưu Co-op, kho Mod & Việt hóa 1.6, hỏi đáp Haley AI 🌻, nhận bản cập nhật sớm & hỗ trợ sửa lỗi trực tiếp.";
+            : SDVL(@"Co-op lobbies, 1.6 mod packs, early releases & direct troubleshooting support.", @"Giao lưu Co-op, kho Mod & Việt hóa 1.6, nhận bản mới sớm & hỗ trợ trực tiếp.");
         UILabel *subLbl = mkLabel(subText, 12.0, UIFontWeightRegular, [UIColor colorWithWhite:1.0 alpha:0.90]);
-        subLbl.numberOfLines = 3;
+        subLbl.numberOfLines = 2;
 
         [midCol addArrangedSubview:badgeRow];
         [midCol addArrangedSubview:titleLbl];
         [midCol addArrangedSubview:subLbl];
 
-        // Right Glossy White CTA Pill ("Tham gia ↗")
+        // Right Glossy White CTA Pill ("Join ↗" / "Tham gia ↗")
         _ctaPill = [UIView new];
         _ctaPill.backgroundColor = UIColor.whiteColor;
         _ctaPill.layer.cornerRadius = 17.0;
@@ -799,7 +799,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [_ctaPill setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
         UIStackView *ctaRow = mkHStack(4.5);
-        UILabel *ctaLbl = mkLabel(@"Tham gia", 12.5, UIFontWeightBold, rgb(0x4338CA));
+        UILabel *ctaLbl = mkLabel(SDVL(@"Join", @"Tham gia"), 12.5, UIFontWeightBold, rgb(0x4338CA));
         ctaLbl.numberOfLines = 1;
         _ctaArrow = [[UIImageView alloc] initWithImage:sfIcon(@"arrow.up.right", 11.5, UIImageSymbolWeightBold)];
         _ctaArrow.tintColor = rgb(0x4F46E5);
@@ -875,8 +875,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     NSInteger on = sdvDiscordOnlineCount();
     NSInteger mem = sdvDiscordMemberCount();
     NSString *txt = (on > 0 && mem > 0)
-        ? [NSString stringWithFormat:@"%ld ONLINE · %ld THÀNH VIÊN", (long)on, (long)mem]
-        : ((on > 0) ? [NSString stringWithFormat:@"%ld ĐANG ONLINE", (long)on] : @"TRỰC TUYẾN 24/7");
+        ? [NSString stringWithFormat:SDVL(@"%ld ONLINE · %ld MEMBERS", @"%ld ONLINE · %ld THÀNH VIÊN"), (long)on, (long)mem]
+        : ((on > 0) ? [NSString stringWithFormat:@"%ld ONLINE", (long)on] : SDVL(@"ONLINE 24/7", @"TRỰC TUYẾN 24/7"));
     if ([_liveStatsLbl.text isEqualToString:txt]) return;
     if (animated && !UIAccessibilityIsReduceMotionEnabled()) {
         [UIView transitionWithView:_liveStatsLbl duration:0.25 options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
@@ -1108,21 +1108,27 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     bar.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:bar];
 
-    SDVAppleButton *closeBtn = mkIOSButton(@"Đóng", @"xmark", kBgCardSubtle, kInkPrimary, 13, UIEdgeInsetsMake(6, 11, 6, 11));
+    SDVAppleButton *closeBtn = mkIOSButton(SDVL(@"Close", @"Đóng"), @"xmark", kBgCardSubtle, kInkPrimary, 13, UIEdgeInsetsMake(6, 11, 6, 11));
     [closeBtn addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside];
 
-    UILabel *titleLbl = mkLabel([NSString stringWithFormat:@"⚙️ Cấu hình · %@", self.modName ?: @"config.json"], 15, UIFontWeightSemibold, kInkPrimary);
+    UILabel *titleLbl = mkLabel([NSString stringWithFormat:@"%@ · %@", SDVL(@"Config", @"Cấu hình"), self.modName ?: @"config.json"], 15, UIFontWeightSemibold, kInkPrimary);
     titleLbl.lineBreakMode = NSLineBreakByTruncatingTail;
 
-    SDVAppleButton *modeBtn = mkIOSButton(_rawMode ? @"Trực quan" : @"JSON thô", @"curlybraces", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12.5, UIEdgeInsetsMake(6, 10, 6, 10));
+    SDVFeatureInfoButton *cfgInfo = mkFeatureInfoButton(
+        SDVL(@"Offline Mod Config Editor", @"Trình sửa config.json"),
+        SDVL(@"Edit mod config.json visually or as raw JSON directly inside Garden Launcher without needing in-game GMCM.", @"Chỉnh trực tiếp tệp config.json của Mod dưới dạng trực quan hoặc JSON thô ngay trong Launcher mà không cần GMCM."),
+        @"slider.horizontal.3", kTintBlue);
+
+    SDVAppleButton *modeBtn = mkIOSButton(_rawMode ? SDVL(@"Visual", @"Trực quan") : SDVL(@"Raw JSON", @"JSON thô"), @"curlybraces", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12.5, UIEdgeInsetsMake(6, 10, 6, 10));
     [modeBtn addTarget:self action:@selector(toggleModeTapped:) forControlEvents:UIControlEventTouchUpInside];
 
-    SDVAppleButton *saveBtn = mkIOSButton(@"Lưu config", @"checkmark.circle.fill", kTintGreen, UIColor.whiteColor, 13, UIEdgeInsetsMake(6, 12, 6, 12));
+    SDVAppleButton *saveBtn = mkIOSButton(SDVL(@"Save", @"Lưu"), @"checkmark.circle.fill", kTintGreen, UIColor.whiteColor, 13, UIEdgeInsetsMake(6, 12, 6, 12));
     [saveBtn addTarget:self action:@selector(saveTapped) forControlEvents:UIControlEventTouchUpInside];
 
     UIStackView *barRow = mkHStack(8);
     [barRow addArrangedSubview:closeBtn];
     [barRow addArrangedSubview:titleLbl];
+    [barRow addArrangedSubview:cfgInfo];
     [barRow addArrangedSubview:[UIView new]];
     if (_rootDict) [barRow addArrangedSubview:modeBtn];
     [barRow addArrangedSubview:saveBtn];
@@ -1230,8 +1236,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         return;
     }
 
-    [_pane addArrangedSubview:mkSectionFooter(@"Chỉnh cấu hình trực tiếp trước khi vào game (thay thế GMCM trên 0% JIT). Bấm \"Lưu config\" ở góc trên phải sau khi chỉnh xong.")];
-    [self appendRowsForDict:_rootDict sectionTitle:@"Thiết lập chính"];
+    [self appendRowsForDict:_rootDict sectionTitle:SDVL(@"Settings", @"Thiết lập chính")];
 }
 
 -(void)appendRowsForDict:(NSMutableDictionary *)dict sectionTitle:(NSString *)secTitle {
@@ -1249,7 +1254,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             UIStackView *r = mkHStack(8);
             [r addArrangedSubview:mkLabel(k, 13.5, UIFontWeightMedium, kInkPrimary)];
             [r addArrangedSubview:[UIView new]];
-            [r addArrangedSubview:mkBadgePill([NSString stringWithFormat:@"Danh sách (%lu mục · dùng JSON thô)", (unsigned long)[(NSArray *)val count]], kBgCardSubtle, kInkSecondary, 11)];
+            [r addArrangedSubview:mkBadgePill([NSString stringWithFormat:SDVL(@"List (%lu · Raw JSON)", @"Danh sách (%lu · JSON thô)"), (unsigned long)[(NSArray *)val count]], kBgCardSubtle, kInkSecondary, 11)];
             [scalarRows addObject:r];
             continue;
         }
@@ -1333,18 +1338,18 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSError *je = nil;
         id obj = san ? [NSJSONSerialization JSONObjectWithData:san options:NSJSONReadingMutableContainers | NSJSONReadingMutableLeaves error:&je] : nil;
         if (![obj isKindOfClass:NSMutableDictionary.class]) {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"JSON không hợp lệ" message:je.localizedDescription ?: @"Kiểm tra lại dấu phẩy hoặc ngoặc kép." preferredStyle:UIAlertControllerStyleAlert];
-            [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Invalid JSON", @"JSON không hợp lệ") message:je.localizedDescription ?: SDVL(@"Check commas or quotes.", @"Kiểm tra lại dấu phẩy hoặc ngoặc kép.") preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:a animated:YES completion:nil];
             return;
         }
         _rootDict = obj;
         _rawMode = NO;
-        [btn setTitle:@"JSON thô" forState:UIControlStateNormal];
+        [btn setTitle:SDVL(@"Raw JSON", @"JSON thô") forState:UIControlStateNormal];
     } else {
         [self syncTextFieldsIntoDict];
         _rawMode = YES;
-        [btn setTitle:@"Trực quan" forState:UIControlStateNormal];
+        [btn setTitle:SDVL(@"Visual", @"Trực quan") forState:UIControlStateNormal];
     }
     [self rebuildBody];
 }
@@ -1358,8 +1363,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSError *je = nil;
         id parsed = san ? [NSJSONSerialization JSONObjectWithData:san options:0 error:&je] : nil;
         if (!parsed || ![NSJSONSerialization isValidJSONObject:parsed]) {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Lỗi cú pháp JSON" message:je.localizedDescription ?: @"Tệp config.json phải là đối tượng JSON hợp lệ ({ ... })." preferredStyle:UIAlertControllerStyleAlert];
-            [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"JSON Syntax Error", @"Lỗi cú pháp JSON") message:je.localizedDescription ?: SDVL(@"config.json must be a valid JSON object ({ ... }).", @"Tệp config.json phải là đối tượng JSON hợp lệ ({ ... }).") preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:a animated:YES completion:nil];
             return;
         }
@@ -1369,8 +1374,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         if ([NSJSONSerialization isValidJSONObject:_rootDict]) {
             outData = [NSJSONSerialization dataWithJSONObject:_rootDict options:NSJSONWritingPrettyPrinted error:nil];
         } else {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Giá trị không hợp lệ" message:@"Một trường số vượt giới hạn JSON hợp lệ. Hãy kiểm tra lại." preferredStyle:UIAlertControllerStyleAlert];
-            [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Invalid Value", @"Giá trị không hợp lệ") message:SDVL(@"A numeric field is outside valid JSON range.", @"Một trường số vượt giới hạn JSON hợp lệ.") preferredStyle:UIAlertControllerStyleAlert];
+            [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
             [self presentViewController:a animated:YES completion:nil];
             return;
         }
@@ -1382,8 +1387,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         if (self.onSaved) self.onSaved();
         [self dismissViewControllerAnimated:YES completion:nil];
     } @catch (NSException *ex) {
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Không lưu được" message:ex.reason ?: @"Lỗi ghi tệp." preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Save Failed", @"Không lưu được") message:ex.reason ?: SDVL(@"Could not write file.", @"Lỗi ghi tệp.") preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:a animated:YES completion:nil];
     }
 }
@@ -1473,8 +1478,13 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     time_t _consoleLastMtime;
     NSString *_consoleRawCache;
     UILabel *_verPillLabel;
+    SDVAppleButton *_langPillBtn;
+    UILabel *_sidebarHintLbl;
+    SDVAppleButton *_closeBtn;
+    NSArray<UILabel *> *_sidebarGroupLabels;
+    BOOL _presentedLangWelcome;
 
-    // v1.1.0 Library Search/Filter & QuickSave Browser state
+    // Library Search/Filter & QuickSave Browser state
     NSString *_modSearchQuery;
     NSInteger _modFilterMode; // 0=All, 1=Enabled, 2=Disabled
     NSArray<NSDictionary *> *_quickSlotsList;
@@ -1491,11 +1501,29 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 -(void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     if (_root.path.length) {
-        if (_root.path.length) sdvMarkHotPatchBootSucceeded(_root.path);
-    _uiCfg = [SDVUiConfig loadFromDocuments:_root.path];
+        sdvMarkHotPatchBootSucceeded(_root.path);
+        _uiCfg = [SDVUiConfig loadFromDocuments:_root.path];
         _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
         _savesList = sdvListSaves(_root.path);
         if (_pane) [self renderAll:NO];
+    }
+}
+
+-(void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    if (!_presentedLangWelcome && sdvNeedsFirstLaunchLanguagePicker() && !self.presentedViewController) {
+        _presentedLangWelcome = YES;
+        SDVLanguageWelcomeViewController *wvc = [SDVLanguageWelcomeViewController new];
+        wvc.modalPresentationStyle = UIModalPresentationOverFullScreen;
+        wvc.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+        __weak typeof(self) weakSelf = self;
+        wvc.onComplete = ^(NSString *selectedLang) {
+            (void)selectedLang;
+            __strong typeof(weakSelf) s = weakSelf;
+            if (!s) return;
+            [s renderAll:YES];
+        };
+        [self presentViewController:wvc animated:YES completion:nil];
     }
 }
 
@@ -1505,6 +1533,24 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     _ramUiTimer = nil;
     [_consoleTimer invalidate];
     _consoleTimer = nil;
+}
+
+-(void)onLanguageChanged:(NSNotification *)n {
+    (void)n;
+    if (!self.isViewLoaded || !_pane) return;
+    [self updateSidebarChrome];
+    if (_bugTabVC && [_bugTabVC respondsToSelector:@selector(applyCurrentLanguage)]) {
+        [_bugTabVC performSelector:@selector(applyCurrentLanguage)];
+    }
+    if (_tab != 6) {
+        [self renderAll:YES];
+    }
+}
+
+-(void)toggleLanguagePillTapped {
+    NSString *next = sdvIsVietnamese() ? @"en" : @"vi";
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    sdvSetLauncherLanguage(next, YES);
 }
 
 -(BOOL)prefersStatusBarHidden { return YES; }
@@ -1559,6 +1605,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
     [self buildShell];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onLauncherUpdateNotification:) name:kSDVUpdateNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onLanguageChanged:) name:kSDVLanguageDidChangeNotif object:nil];
     sdvCheckLauncherUpdate(NO, nil);
     sdvRefreshDiscordLiveStats(NO);
     [self renderAll:NO];
@@ -1577,7 +1624,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [self.view insertSubview:auroraBg atIndex:0];
     pinAll(auroraBg, self.view, 0);
 
-    // Translucent Apple Split-View Sidebar (blurs Aurora ribbons natively on iOS 14–18 Material & iOS 26 Glass)
+    // Translucent Apple Split-View Sidebar (iOS 16–27+ adaptive material / Liquid Glass)
     _sidebar = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
     _sidebar.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_sidebar];
@@ -1601,18 +1648,26 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [topSep.bottomAnchor constraintEqualToAnchor:topBar.contentView.bottomAnchor]
     ]];
 
-    UIStackView *topBarRow = mkHStack(8);
-    _navTitleLabel = mkLabel(@"Cài Mod", 17, UIFontWeightSemibold, kInkPrimary);
+    UIStackView *topBarRow = mkHStack(7);
+    _navTitleLabel = mkLabel(@"Mods", 17, UIFontWeightSemibold, kInkPrimary);
     _navTitleLabel.numberOfLines = 1;
     [topBarRow addArrangedSubview:_navTitleLabel];
     [topBarRow addArrangedSubview:[UIView new]];
+
+    _langPillBtn = mkIOSButton(@"EN", @"globe", kBgCardSubtle, kInkPrimary, 11.5, UIEdgeInsetsMake(4.5, 9, 4.5, 9));
+    _langPillBtn.layer.cornerRadius = 11.0;
+    [_langPillBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_langPillBtn addTarget:self action:@selector(toggleLanguagePillTapped) forControlEvents:UIControlEventTouchUpInside];
+    [topBarRow addArrangedSubview:_langPillBtn];
+
     SDVDiscordPillControl *discordTopPill = [SDVDiscordPillControl new];
     [discordTopPill addTarget:self action:@selector(openDiscordServerTapped:) forControlEvents:UIControlEventTouchUpInside];
     [topBarRow addArrangedSubview:discordTopPill];
-    _verPillLabel = mkBadgePill(@"v" kSDVAppVersion @" · Native", [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 11);
+
+    _verPillLabel = mkBadgePill(@"v" kSDVAppVersion, [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 11);
     [topBarRow addArrangedSubview:_verPillLabel];
     [topBar.contentView addSubview:topBarRow];
-    pinInsets(topBarRow, topBar.contentView, UIEdgeInsetsMake(0, 16, 0, 16));
+    pinInsets(topBarRow, topBar.contentView, UIEdgeInsetsMake(0, 16, 0, 14));
 
     _scroll = [UIScrollView new];
     _scroll.backgroundColor = UIColor.clearColor;
@@ -1635,8 +1690,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [self.view addSubview:_bugTabVC.view];
     [_bugTabVC didMoveToParentViewController:self];
 
-    // Scene-safe layout width (no deprecated UIScreen.mainScreen!)
-    CGFloat sideW = 196.0;
+    CGFloat sideW = 198.0;
 
     [NSLayoutConstraint activateConstraints:@[
         [_sidebar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -1686,7 +1740,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     UIImage *appIconImg = [UIImage imageNamed:@"AppIcon60x60"] ?: [UIImage imageNamed:@"orchard.png"];
     UIImageView *iconView = [[UIImageView alloc] initWithImage:appIconImg];
     iconView.contentMode = UIViewContentModeScaleAspectFill;
-    iconView.layer.cornerRadius = 8.5;
+    iconView.layer.cornerRadius = 9.0;
     iconView.layer.cornerCurve = kCACornerCurveContinuous;
     iconView.clipsToBounds = YES;
     iconView.layer.borderWidth = 0.5;
@@ -1698,7 +1752,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     UIStackView *brandText = mkVStack(1);
     UILabel *appTitle = mkLabel(@"Mod Garden", 15, UIFontWeightSemibold, kInkPrimary);
     appTitle.numberOfLines = 1;
-    _statusLabel = mkLabel(@"Đang tải…", 11.5, UIFontWeightRegular, kInkSecondary);
+    _statusLabel = mkLabel(@"Stardew 1.6.15", 11.5, UIFontWeightRegular, kInkSecondary);
     _statusLabel.numberOfLines = 1;
     [brandText addArrangedSubview:appTitle];
     [brandText addArrangedSubview:_statusLabel];
@@ -1709,7 +1763,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     pinInsets(brandRow, brandWrap, UIEdgeInsetsMake(2, 4, 4, 2));
     [sideStack addArrangedSubview:brandWrap];
 
-    // 9 Native iOS Split-View Sidebar Rows (Cài Mod | Thư viện | Console Log | File Save | Hiệu năng & Nút | Co-op LAN | Hướng dẫn | Báo lỗi | Credit)
+    // 8 Streamlined Grouped Sidebar Rows (PLAY & MODS | EXPERIENCE | SYSTEM)
     UIScrollView *tabScroll = [UIScrollView new];
     tabScroll.showsVerticalScrollIndicator = NO;
     tabScroll.alwaysBounceVertical = NO;
@@ -1717,7 +1771,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [tabScroll setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisVertical];
     [tabScroll setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisVertical];
 
-    _sidebarTabs = mkVStack(1.5);
+    _sidebarTabs = mkVStack(2.0);
     _sidebarTabs.translatesAutoresizingMaskIntoConstraints = NO;
     [tabScroll addSubview:_sidebarTabs];
     [NSLayoutConstraint activateConstraints:@[
@@ -1728,43 +1782,52 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [_sidebarTabs.widthAnchor constraintEqualToAnchor:tabScroll.frameLayoutGuide.widthAnchor]
     ]];
 
-    // Display order places Console Log (tag 8) right beside Thư viện Mod while preserving all existing tab IDs 0..7!
-    NSInteger tabOrder[9] = {0, 1, 8, 2, 3, 4, 5, 6, 7};
-    NSMutableArray *tBtns = [NSMutableArray array];
-    for (NSInteger pos = 0; pos < 9; pos++) {
-        NSInteger tagId = tabOrder[pos];
-        SDVAppleButton *b = [SDVAppleButton buttonWithType:UIButtonTypeCustom];
-        b.tag = tagId;
-        b.layer.cornerRadius = 8.5;
-        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+    NSArray<NSArray<NSNumber *> *> *tabGroups = @[
+        @[@0, @1, @2], // PLAY & MODS: Setup/Mods, Library, Saves
+        @[@3, @4],     // EXPERIENCE: Controls & Engine, Co-op LAN
+        @[@8, @6, @7]  // SYSTEM: Console, Bug Report, About
+    ];
+    NSMutableArray<SDVAppleButton *> *tBtns = [NSMutableArray array];
+    NSMutableArray<UILabel *> *grpLbls = [NSMutableArray array];
+    for (NSUInteger g = 0; g < tabGroups.count; g++) {
+        UILabel *gl = mkLabel(@"", 10.0, UIFontWeightBold, kInkTertiary);
+        gl.numberOfLines = 1;
+        UIView *gWrap = [UIView new];
+        [gWrap addSubview:gl];
+        pinInsets(gl, gWrap, UIEdgeInsetsMake(g == 0 ? 0 : 7, 10, 2, 6));
+        [_sidebarTabs addArrangedSubview:gWrap];
+        [grpLbls addObject:gl];
+
+        for (NSNumber *num in tabGroups[g]) {
+            SDVAppleButton *b = [SDVAppleButton buttonWithType:UIButtonTypeCustom];
+            b.tag = num.integerValue;
+            b.layer.cornerRadius = 9.0;
+            b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        b.contentEdgeInsets = UIEdgeInsetsMake(0, 10, 0, 10);
-        b.imageEdgeInsets = UIEdgeInsetsMake(0, 0, 0, 8);
-        b.titleEdgeInsets = UIEdgeInsetsMake(0, 8, 0, -8);
+            b.contentEdgeInsets = UIEdgeInsetsMake(0, 10, 0, 10);
+            b.imageEdgeInsets = UIEdgeInsetsMake(0, 0, 0, 8);
+            b.titleEdgeInsets = UIEdgeInsetsMake(0, 8, 0, -8);
 #pragma clang diagnostic pop
-        [b.heightAnchor constraintEqualToConstant:26.5].active = YES;
-        [b addTarget:self action:@selector(selectTab:) forControlEvents:UIControlEventTouchUpInside];
-        [_sidebarTabs addArrangedSubview:b];
-        [tBtns addObject:b];
+            [b.heightAnchor constraintEqualToConstant:30.5].active = YES;
+            [b addTarget:self action:@selector(selectTab:) forControlEvents:UIControlEventTouchUpInside];
+            [_sidebarTabs addArrangedSubview:b];
+            [tBtns addObject:b];
+        }
     }
     _tabButtons = tBtns;
+    _sidebarGroupLabels = grpLbls;
     [sideStack addArrangedSubview:tabScroll];
 
-    UILabel *hint = mkLabel(@"Chạm 3 ngón × 2 để mở", 11, UIFontWeightRegular, kInkTertiary);
-    hint.textAlignment = NSTextAlignmentCenter;
-    [sideStack addArrangedSubview:hint];
+    _sidebarHintLbl = mkLabel(@"", 10.5, UIFontWeightRegular, kInkTertiary);
+    _sidebarHintLbl.textAlignment = NSTextAlignmentCenter;
+    [sideStack addArrangedSubview:_sidebarHintLbl];
 
 #ifdef GARDEN_IN_GAME
-    SDVAppleButton *restartBtn = mkIOSButton(@"Khởi động lại", @"arrow.clockwise", kBgCardSubtle, kTintOrange, 13, UIEdgeInsetsMake(6, 10, 6, 10));
-    [restartBtn.heightAnchor constraintEqualToConstant:32].active = YES;
-    [restartBtn addTarget:self action:@selector(restartGameTapped) forControlEvents:UIControlEventTouchUpInside];
-    [sideStack addArrangedSubview:restartBtn];
-
-    SDVAppleButton *closeBtn = mkIOSButton(@"Về game", @"play.fill", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(8, 12, 8, 12));
-    [closeBtn.heightAnchor constraintEqualToConstant:36].active = YES;
-    [closeBtn addTarget:self action:@selector(closeManager) forControlEvents:UIControlEventTouchUpInside];
-    [sideStack addArrangedSubview:closeBtn];
+    _closeBtn = mkIOSButton(@"Return to Game", @"play.fill", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(8, 12, 8, 12));
+    [_closeBtn.heightAnchor constraintEqualToConstant:38].active = YES;
+    [_closeBtn addTarget:self action:@selector(closeManager) forControlEvents:UIControlEventTouchUpInside];
+    [sideStack addArrangedSubview:_closeBtn];
 #endif
 }
 
@@ -1772,22 +1835,50 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     NSInteger enabledCount = 0;
     for (NSDictionary *m in _catalog) if ([m[@"enabled"] boolValue]) enabledCount++;
     _statusLabel.text = _library
-        ? [NSString stringWithFormat:@"%ld mod · Native", (long)enabledCount]
-        : @"Stardew 1.6.15 · Native";
+        ? [NSString stringWithFormat:SDVL(@"%ld active · 0%% JIT", @"%ld mod · 0%% JIT"), (long)enabledCount]
+        : @"Stardew 1.6.15 · 0% JIT";
 
+    if (_sidebarGroupLabels.count >= 3) {
+        _sidebarGroupLabels[0].text = SDVL(@"PLAY & MODS", @"CHƠI & MOD");
+        _sidebarGroupLabels[1].text = SDVL(@"EXPERIENCE", @"TRẢI NGHIỆM");
+        _sidebarGroupLabels[2].text = SDVL(@"SYSTEM", @"HỆ THỐNG");
+    }
+    if (_sidebarHintLbl) {
+        _sidebarHintLbl.text = SDVL(@"Tap 3 fingers × 2 to toggle", @"Chạm 3 ngón × 2 để mở");
+    }
+    if (_closeBtn) {
+        [_closeBtn setTitle:SDVL(@"Return to Game", @"Về game") forState:UIControlStateNormal];
+    }
+    if (_langPillBtn) {
+        [_langPillBtn setTitle:(sdvIsVietnamese() ? @"VI" : @"EN") forState:UIControlStateNormal];
+    }
+
+    BOOL ready = _root.path.length && [gameDataStatus(_root.path)[@"ready"] boolValue];
+    NSString *tab0Short = !ready ? SDVL(@"Setup", @"Thiết lập")
+        : (_stagedFiles.count > 0 ? [NSString stringWithFormat:SDVL(@"Install (%lu)", @"Cài Mod (%lu)"), (unsigned long)_stagedFiles.count] : SDVL(@"Install", @"Cài Mod"));
     NSArray *titles = @[
-        _stagedFiles.count > 0 ? [NSString stringWithFormat:@"Cài Mod (%lu)", (unsigned long)_stagedFiles.count] : @"Cài Mod",
-        _catalog.count > 0 ? [NSString stringWithFormat:@"Thư viện (%lu)", (unsigned long)_catalog.count] : @"Thư viện",
-        _savesList.count > 0 ? [NSString stringWithFormat:@"File Save (%lu)", (unsigned long)_savesList.count] : @"File Save",
-        @"Hiệu năng & Nút",
-        @"Co-op LAN",
-        @"Hướng dẫn",
-        @"Báo lỗi",
-        @"Credit",
-        @"Console Log"
+        tab0Short,
+        _catalog.count > 0 ? [NSString stringWithFormat:SDVL(@"Library (%lu)", @"Thư viện (%lu)"), (unsigned long)_catalog.count] : SDVL(@"Library", @"Thư viện"),
+        _savesList.count > 0 ? [NSString stringWithFormat:SDVL(@"Saves (%lu)", @"File Save (%lu)"), (unsigned long)_savesList.count] : SDVL(@"Saves", @"File Save"),
+        SDVL(@"Controls & Engine", @"Điều khiển & Máy"),
+        SDVL(@"Co-op LAN", @"Co-op LAN"),
+        SDVL(@"Guide", @"Hướng dẫn"),
+        SDVL(@"Bug Report", @"Báo lỗi"),
+        SDVL(@"About", @"Thông tin"),
+        SDVL(@"Console", @"Console Log")
     ];
-    NSArray *navTitles = @[@"Cài đặt Mod", @"Thư viện Mod", @"Quản lý File Save", @"Hiệu năng & Điều khiển", @"Co-op LAN / IP", @"Hướng dẫn sử dụng", @"Báo lỗi cho Admin", @"Credit & Cộng đồng", @"Console Log (Realtime)"];
-    NSArray *icons = @[@"square.and.arrow.down.fill", @"square.stack.3d.up.fill", @"externaldrive.fill", @"slider.horizontal.3", @"wifi", @"book.fill", @"ladybug.fill", @"heart.fill", @"terminal.fill"];
+    NSArray *navTitles = @[
+        ready ? SDVL(@"Install Mods", @"Cài đặt Mod") : SDVL(@"Setup Launcher", @"Thiết lập Launcher"),
+        SDVL(@"Mod Library", @"Thư viện Mod"),
+        SDVL(@"Save Manager", @"Quản lý File Save"),
+        SDVL(@"Controls & Engine", @"Điều khiển & Hiệu năng"),
+        SDVL(@"Co-op LAN / IP", @"Co-op LAN / IP"),
+        SDVL(@"Guide", @"Hướng dẫn"),
+        SDVL(@"Bug Report", @"Báo lỗi Online"),
+        SDVL(@"About & Community", @"Thông tin & Cộng đồng"),
+        SDVL(@"Realtime Console", @"Console Log")
+    ];
+    NSArray *icons = @[@"square.and.arrow.down.fill", @"square.stack.3d.up.fill", @"externaldrive.fill", @"slider.horizontal.3", @"wifi", @"book.fill", @"ladybug.fill", @"sparkles", @"terminal.fill"];
     NSArray *iconTints = @[kTintBlue, kTintIndigo, kTintOrange, kTintGreen, kTintTeal, kTintPurple, kTintRed, kTintPink, kTintTeal];
 
     if (_tab >= 0 && _tab < (NSInteger)navTitles.count) {
@@ -1795,23 +1886,23 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     }
     NSDictionary *updBadge = sdvAvailableLauncherUpdate(NO);
     if (_verPillLabel) {
-    if (updBadge) {
-        if ([updBadge[@"canHotPatch"] boolValue]) {
-            _verPillLabel.text = [NSString stringWithFormat:@"  ⚡ Cập nhật v%@  ", updBadge[@"version"]];
+        if (updBadge) {
+            if ([updBadge[@"canHotPatch"] boolValue]) {
+                _verPillLabel.text = [NSString stringWithFormat:SDVL(@"  ⚡ Update v%@  ", @"  ⚡ Cập nhật v%@  "), updBadge[@"version"]];
+            } else {
+                _verPillLabel.text = [NSString stringWithFormat:SDVL(@"  🔔 v%@ Ready  ", @"  🔔 Có bản v%@  "), updBadge[@"version"]];
+            }
+            _verPillLabel.backgroundColor = [kTintGreen colorWithAlphaComponent:0.16];
+            _verPillLabel.textColor = kTintGreen;
+        } else if (sdvActiveHotPatchInfo() != nil) {
+            _verPillLabel.text = [NSString stringWithFormat:@"  ⚡ v%@  ", sdvEffectiveAppVersion()];
+            _verPillLabel.backgroundColor = [kTintTeal colorWithAlphaComponent:0.14];
+            _verPillLabel.textColor = kTintTeal;
         } else {
-            _verPillLabel.text = [NSString stringWithFormat:@"  🔔 Có bản v%@  ", updBadge[@"version"]];
+            _verPillLabel.text = @"  v" kSDVAppVersion @"  ";
+            _verPillLabel.backgroundColor = [kTintBlue colorWithAlphaComponent:0.12];
+            _verPillLabel.textColor = kTintBlue;
         }
-        _verPillLabel.backgroundColor = [kTintGreen colorWithAlphaComponent:0.16];
-        _verPillLabel.textColor = kTintGreen;
-    } else if (sdvActiveHotPatchInfo() != nil) {
-        _verPillLabel.text = [NSString stringWithFormat:@"  ⚡ v%@ · Hot-Patch  ", sdvEffectiveAppVersion()];
-        _verPillLabel.backgroundColor = [kTintTeal colorWithAlphaComponent:0.14];
-        _verPillLabel.textColor = kTintTeal;
-    } else {
-        _verPillLabel.text = @"  v" kSDVAppVersion @" · Native  ";
-        _verPillLabel.backgroundColor = [kTintBlue colorWithAlphaComponent:0.12];
-        _verPillLabel.textColor = kTintBlue;
-    }
     }
 
     for (NSInteger i = 0; i < (NSInteger)_tabButtons.count; i++) {
@@ -1918,7 +2009,6 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     else if (_tab == 2) [self renderSavesTab];
     else if (_tab == 3) [self renderUiStudioTab];
     else if (_tab == 4) [self renderCoopTab];
-    else if (_tab == 5) [self renderGuideTab];
     else if (_tab == 8) [self renderConsoleLogTab];
     else [self renderCreditTab];
 
@@ -1933,7 +2023,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 -(void)clearMessage { _message = nil; [self renderAll:NO]; }
 
 // ============================================================
-// TAB 0: CÀI MOD & THIẾT LẬP LAUNCHER (NHẬP DỮ LIỆU GAME PC)
+// TAB 0: SETUP & MOD INSTALLER (Clean EN/VI · Zero Clutter)
 // ============================================================
 -(UIView *)mkChecklistRow:(NSString *)title sub:(NSString *)sub ok:(BOOL)ok {
     UIStackView *row = mkHStack(10);
@@ -1942,11 +2032,11 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [ic setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *txt = mkVStack(1);
     [txt addArrangedSubview:mkLabel(title, 13.5, UIFontWeightSemibold, kInkPrimary)];
-    [txt addArrangedSubview:mkLabel(sub, 12, UIFontWeightRegular, kInkSecondary)];
+    if (sub.length) [txt addArrangedSubview:mkLabel(sub, 12, UIFontWeightRegular, kInkSecondary)];
     [row addArrangedSubview:ic];
     [row addArrangedSubview:txt];
     [row addArrangedSubview:[UIView new]];
-    [row addArrangedSubview:mkBadgePill(ok ? @"Đã có" : @"Thiếu", [ok ? kTintGreen : kTintRed colorWithAlphaComponent:0.14], ok ? kTintGreen : kTintRed, 11)];
+    [row addArrangedSubview:mkBadgePill(ok ? SDVL(@"Ready", @"Đã có") : SDVL(@"Missing", @"Thiếu"), [ok ? kTintGreen : kTintRed colorWithAlphaComponent:0.14], ok ? kTintGreen : kTintRed, 11)];
     return row;
 }
 
@@ -1957,17 +2047,26 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSString *appNm = sdvAppDisplayName();
         UIStackView *hero = mkVStack(12);
         UIStackView *top = mkHStack(12);
-        [top addArrangedSubview:mkSettingsIconBadge(@"arrow.down.doc.fill", kTintBlue, 42)];
-        UIStackView *ht = mkVStack(3);
-        [ht addArrangedSubview:mkLabel([NSString stringWithFormat:@"Thiết lập %@", appNm], 17, UIFontWeightSemibold, kInkPrimary)];
-        [ht addArrangedSubview:mkLabel(@"Launcher sạch tích hợp sẵn SMAPI 4.5.2, điều khiển kiểu Mobile, Co-op LAN và tối ưu RAM 4 lớp (không kèm tệp bản quyền). Nạp thư mục Stardew Valley PC 1.6.15 để bắt đầu.", 13, UIFontWeightRegular, kInkSecondary)];
+        [top addArrangedSubview:mkAnimatedIconBadge(@"arrow.down.doc.fill", kTintBlue, 42, SDVIconAnimBreathe)];
+        UIStackView *ht = mkVStack(2);
+        UIStackView *htTitleRow = mkHStack(4);
+        [htTitleRow addArrangedSubview:mkLabel([NSString stringWithFormat:SDVL(@"Set up %@", @"Thiết lập %@"), appNm], 17, UIFontWeightSemibold, kInkPrimary)];
+        [htTitleRow addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Import Stardew Valley PC 1.6.15", @"Hướng dẫn nạp game PC 1.6.15"),
+            [NSString stringWithFormat:SDVL(
+                @"Method 1 (Recommended): Zip your Stardew Valley PC 1.6.15 folder (.ZIP/.RAR/.7Z) and tap Import Game Archive.\n\nMethod 2 (Manual): Copy Content/ and all 4 core DLLs (Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll) into Files → On My iPhone → %@ → StardewValley.\n\nSMAPI 4.5.2 and runtime helpers are built-in. Reopen the app once all items are Ready.",
+                @"Cách 1 (Khuyên dùng): Nén thư mục Stardew Valley PC 1.6.15 (.ZIP/.RAR/.7Z) rồi bấm Nhập gói game.\n\nCách 2 (Thủ công): Chép Content/ và đủ 4 tệp Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll vào Tệp → Trên iPhone → %@ → StardewValley.\n\nSMAPI 4.5.2 & thư viện phụ đã tích hợp sẵn. Sau khi đủ, mở lại app để vào game."), appNm],
+            @"arrow.down.doc.fill", kTintBlue)];
+        [htTitleRow addArrangedSubview:[UIView new]];
+        [ht addArrangedSubview:htTitleRow];
+        [ht addArrangedSubview:mkLabel(SDVL(@"Clean 0% JIT launcher with SMAPI 4.5.2 built in. Import your PC 1.6.15 game files to play.", @"Launcher sạch 0% JIT tích hợp sẵn SMAPI 4.5.2. Nạp dữ liệu Stardew Valley PC 1.6.15 để bắt đầu."), 12.5, UIFontWeightRegular, kInkSecondary)];
         [top addArrangedSubview:ht];
         [hero addArrangedSubview:top];
 
         UIStackView *btns = mkHStack(8);
-        SDVAppleButton *impBtn = mkIOSButton(@"Nhập gói dữ liệu game (.ZIP)", @"square.and.arrow.down.fill", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(11, 14, 11, 14));
+        SDVAppleButton *impBtn = mkIOSButton(SDVL(@"Import Game Archive (.ZIP)", @"Nhập gói dữ liệu game (.ZIP)"), @"square.and.arrow.down.fill", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(11, 14, 11, 14));
         [impBtn addTarget:self action:@selector(importGameDataTapped) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *chkBtn = mkIOSButton(@"Kiểm tra lại", @"arrow.clockwise", kBgCardSubtle, kInkPrimary, 13.5, UIEdgeInsetsMake(11, 13, 11, 13));
+        SDVAppleButton *chkBtn = mkIOSButton(SDVL(@"Recheck", @"Kiểm tra lại"), @"arrow.clockwise", kBgCardSubtle, kInkPrimary, 13.5, UIEdgeInsetsMake(11, 13, 11, 13));
         [chkBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [chkBtn addTarget:self action:@selector(recheckGameData) forControlEvents:UIControlEventTouchUpInside];
         [btns addArrangedSubview:impBtn];
@@ -1979,26 +2078,22 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSArray<NSString *> *missComp = gstat[@"missingCompanionDlls"] ?: @[];
         BOOL hasComp = [gstat[@"hasCompanionDlls"] boolValue];
         NSString *compSub = hasComp
-            ? @"Đủ StardewValley.GameData.dll, xTile.dll, BmFont.dll"
-            : [NSString stringWithFormat:@"Bắt buộc — còn thiếu: %@", [missComp componentsJoinedByString:@", "]];
-        [_pane addArrangedSubview:mkSectionTitle([NSString stringWithFormat:@"Trạng thái tệp · Tệp → Trên iPhone → %@ → StardewValley", appNm])];
+            ? @"StardewValley.GameData.dll · xTile.dll · BmFont.dll"
+            : [NSString stringWithFormat:SDVL(@"Missing: %@", @"Còn thiếu: %@"), [missComp componentsJoinedByString:@", "]];
+        [_pane addArrangedSubview:mkSectionTitle([NSString stringWithFormat:SDVL(@"Required Files · Files → %@ → StardewValley", @"Trạng thái tệp · Tệp → %@ → StardewValley"), appNm])];
         [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkChecklistRow:@"Stardew Valley.dll" sub:@"Bắt buộc — tệp chạy chính bản PC 1.6.15" ok:[gstat[@"hasSdvDll"] boolValue]],
-            [self mkChecklistRow:@"3 thư viện lõi PC (.dll)" sub:compSub ok:hasComp],
-            [self mkChecklistRow:@"Thư mục Content/" sub:@"Bắt buộc — tài nguyên hình ảnh, bản đồ, âm thanh" ok:[gstat[@"hasContent"] boolValue]],
-            [self mkChecklistRow:@"SMAPI 4.5.2 & smapi-internal/" sub:@"Đã tích hợp sẵn trong Launcher (mã nguồn mở)" ok:([gstat[@"hasSmapi"] boolValue] && [gstat[@"hasSmapiInternal"] boolValue])]
+            [self mkChecklistRow:@"Stardew Valley.dll" sub:SDVL(@"PC 1.6.15 main assembly", @"Tệp chạy chính bản PC 1.6.15") ok:[gstat[@"hasSdvDll"] boolValue]],
+            [self mkChecklistRow:SDVL(@"3 Core PC Libraries (.dll)", @"3 thư viện lõi PC (.dll)") sub:compSub ok:hasComp],
+            [self mkChecklistRow:SDVL(@"Content/ Folder", @"Thư mục Content/") sub:SDVL(@"Game sprites, maps & audio", @"Tài nguyên hình ảnh, bản đồ, âm thanh") ok:[gstat[@"hasContent"] boolValue]],
+            [self mkChecklistRow:@"SMAPI 4.5.2" sub:SDVL(@"Built-in open-source mod loader", @"Đã tích hợp sẵn trong Launcher") ok:([gstat[@"hasSmapi"] boolValue] && [gstat[@"hasSmapiInternal"] boolValue])]
         ], 44)];
-
-        [_pane addArrangedSubview:mkSectionTitle(@"Hướng dẫn nạp dữ liệu PC")];
-        UILabel *howLbl = mkLabel([NSString stringWithFormat:@"• Cách 1 (Khuyên dùng): Nén cả thư mục Stardew Valley PC 1.6.15 thành tệp .ZIP/.RAR/.7Z rồi bấm Nhập gói dữ liệu game (.ZIP) — tự động chép đủ mọi tệp cần thiết.\n• Cách 2 (Chép thủ công): Mở ứng dụng Tệp → Trên iPhone của tôi → %@ → StardewValley rồi chép ĐỦ 5 mục sau từ máy tính: thư mục Content/ cùng 4 tệp Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll và BmFont.dll (SMAPI 4.5.2 & các thư viện phụ trợ đã tích hợp sẵn).\n• Hoàn tất: Bấm Kiểm tra lại rồi vuốt tắt hẳn ứng dụng và mở lại để vào game.", appNm], 13, UIFontWeightRegular, kInkSecondary);
-        [_pane addArrangedSubview:mkGroupedCard(howLbl, UIEdgeInsetsMake(12, 14, 12, 14))];
         return;
     }
     if (!_library) {
         UIStackView *box = mkVStack(10);
-        [box addArrangedSubview:mkLabel(@"Dữ liệu game đã sẵn sàng", 16, UIFontWeightSemibold, kInkPrimary)];
-        [box addArrangedSubview:mkLabel(@"Đã phát hiện đầy đủ 4 tệp .dll lõi PC và Content/. Bấm nút dưới để nạp danh sách mod, hoặc mở lại app để vào game.", 13, UIFontWeightRegular, kInkSecondary)];
-        SDVAppleButton *btn = mkIOSButton(@"Đọc dữ liệu & danh sách Mod", @"arrow.clockwise", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(10, 14, 10, 14));
+        [box addArrangedSubview:mkLabel(SDVL(@"Game Data Ready", @"Dữ liệu game đã sẵn sàng"), 16, UIFontWeightSemibold, kInkPrimary)];
+        [box addArrangedSubview:mkLabel(SDVL(@"All core PC 1.6.15 files and Content/ detected.", @"Đã phát hiện đủ 4 tệp .dll lõi PC và Content/."), 13, UIFontWeightRegular, kInkSecondary)];
+        SDVAppleButton *btn = mkIOSButton(SDVL(@"Load Mod Library", @"Đọc danh sách Mod"), @"arrow.clockwise", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(10, 14, 10, 14));
         [btn addTarget:self action:@selector(refresh) forControlEvents:UIControlEventTouchUpInside];
         [box addArrangedSubview:btn];
         [_pane addArrangedSubview:mkGroupedCard(box, UIEdgeInsetsMake(14, 14, 14, 14))];
@@ -2007,8 +2102,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 #else
     if (!_library) {
         UIStackView *box = mkVStack(10);
-        [box addArrangedSubview:mkLabel(@"Kết nối Stardew Mobile", 16, UIFontWeightSemibold, kInkPrimary)];
-        SDVAppleButton *btn = mkIOSButton(@"Chọn thư mục game", @"folder.fill", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(10, 14, 10, 14));
+        [box addArrangedSubview:mkLabel(SDVL(@"Connect Stardew Folder", @"Kết nối thư mục game"), 16, UIFontWeightSemibold, kInkPrimary)];
+        SDVAppleButton *btn = mkIOSButton(SDVL(@"Choose Folder", @"Chọn thư mục game"), @"folder.fill", kTintBlue, UIColor.whiteColor, 14, UIEdgeInsetsMake(10, 14, 10, 14));
         [btn addTarget:self action:@selector(folder) forControlEvents:UIControlEventTouchUpInside];
         [box addArrangedSubview:btn];
         [_pane addArrangedSubview:mkGroupedCard(box, UIEdgeInsetsMake(14, 14, 14, 14))];
@@ -2018,18 +2113,18 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
     // Active Batch Preview
     if (_plan) {
-        [_pane addArrangedSubview:mkSectionTitle(@"Hàng chờ cài đặt")];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Install Queue", @"Hàng chờ cài đặt"))];
         UIStackView *ps = mkVStack(10);
         UIStackView *hdr = mkHStack(8);
-        [hdr addArrangedSubview:mkBadgePill([NSString stringWithFormat:@"%lu GÓI", (unsigned long)_stagedFiles.count], [kTintBlue colorWithAlphaComponent:0.14], kTintBlue, 11)];
-        [hdr addArrangedSubview:mkLabel(@"Sẵn sàng cài vào game", 15, UIFontWeightSemibold, kInkPrimary)];
+        [hdr addArrangedSubview:mkBadgePill([NSString stringWithFormat:SDVL(@"%lu PKG", @"%lu GÓI"), (unsigned long)_stagedFiles.count], [kTintBlue colorWithAlphaComponent:0.14], kTintBlue, 11)];
+        [hdr addArrangedSubview:mkLabel(SDVL(@"Ready to Install", @"Sẵn sàng cài vào game"), 15, UIFontWeightSemibold, kInkPrimary)];
         [hdr addArrangedSubview:[UIView new]];
-        [hdr addArrangedSubview:mkBadgePill([NSString stringWithFormat:@"%lu tệp", (unsigned long)[_plan[@"map"] count]], [kTintGreen colorWithAlphaComponent:0.14], kTintGreen, 11)];
+        [hdr addArrangedSubview:mkBadgePill([NSString stringWithFormat:SDVL(@"%lu files", @"%lu tệp"), (unsigned long)[_plan[@"map"] count]], [kTintGreen colorWithAlphaComponent:0.14], kTintGreen, 11)];
         [ps addArrangedSubview:hdr];
 
         if (_stagedFiles.count) {
             UIStackView *fBox = mkVStack(4);
-            [fBox addArrangedSubview:mkLabel(@"Tệp nguồn đã chọn", 12, UIFontWeightSemibold, kInkSecondary)];
+            [fBox addArrangedSubview:mkLabel(SDVL(@"Selected Archives", @"Tệp nguồn đã chọn"), 12, UIFontWeightSemibold, kInkSecondary)];
             for (NSString *fn in _stagedFiles) {
                 UILabel *fl = mkLabel([@"• " stringByAppendingString:fn], 13, UIFontWeightRegular, kInkPrimary);
                 fl.numberOfLines = 1;
@@ -2048,7 +2143,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSArray *names = _plan[@"names"];
         if (names.count) {
             UIStackView *modList = mkVStack(3);
-            [modList addArrangedSubview:mkLabel(@"Nội dung sẽ cài", 12, UIFontWeightSemibold, kInkSecondary)];
+            [modList addArrangedSubview:mkLabel(SDVL(@"Items to Install", @"Nội dung sẽ cài"), 12, UIFontWeightSemibold, kInkSecondary)];
             for (NSString *n in names) {
                 [modList addArrangedSubview:mkLabel([@"✓ " stringByAppendingString:n], 13.5, UIFontWeightSemibold, kTintGreen)];
             }
@@ -2062,12 +2157,12 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             UIImageView *mIc = [[UIImageView alloc] initWithImage:sfIcon(@"exclamationmark.triangle.fill", 16, UIImageSymbolWeightBold)];
             mIc.tintColor = kTintOrange;
             [mIc setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-            UILabel *mTitle = mkLabel(@"Cảnh báo: Mod dành riêng cho bản Mobile / Android", 13.5, UIFontWeightBold, kTintOrange);
+            UILabel *mTitle = mkLabel(SDVL(@"Warning: Android/Mobile-Only Mod", @"Cảnh báo: Mod dành cho bản Mobile/Android"), 13.5, UIFontWeightBold, kTintOrange);
             [mHdr addArrangedSubview:mIc];
             [mHdr addArrangedSubview:mTitle];
             [mBoxStack addArrangedSubview:mHdr];
 
-            [mBoxStack addArrangedSubview:mkLabel(@"Garden Launcher chạy lõi Stardew Valley PC 1.6.15. Mod dành cho bản Mobile/Android có thể gặp lỗi hiển thị, lệch giao diện hoặc không hoạt động đúng — khuyên bạn ưu tiên tải bản PC 1.6 nếu có.", 12.5, UIFontWeightRegular, kInkPrimary)];
+            [mBoxStack addArrangedSubview:mkLabel(SDVL(@"Garden Launcher runs Stardew Valley PC 1.6.15. Prefer PC 1.6 versions of mods when available.", @"Garden Launcher chạy lõi PC 1.6.15. Nên ưu tiên bản PC 1.6 nếu có."), 12.5, UIFontWeightRegular, kInkPrimary)];
             for (NSString *mw in mobileWarns) {
                 [mBoxStack addArrangedSubview:mkLabel([@"• " stringByAppendingString:mw], 12, UIFontWeightMedium, kInkSecondary)];
             }
@@ -2093,13 +2188,13 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         }
 
         UIStackView *acts = mkHStack(8);
-        SDVAppleButton *bApply = mkIOSButton([NSString stringWithFormat:@"Cài tất cả (%lu)", (unsigned long)_stagedFiles.count], @"arrow.down.circle.fill", kTintBlue, UIColor.whiteColor, 13.5, UIEdgeInsetsMake(10, 12, 10, 12));
+        SDVAppleButton *bApply = mkIOSButton([NSString stringWithFormat:SDVL(@"Install All (%lu)", @"Cài tất cả (%lu)"), (unsigned long)_stagedFiles.count], @"arrow.down.circle.fill", kTintBlue, UIColor.whiteColor, 13.5, UIEdgeInsetsMake(10, 12, 10, 12));
         [bApply addTarget:self action:@selector(apply) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *bAdd = mkIOSButton(@"Thêm", @"plus", kBgCardSubtle, kTintBlue, 13, UIEdgeInsetsMake(10, 10, 10, 10));
+        SDVAppleButton *bAdd = mkIOSButton(SDVL(@"Add", @"Thêm"), @"plus", kBgCardSubtle, kTintBlue, 13, UIEdgeInsetsMake(10, 10, 10, 10));
         [bAdd addTarget:self action:@selector(addMorePackages) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *bPaths = mkIOSButton(@"Xem tệp", @"list.bullet", kBgCardSubtle, kInkPrimary, 13, UIEdgeInsetsMake(10, 10, 10, 10));
+        SDVAppleButton *bPaths = mkIOSButton(SDVL(@"Files", @"Xem tệp"), @"list.bullet", kBgCardSubtle, kInkPrimary, 13, UIEdgeInsetsMake(10, 10, 10, 10));
         [bPaths addTarget:self action:@selector(paths) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *bCancel = mkIOSButton(@"Hủy", @"xmark", [kTintRed colorWithAlphaComponent:0.13], kTintRed, 13, UIEdgeInsetsMake(10, 10, 10, 10));
+        SDVAppleButton *bCancel = mkIOSButton(SDVL(@"Cancel", @"Hủy"), @"xmark", [kTintRed colorWithAlphaComponent:0.13], kTintRed, 13, UIEdgeInsetsMake(10, 10, 10, 10));
         [bCancel addTarget:self action:@selector(cancelPlan) forControlEvents:UIControlEventTouchUpInside];
         [acts addArrangedSubview:bApply];
         [acts addArrangedSubview:bAdd];
@@ -2111,53 +2206,58 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         return;
     }
 
-    // Hero Multi-File Picker Card
+    // Hero Multi-File Mod Picker Card
     UIStackView *hero = mkVStack(12);
     UIStackView *heroTop = mkHStack(12);
-    [heroTop addArrangedSubview:mkSettingsIconBadge(@"shippingbox.fill", kTintBlue, 40)];
-    UIStackView *heroTxt = mkVStack(2);
-    [heroTxt addArrangedSubview:mkLabel(@"Cài Mod từ ứng dụng Tệp", 16, UIFontWeightSemibold, kInkPrimary)];
-    [heroTxt addArrangedSubview:mkLabel(@"Hỗ trợ trực tiếp .ZIP, .RAR, .7Z, .TAR.GZ, .TAR.XZ, .XNB hoặc chọn thẳng thư mục mod đã giải nén (tự bung gói nén lồng nhau & tên tiếng Việt).", 13, UIFontWeightRegular, kInkSecondary)];
+    [heroTop addArrangedSubview:mkAnimatedIconBadge(@"shippingbox.fill", kTintBlue, 38, SDVIconAnimBreathe)];
+    UIStackView *heroTxt = mkVStack(1.5);
+    UIStackView *heroTitleRow = mkHStack(4);
+    [heroTitleRow addArrangedSubview:mkLabel(SDVL(@"Install Mods & Content Packs", @"Cài đặt Mod & Gói nội dung"), 15.5, UIFontWeightSemibold, kInkPrimary)];
+    [heroTitleRow addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"Multi-Format Mod Installer", @"Bộ cài Mod đa định dạng"),
+        SDVL(@"Supports .ZIP, .RAR, .7Z, .TAR.GZ, .TAR.XZ, .XNB, or unzipped mod folders. Select multiple files at once — automatically merges i18n translations, unwraps nested archives, and backs up before overwriting.",
+             @"Hỗ trợ .ZIP, .RAR, .7Z, .TAR.GZ, .TAR.XZ, .XNB hoặc thư mục mod đã giải nén. Chọn nhiều gói cùng lúc — tự gộp bản dịch i18n, bung gói lồng nhau và tự sao lưu trước khi cài."),
+        @"shippingbox.fill", kTintBlue)];
+    [heroTitleRow addArrangedSubview:[UIView new]];
+    [heroTxt addArrangedSubview:heroTitleRow];
+    [heroTxt addArrangedSubview:mkLabel(SDVL(@"ZIP · RAR · 7Z · XNB · Folder", @"ZIP · RAR · 7Z · XNB · Thư mục"), 12, UIFontWeightRegular, kInkSecondary)];
     [heroTop addArrangedSubview:heroTxt];
     [hero addArrangedSubview:heroTop];
 
     UIStackView *pickRow = mkHStack(8);
-    SDVAppleButton *pickBtn = mkIOSButton(@"Chọn tệp Mod (ZIP/RAR/7Z/...)", @"plus.circle.fill", kTintBlue, UIColor.whiteColor, 13.5, UIEdgeInsetsMake(11, 12, 11, 12));
+    SDVAppleButton *pickBtn = mkIOSButton(SDVL(@"Select Mod Archives", @"Chọn tệp Mod"), @"plus.circle.fill", kTintBlue, UIColor.whiteColor, 13.5, UIEdgeInsetsMake(11, 12, 11, 12));
     [pickBtn addTarget:self action:@selector(package) forControlEvents:UIControlEventTouchUpInside];
-    SDVAppleButton *pickDirBtn = mkIOSButton(@"Chọn thư mục Mod", @"folder.badge.plus", [kTintGreen colorWithAlphaComponent:0.15], kTintGreen, 13.5, UIEdgeInsetsMake(11, 12, 11, 12));
+    SDVAppleButton *pickDirBtn = mkIOSButton(SDVL(@"Mod Folder", @"Thư mục Mod"), @"folder.badge.plus", [kTintGreen colorWithAlphaComponent:0.15], kTintGreen, 13.5, UIEdgeInsetsMake(11, 12, 11, 12));
     [pickDirBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [pickDirBtn addTarget:self action:@selector(pickModFolder) forControlEvents:UIControlEventTouchUpInside];
     [pickRow addArrangedSubview:pickBtn];
     [pickRow addArrangedSubview:pickDirBtn];
     [hero addArrangedSubview:pickRow];
 
-    UIStackView *chips = mkHStack(6);
-    [chips addArrangedSubview:mkBadgePill(@"Chọn nhiều file", [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 11)];
-    [chips addArrangedSubview:mkBadgePill(@"Tự gộp i18n", [kTintGreen colorWithAlphaComponent:0.12], kTintGreen, 11)];
-    [chips addArrangedSubview:mkBadgePill(@"Tự sao lưu", kBgCardSubtle, kInkSecondary, 11)];
-    [chips addArrangedSubview:[UIView new]];
-    [hero addArrangedSubview:chips];
-
     [_pane addArrangedSubview:mkGroupedCard(hero, UIEdgeInsetsMake(14, 14, 14, 14))];
     [_pane addArrangedSubview:[self makeDiscordHeroCardWithSubtitle:nil]];
 
 #ifdef GARDEN_IN_GAME
-    // Direct Content / Game Data Re-Import & Open Files Access Card (fixes #GL-FKRBMM!)
     {
-        [_pane addArrangedSubview:mkSectionTitle(@"Dữ liệu Game gốc & Thư mục Content (.XNB)")];
-        UIStackView *gdBox = mkVStack(9);
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Game Data & Content (.XNB)", @"Dữ liệu Game & Content (.XNB)"))];
+        UIStackView *gdBox = mkVStack(10);
         UIStackView *gdTop = mkHStack(10);
-        [gdTop addArrangedSubview:mkSettingsIconBadge(@"folder.fill.badge.gearshape", kTintIndigo, 34)];
-        UIStackView *gdTxt = mkVStack(2);
-        [gdTxt addArrangedSubview:mkLabel(@"Truy cập tệp gốc & Nạp lại Content", 14.5, UIFontWeightSemibold, kInkPrimary)];
-        [gdTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Đã mở quyền truy cập trực tiếp tại Tệp → Trên iPhone → %@ → StardewValley/Content/. Bạn có thể sửa/chép đè .XNB thẳng trong Tệp hoặc nạp lại gói Content / Game bên dưới.", sdvAppDisplayName()], 12, UIFontWeightRegular, kInkSecondary)];
-        [gdTop addArrangedSubview:gdTxt];
+        [gdTop addArrangedSubview:mkAnimatedIconBadge(@"folder.fill.badge.gearshape", kTintIndigo, 34, SDVIconAnimSweep)];
+        UIStackView *gdTitleRow = mkHStack(4);
+        [gdTitleRow addArrangedSubview:mkLabel(SDVL(@"Re-Import Game / Content", @"Nạp lại Game / Content"), 14.5, UIFontWeightSemibold, kInkPrimary)];
+        [gdTitleRow addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Direct Game & Content Access", @"Truy cập & Nạp lại Content"),
+            [NSString stringWithFormat:SDVL(@"StardewValley/Content/ is directly accessible in Files → On My iPhone → %@. You can also re-import a game/Content archive or folder anytime without touching Saves or Mods.",
+                                            @"Thư mục StardewValley/Content/ mở trực tiếp trong Tệp → Trên iPhone → %@. Bạn cũng có thể nạp lại gói Content/Game bất kỳ lúc nào mà vẫn giữ nguyên 100%% Save & Mod."), sdvAppDisplayName()],
+            @"folder.fill.badge.gearshape", kTintIndigo)];
+        [gdTitleRow addArrangedSubview:[UIView new]];
+        [gdTop addArrangedSubview:gdTitleRow];
         [gdBox addArrangedSubview:gdTop];
 
         UIStackView *gdBtns = mkHStack(8);
-        SDVAppleButton *reImpBtn = mkIOSButton(@"Nạp lại Game / Content (ZIP/RAR/7Z)", @"arrow.triangle.2.circlepath.doc.on.clipboard", [kTintIndigo colorWithAlphaComponent:0.15], kTintIndigo, 13, UIEdgeInsetsMake(9, 12, 9, 12));
+        SDVAppleButton *reImpBtn = mkIOSButton(SDVL(@"Import Archive", @"Nhập file nén"), @"arrow.triangle.2.circlepath.doc.on.clipboard", [kTintIndigo colorWithAlphaComponent:0.15], kTintIndigo, 13, UIEdgeInsetsMake(9, 12, 9, 12));
         [reImpBtn addTarget:self action:@selector(importGameDataTapped) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *reDirBtn = mkIOSButton(@"Chọn thư mục", @"folder", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(9, 11, 9, 11));
+        SDVAppleButton *reDirBtn = mkIOSButton(SDVL(@"Select Folder", @"Chọn thư mục"), @"folder", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(9, 11, 9, 11));
         [reDirBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [reDirBtn addTarget:self action:@selector(importGameDataFolderTapped) forControlEvents:UIControlEventTouchUpInside];
         [gdBtns addArrangedSubview:reImpBtn];
@@ -2169,44 +2269,47 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
     // Undo Row
     if (_last.length) {
-        [_pane addArrangedSubview:mkSectionTitle(@"Hoàn tác gần nhất")];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Last Install", @"Hoàn tác gần nhất"))];
         UIStackView *uRow = mkHStack(10);
-        [uRow addArrangedSubview:mkSettingsIconBadge(@"arrow.uturn.backward", kTintOrange, 28)];
+        [uRow addArrangedSubview:mkAnimatedIconBadge(@"arrow.uturn.backward", kTintOrange, 28, SDVIconAnimSweep)];
         UIStackView *uText = mkVStack(1);
-        [uText addArrangedSubview:mkLabel(@"Gói vừa cài đặt", 13.5, UIFontWeightSemibold, kInkPrimary)];
+        [uText addArrangedSubview:mkLabel(SDVL(@"Recent Package", @"Gói vừa cài đặt"), 13.5, UIFontWeightSemibold, kInkPrimary)];
         UILabel *ul = mkLabel(_last, 12, UIFontWeightRegular, kInkSecondary);
         ul.numberOfLines = 1;
         ul.lineBreakMode = NSLineBreakByTruncatingTail;
         [uText addArrangedSubview:ul];
-        SDVAppleButton *uBtn = mkIOSButton(@"Hoàn tác", nil, [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 13, UIEdgeInsetsMake(7, 12, 7, 12));
+        SDVAppleButton *uBtn = mkIOSButton(SDVL(@"Undo", @"Hoàn tác"), nil, [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 13, UIEdgeInsetsMake(7, 12, 7, 12));
         [uBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [uBtn addTarget:self action:@selector(askUndo) forControlEvents:UIControlEventTouchUpInside];
         [uRow addArrangedSubview:uText];
         [uRow addArrangedSubview:uBtn];
         [_pane addArrangedSubview:mkGroupedCard(uRow, UIEdgeInsetsMake(10, 14, 10, 14))];
     }
-
-    [_pane addArrangedSubview:mkSectionFooter(@"Mẹo: Trong cửa sổ Tệp, chạm vào từng tệp .ZIP / .XNB để chọn nhiều gói một lượt rồi bấm Mở ở góc trên phải.")];
 }
 
 // ============================================================
-// TAB 1: THƯ VIỆN MOD (Apple Inset Grouped List)
+// TAB 1: MOD LIBRARY (Apple Inset Grouped List)
 // ============================================================
 -(void)renderLibraryTab {
     NSInteger onCount = 0;
     for (NSDictionary *m in _catalog) if ([m[@"enabled"] boolValue]) onCount++;
 
-    UIStackView *hdr = mkHStack(8);
-    UILabel *secLbl = mkSectionHeader([NSString stringWithFormat:@"Đã cài đặt (%ld/%lu đang bật)", (long)onCount, (unsigned long)_catalog.count]);
+    UIStackView *hdr = mkHStack(6);
+    UILabel *secLbl = mkSectionHeader([NSString stringWithFormat:SDVL(@"Installed (%ld/%lu)", @"Đã cài (%ld/%lu)"), (long)onCount, (unsigned long)_catalog.count]);
     [hdr addArrangedSubview:secLbl];
+    [hdr addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"Mod Library Tools", @"Công cụ Thư viện Mod"),
+        SDVL(@"• Profiles: Save & switch modpacks or toggle Safe Mode without deleting mods.\n• Fix Case: Repairs PC/APFS filename casing mismatches in Mods/ and Content/.\n• Slider icon on any mod: Edit its config.json directly before launching.",
+             @"• Hồ sơ: Lưu/chuyển nhanh bộ Mod hoặc bật Safe Mode tắt tạm Mod ngoài không mất file.\n• Sửa Hoa/Thường: Tự sửa lệch chữ hoa/thường APFS cho Mod PC & Content/.\n• Nút thanh trượt trên từng Mod: Chỉnh trực tiếp config.json trước khi vào game."),
+        @"square.stack.3d.up.fill", kTintIndigo)];
     [hdr addArrangedSubview:[UIView new]];
-    SDVAppleButton *profBtn = mkIOSButton(@"Hồ sơ Mod", @"square.stack.3d.up.fill", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12, UIEdgeInsetsMake(5, 9, 5, 9));
+    SDVAppleButton *profBtn = mkIOSButton(SDVL(@"Profiles", @"Hồ sơ"), @"square.stack.3d.up.fill", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12, UIEdgeInsetsMake(5, 9, 5, 9));
     [profBtn addTarget:self action:@selector(openModProfilesSheet:) forControlEvents:UIControlEventTouchUpInside];
     [hdr addArrangedSubview:profBtn];
-    SDVAppleButton *caseBtn = mkIOSButton(@"Sửa Hoa/Thường", @"textformat.abc", [kTintTeal colorWithAlphaComponent:0.14], kTintTeal, 12, UIEdgeInsetsMake(5, 9, 5, 9));
+    SDVAppleButton *caseBtn = mkIOSButton(SDVL(@"Fix Case", @"Sửa APFS"), @"textformat.abc", [kTintTeal colorWithAlphaComponent:0.14], kTintTeal, 12, UIEdgeInsetsMake(5, 9, 5, 9));
     [caseBtn addTarget:self action:@selector(healCaseSensitivityTapped) forControlEvents:UIControlEventTouchUpInside];
     [hdr addArrangedSubview:caseBtn];
-    SDVAppleButton *ref = mkIOSButton(@"Làm mới", @"arrow.clockwise", [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 12, UIEdgeInsetsMake(5, 9, 5, 9));
+    SDVAppleButton *ref = mkIOSButton(@"", @"arrow.clockwise", [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 12, UIEdgeInsetsMake(5, 8, 5, 8));
     [ref addTarget:self action:@selector(refresh) forControlEvents:UIControlEventTouchUpInside];
     [hdr addArrangedSubview:ref];
     UIView *hdrWrap = [UIView new];
@@ -2217,7 +2320,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     if (_catalog.count > 0) {
         UIStackView *fltBox = mkHStack(8);
         UITextField *searchTf = [UITextField new];
-        searchTf.placeholder = @"🔍 Tìm tên mod, tác giả, thư mục…";
+        searchTf.placeholder = SDVL(@"Search mods, authors, folders…", @"Tìm tên mod, tác giả, thư mục…");
         searchTf.text = _modSearchQuery ?: @"";
         searchTf.font = [UIFont systemFontOfSize:13 weight:UIFontWeightRegular];
         searchTf.textColor = kInkPrimary;
@@ -2228,7 +2331,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [searchTf addTarget:self action:@selector(modSearchEditingEnded:) forControlEvents:UIControlEventEditingDidEnd | UIControlEventEditingDidEndOnExit];
         [fltBox addArrangedSubview:searchTf];
 
-        UISegmentedControl *fSeg = [[UISegmentedControl alloc] initWithItems:@[@"Tất cả", @"Đang bật", @"Đang tắt"]];
+        UISegmentedControl *fSeg = [[UISegmentedControl alloc] initWithItems:@[SDVL(@"All", @"Tất cả"), SDVL(@"On", @"Bật"), SDVL(@"Off", @"Tắt")]];
         fSeg.selectedSegmentIndex = MAX(0, MIN(2, _modFilterMode));
         [fSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [fSeg addTarget:self action:@selector(modFilterSegChanged:) forControlEvents:UIControlEventValueChanged];
@@ -2237,7 +2340,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     }
 
     if (!_catalog.count && !_modIssues.count) {
-        UILabel *empty = mkLabel(@"Chưa có mod nào ngoài mod hệ thống.", 13.5, UIFontWeightRegular, kInkSecondary);
+        UILabel *empty = mkLabel(SDVL(@"No external mods installed yet.", @"Chưa có mod nào ngoài mod hệ thống."), 13.5, UIFontWeightRegular, kInkSecondary);
         [_pane addArrangedSubview:mkGroupedCard(empty, UIEdgeInsetsMake(14, 14, 14, 14))];
         return;
     }
@@ -2257,13 +2360,13 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSString *hdrIcon = (errCnt > 0) ? @"exclamationmark.octagon.fill" : ((warnCnt > 0) ? @"exclamationmark.triangle.fill" : @"info.circle.fill");
         NSString *hdrText = nil;
         if (errCnt > 0 && warnCnt > 0) {
-            hdrText = [NSString stringWithFormat:@"Chẩn đoán Mod (%ld lỗi · %ld cảnh báo)", (long)errCnt, (long)warnCnt];
+            hdrText = [NSString stringWithFormat:SDVL(@"Mod Diagnostics (%ld errors · %ld warnings)", @"Chẩn đoán Mod (%ld lỗi · %ld cảnh báo)"), (long)errCnt, (long)warnCnt];
         } else if (errCnt > 0) {
-            hdrText = [NSString stringWithFormat:@"Chẩn đoán Mod (%ld lỗi cần xử lý)", (long)errCnt];
+            hdrText = [NSString stringWithFormat:SDVL(@"Mod Diagnostics (%ld errors)", @"Chẩn đoán Mod (%ld lỗi)"), (long)errCnt];
         } else if (warnCnt > 0) {
-            hdrText = [NSString stringWithFormat:@"Chẩn đoán Mod (%ld cảnh báo)", (long)warnCnt];
+            hdrText = [NSString stringWithFormat:SDVL(@"Mod Diagnostics (%ld warnings)", @"Chẩn đoán Mod (%ld cảnh báo)"), (long)warnCnt];
         } else {
-            hdrText = [NSString stringWithFormat:@"Thông tin tương thích 0%% JIT (%ld ghi chú)", (long)infoCnt];
+            hdrText = [NSString stringWithFormat:SDVL(@"0%% JIT Notes (%ld)", @"Thông tin 0%% JIT (%ld)"), (long)infoCnt];
         }
         UIImageView *dIc = [[UIImageView alloc] initWithImage:sfIcon(hdrIcon, 17, UIImageSymbolWeightBold)];
         dIc.tintColor = hdrCol;
@@ -2290,7 +2393,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [iRow addArrangedSubview:iTxt];
             NSString *orphan = it[@"orphanFolder"];
             if (orphan.length) {
-                SDVAppleButton *cleanBtn = mkIOSButton(@"Dọn", @"trash", [kTintRed colorWithAlphaComponent:0.14], kTintRed, 12, UIEdgeInsetsMake(5, 9, 5, 9));
+                SDVAppleButton *cleanBtn = mkIOSButton(SDVL(@"Clean", @"Dọn"), @"trash", [kTintRed colorWithAlphaComponent:0.14], kTintRed, 12, UIEdgeInsetsMake(5, 9, 5, 9));
                 cleanBtn.tag = (NSInteger)idx;
                 [cleanBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
                 [cleanBtn addTarget:self action:@selector(cleanOrphanModFolderTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -2314,7 +2417,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         okIc.tintColor = kTintGreen;
         [okIc setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [okRow addArrangedSubview:okIc];
-        [okRow addArrangedSubview:mkLabel(@"Không phát hiện xung đột, thiếu phụ thuộc hay mod lỗi.", 12.5, UIFontWeightMedium, kInkSecondary)];
+        [okRow addArrangedSubview:mkLabel(SDVL(@"All mods healthy — no conflicts or missing dependencies.", @"Không phát hiện xung đột, thiếu phụ thuộc hay mod lỗi."), 12.5, UIFontWeightMedium, kInkSecondary)];
         [_pane addArrangedSubview:mkGroupedCard(okRow, UIEdgeInsetsMake(9, 13, 9, 13))];
     }
 
@@ -2348,7 +2451,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [topLine addArrangedSubview:nameLbl];
         [topLine addArrangedSubview:mkBadgePill([@"v" stringByAppendingString:m[@"version"]], kBgCardSubtle, kInkSecondary, 10.5)];
         if ([m[@"packCount"] integerValue] > 1) {
-            [topLine addArrangedSubview:mkBadgePill([NSString stringWithFormat:@"%@ gói", m[@"packCount"]], [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 10.5)];
+            [topLine addArrangedSubview:mkBadgePill([NSString stringWithFormat:SDVL(@"%@ packs", @"%@ gói"), m[@"packCount"]], [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 10.5)];
         }
         [topLine addArrangedSubview:[UIView new]];
         [info addArrangedSubview:topLine];
@@ -2370,7 +2473,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         }
 
         if (sys) {
-            [row addArrangedSubview:mkBadgePill(@"Hệ thống", [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 11)];
+            [row addArrangedSubview:mkBadgePill(SDVL(@"System", @"Hệ thống"), [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 11)];
         } else {
             UISwitch *sw = [UISwitch new];
             sw.on = enabled;
@@ -2391,46 +2494,51 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     if (rows.count) {
         [_pane addArrangedSubview:mkGroupedRows(rows, 32)];
     } else {
-        [_pane addArrangedSubview:mkGroupedCard(mkLabel(@"Không có Mod nào khớp bộ lọc tìm kiếm hiện tại.", 13, UIFontWeightRegular, kInkSecondary), UIEdgeInsetsMake(12, 14, 12, 14))];
+        [_pane addArrangedSubview:mkGroupedCard(mkLabel(SDVL(@"No mods match your search filter.", @"Không có Mod nào khớp bộ lọc tìm kiếm."), 13, UIFontWeightRegular, kInkSecondary), UIEdgeInsetsMake(12, 14, 12, 14))];
     }
-    [_pane addArrangedSubview:mkSectionFooter(@"Mẹo: Bấm nút thanh trượt (⚙️) trên từng Mod để chỉnh config.json trước khi vào game, hoặc dùng Hồ sơ Mod để chuyển nhanh bộ Mod / Safe Mode.")];
 }
 
 // ============================================================
-// TAB 2: QUẢN LÝ FILE SAVE (NHẬP / XUẤT / TỰ CẤU HÌNH ĐA NỀN TẢNG)
+// TAB 2: SAVE MANAGER (Cross-Platform Import / Export / Slots)
 // ============================================================
 -(void)renderSavesTab {
     _savesList = sdvListSaves(_root.path);
     _quickSlotsList = sdvListQuickSavesAndSlots(_root.path);
 
-    // Card 1: Nhập File Save đa nền tảng (ZIP/RAR/7Z, thư mục, hoặc tệp Save rời)
     UIStackView *impBox = mkVStack(10);
     UIStackView *impHdr = mkHStack(10);
-    [impHdr addArrangedSubview:mkSettingsIconBadge(@"tray.and.arrow.down.fill", kTintOrange, 32)];
-    UIStackView *impTxt = mkVStack(1.5);
-    [impTxt addArrangedSubview:mkLabel(@"Nhập File Save (Tự động cấu hình đa nền tảng)", 15, UIFontWeightSemibold, kInkPrimary)];
-    [impTxt addArrangedSubview:mkLabel(@"Hỗ trợ Save từ PC (Windows / Mac / Linux), Android (Mobile / SMAPI) & iOS (App Store / Arcade).", 12, UIFontWeightRegular, kInkSecondary)];
-    [impHdr addArrangedSubview:impTxt];
+    [impHdr addArrangedSubview:mkAnimatedIconBadge(@"tray.and.arrow.down.fill", kTintOrange, 34, SDVIconAnimBreathe)];
+    UIStackView *impTitleRow = mkHStack(4);
+    [impTitleRow addArrangedSubview:mkLabel(SDVL(@"Import Save", @"Nhập File Save"), 15, UIFontWeightSemibold, kInkPrimary)];
+    [impTitleRow addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"Cross-Platform Save Importer", @"Nhập Save đa nền tảng"),
+        SDVL(@"Supports saves from PC (Windows/macOS/Linux), Android (Mobile/SMAPI), and iOS (App Store/Arcade). Automatically normalizes APFS case, strips UTF-8 BOM & junk files, repairs missing SaveGameInfo, and backs up existing saves.",
+             @"Hỗ trợ Save từ PC (Windows/macOS/Linux), Android (Mobile/SMAPI) & iOS (App Store/Arcade). Tự chuẩn hóa chữ hoa/thường APFS, bỏ BOM UTF-8, tạo SaveGameInfo nếu thiếu và sao lưu bản cũ."),
+        @"tray.and.arrow.down.fill", kTintOrange)];
+    [impTitleRow addArrangedSubview:[UIView new]];
+    [impHdr addArrangedSubview:impTitleRow];
     [impBox addArrangedSubview:impHdr];
 
     UIStackView *btnRow = mkHStack(8);
     btnRow.distribution = UIStackViewDistributionFillEqually;
-    SDVAppleButton *zipBtn = mkIOSButton(@"Nhập file nén / XML", @"doc.zipper", kTintBlue, UIColor.whiteColor, 13, UIEdgeInsetsMake(10, 10, 10, 10));
+    SDVAppleButton *zipBtn = mkIOSButton(SDVL(@"Archive / XML", @"File nén / XML"), @"doc.zipper", kTintBlue, UIColor.whiteColor, 13, UIEdgeInsetsMake(10, 10, 10, 10));
     [zipBtn addTarget:self action:@selector(importSaveZipTapped) forControlEvents:UIControlEventTouchUpInside];
-    SDVAppleButton *dirBtn = mkIOSButton(@"Chọn thư mục Save", @"folder.badge.plus", [kTintOrange colorWithAlphaComponent:0.15], kTintOrange, 13, UIEdgeInsetsMake(10, 10, 10, 10));
+    SDVAppleButton *dirBtn = mkIOSButton(SDVL(@"Save Folder", @"Thư mục Save"), @"folder.badge.plus", [kTintOrange colorWithAlphaComponent:0.15], kTintOrange, 13, UIEdgeInsetsMake(10, 10, 10, 10));
     [dirBtn addTarget:self action:@selector(importSaveFolderTapped) forControlEvents:UIControlEventTouchUpInside];
     [btnRow addArrangedSubview:zipBtn];
     [btnRow addArrangedSubview:dirBtn];
     [impBox addArrangedSubview:btnRow];
-
-    [impBox addArrangedSubview:mkLabel(@"Tự động chuẩn hóa tên thư mục/tệp (tránh lỗi phân biệt hoa thường trên iOS), xóa rác __MACOSX / EMERGENCY_SAVE, bỏ BOM UTF-8, tự tạo SaveGameInfo nếu thiếu và sao lưu bản cũ khi trùng tên.", 11.5, UIFontWeightRegular, kInkSecondary)];
     [_pane addArrangedSubview:mkGroupedCard(impBox, UIEdgeInsetsMake(13, 14, 13, 14))];
 
-    // Card 2: Danh sách Save hiện có & Xuất File Save (.ZIP đa nền tảng)
-    UIStackView *secRow = mkHStack(8);
-    [secRow addArrangedSubview:mkSectionTitle([NSString stringWithFormat:@"Danh sách File Save (%lu)", (unsigned long)_savesList.count])];
+    UIStackView *secRow = mkHStack(6);
+    [secRow addArrangedSubview:mkSectionTitle([NSString stringWithFormat:SDVL(@"Saves (%lu)", @"Danh sách Save (%lu)"), (unsigned long)_savesList.count])];
+    [secRow addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"Cross-Platform Save Export", @"Xuất File Save đa nền tảng"),
+        SDVL(@"Tap Export .ZIP on any save to package a clean cross-platform archive compatible with PC, macOS, Linux, Android SMAPI, and iOS.",
+             @"Bấm Xuất .ZIP để đóng gói chuẩn đa nền tảng tương thích PC, macOS, Linux, Android SMAPI & iOS rồi lưu ra Tệp / iCloud / AirDrop."),
+        @"square.and.arrow.up", kTintBlue)];
     [secRow addArrangedSubview:[UIView new]];
-    SDVAppleButton *refBtn = mkIOSButton(@"Làm mới", @"arrow.clockwise", kBgCardSubtle, kTintBlue, 12, UIEdgeInsetsMake(5, 10, 5, 10));
+    SDVAppleButton *refBtn = mkIOSButton(SDVL(@"Refresh", @"Làm mới"), @"arrow.clockwise", kBgCardSubtle, kTintBlue, 12, UIEdgeInsetsMake(5, 10, 5, 10));
     refBtn.layer.cornerRadius = 8;
     [refBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [refBtn addTarget:self action:@selector(refreshSavesTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -2438,35 +2546,33 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [_pane addArrangedSubview:secRow];
 
     if (!_savesList.count) {
-        UIStackView *empty = mkVStack(6);
-        [empty addArrangedSubview:mkLabel(@"Chưa có file Save nào trong StardewValley/Saves", 14, UIFontWeightSemibold, kInkPrimary)];
-        [empty addArrangedSubview:mkLabel(@"Hãy tạo nhân vật mới trong game hoặc bấm \"Nhập file nén / XML\" ở trên để đưa file Save từ PC, Android hoặc iOS vào chơi ngay (tự đồng bộ nếu bạn chép tay vào Documents/Saves).", 12.5, UIFontWeightRegular, kInkSecondary)];
+        UILabel *empty = mkLabel(SDVL(@"No saves found in StardewValley/Saves yet.", @"Chưa có file Save nào trong StardewValley/Saves."), 13.5, UIFontWeightRegular, kInkSecondary);
         [_pane addArrangedSubview:mkGroupedCard(empty, UIEdgeInsetsMake(14, 14, 14, 14))];
     } else {
         NSMutableArray<UIView *> *rows = [NSMutableArray array];
         for (NSUInteger i = 0; i < _savesList.count; i++) {
             NSDictionary *sv = _savesList[i];
             UIStackView *row = mkHStack(10);
-            [row addArrangedSubview:mkSettingsIconBadge(@"leaf.fill", kTintGreen, 30)];
+            [row addArrangedSubview:mkAnimatedIconBadge(@"leaf.fill", kTintGreen, 30, SDVIconAnimBreathe)];
 
             UIStackView *info = mkVStack(2);
-            NSString *title = [NSString stringWithFormat:@"%@ · Nông trại %@", sv[@"farmerName"], sv[@"farmName"]];
+            NSString *title = [NSString stringWithFormat:SDVL(@"%@ · %@ Farm", @"%@ · Nông trại %@"), sv[@"farmerName"], sv[@"farmName"]];
             [info addArrangedSubview:mkLabel(title, 13.5, UIFontWeightSemibold, kInkPrimary)];
 
-            NSString *meta = [NSString stringWithFormat:@"%@ · Ngày %@ · Năm %@ · %@g · v%@ · %@",
+            NSString *meta = [NSString stringWithFormat:SDVL(@"%@ %@, Year %@ · %@g · v%@ · %@", @"%@ · Ngày %@ · Năm %@ · %@g · v%@ · %@"),
                 sv[@"season"], sv[@"day"], sv[@"year"], sv[@"money"], sv[@"gameVersion"], sv[@"sizeText"]];
             [info addArrangedSubview:mkLabel(meta, 11.5, UIFontWeightRegular, kInkSecondary)];
 
             NSMutableArray<NSString *> *tags = [NSMutableArray arrayWithObject:sv[@"folderName"]];
             BOOL needsFix = (![sv[@"hasInfo"] boolValue] || [sv[@"caseMismatch"] boolValue]);
-            if ([sv[@"hasQuickSave"] boolValue]) [tags addObject:@"Có QuickSave"];
-            if (![sv[@"hasInfo"] boolValue]) [tags addObject:@"Thiếu SaveGameInfo"];
-            if ([sv[@"caseMismatch"] boolValue]) [tags addObject:@"Lệch hoa/thường"];
+            if ([sv[@"hasQuickSave"] boolValue]) [tags addObject:@"QuickSave"];
+            if (![sv[@"hasInfo"] boolValue]) [tags addObject:SDVL(@"Missing SaveGameInfo", @"Thiếu SaveGameInfo")];
+            if ([sv[@"caseMismatch"] boolValue]) [tags addObject:SDVL(@"Case mismatch", @"Lệch hoa/thường")];
             [info addArrangedSubview:mkLabel([tags componentsJoinedByString:@" · "], 11, UIFontWeightMedium, needsFix ? kTintOrange : kInkTertiary)];
             [row addArrangedSubview:info];
 
             if (needsFix) {
-                SDVAppleButton *fixBtn = mkIOSButton(@"Sửa lỗi", @"wrench.and.screwdriver.fill", [kTintOrange colorWithAlphaComponent:0.15], kTintOrange, 12, UIEdgeInsetsMake(7, 9, 7, 9));
+                SDVAppleButton *fixBtn = mkIOSButton(SDVL(@"Repair", @"Sửa"), @"wrench.and.screwdriver.fill", [kTintOrange colorWithAlphaComponent:0.15], kTintOrange, 12, UIEdgeInsetsMake(7, 9, 7, 9));
                 fixBtn.layer.cornerRadius = 9;
                 fixBtn.tag = 7200 + (NSInteger)i;
                 [fixBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -2474,7 +2580,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
                 [row addArrangedSubview:fixBtn];
             }
 
-            SDVAppleButton *expBtn = mkIOSButton(@"Xuất .ZIP", @"square.and.arrow.up", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 10, 7, 10));
+            SDVAppleButton *expBtn = mkIOSButton(SDVL(@"Export", @"Xuất .ZIP"), @"square.and.arrow.up", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 10, 7, 10));
             expBtn.layer.cornerRadius = 9;
             expBtn.tag = 7000 + (NSInteger)i;
             [expBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -2491,25 +2597,32 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [rows addObject:row];
         }
         [_pane addArrangedSubview:mkGroupedRows(rows, 48)];
-        [_pane addArrangedSubview:mkSectionFooter(@"Bấm \"Xuất .ZIP\" để đóng gói chuẩn đa nền tảng (PC Windows / Mac / Linux / Android SMAPI / iOS) rồi lưu ra Tệp, iCloud Drive hoặc gửi qua AirDrop / Zalo / Telegram.")];
     }
 
-    // Card 3: QuickSave & 20-Slot SaveSlots Browser (v1.1.0)
     if (_quickSlotsList.count > 0) {
-        [_pane addArrangedSubview:mkSectionTitle([NSString stringWithFormat:@"Mốc Lưu Nhanh & QuickSave (%lu)", (unsigned long)_quickSlotsList.count])];
+        UIStackView *qHdr = mkHStack(6);
+        [qHdr addArrangedSubview:mkSectionTitle([NSString stringWithFormat:SDVL(@"QuickSave & SaveSlots (%lu)", @"QuickSave & 20 Ô Lưu (%lu)"), (unsigned long)_quickSlotsList.count])];
+        [qHdr addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"QuickSave & SaveSlots", @"Lưu nhanh & 20 Ô lưu"),
+            SDVL(@"Manage mid-day QuickSaves and 20 SaveSlots directly — share as .ZIP or delete old snapshots without touching your main sleep save.",
+                 @"Quản lý trực tiếp bản lưu giữa ngày (QuickSave) và 20 ô lưu nhanh (SaveSlots) mà không ảnh hưởng file Save chính khi đi ngủ."),
+            @"bolt.fill", kTintPurple)];
+        [qHdr addArrangedSubview:[UIView new]];
+        [_pane addArrangedSubview:qHdr];
+
         NSMutableArray<UIView *> *qsRows = [NSMutableArray array];
         for (NSUInteger i = 0; i < _quickSlotsList.count; i++) {
             NSDictionary *qs = _quickSlotsList[i];
             BOOL isQs = [qs[@"kind"] isEqualToString:@"quicksave"];
             UIStackView *row = mkHStack(10);
-            [row addArrangedSubview:mkSettingsIconBadge(isQs ? @"bolt.fill" : @"clock.arrow.circlepath", isQs ? kTintPurple : kTintTeal, 28)];
+            [row addArrangedSubview:mkAnimatedIconBadge(isQs ? @"bolt.fill" : @"clock.arrow.circlepath", isQs ? kTintPurple : kTintTeal, 28, isQs ? SDVIconAnimSparkle : SDVIconAnimSweep)];
             UIStackView *info = mkVStack(1.5);
             [info addArrangedSubview:mkLabel(qs[@"title"] ?: @"QuickSave", 13.5, UIFontWeightSemibold, kInkPrimary)];
             [info addArrangedSubview:mkLabel(qs[@"subtitle"] ?: @"", 11.5, UIFontWeightRegular, kInkSecondary)];
             [row addArrangedSubview:info];
             [row addArrangedSubview:[UIView new]];
 
-            SDVAppleButton *shBtn = mkIOSButton(@"Chia sẻ", @"square.and.arrow.up", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12, UIEdgeInsetsMake(6, 9, 6, 9));
+            SDVAppleButton *shBtn = mkIOSButton(SDVL(@"Share", @"Chia sẻ"), @"square.and.arrow.up", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12, UIEdgeInsetsMake(6, 9, 6, 9));
             shBtn.layer.cornerRadius = 8.5;
             shBtn.tag = 7800 + (NSInteger)i;
             [shBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -2525,7 +2638,6 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [qsRows addObject:row];
         }
         [_pane addArrangedSubview:mkGroupedRows(qsRows, 46)];
-        [_pane addArrangedSubview:mkSectionFooter(@"Quản lý trực tiếp các bản lưu giữa ngày (QuickSave) và 20 ô lưu nhanh (SaveSlots) mà không cần vào game.")];
     }
 }
 
@@ -2544,7 +2656,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     if (!targetPath.length || ![fm() fileExistsAtPath:targetPath]) return;
 
     __block NSURL *shareUrl = nil;
-    [self work:@"Đang chuẩn bị tệp chia sẻ…" action:^{
+    [self work:SDVL(@"Preparing export…", @"Đang chuẩn bị tệp chia sẻ…") action:^{
         if (!dir(targetPath)) {
             shareUrl = [NSURL fileURLWithPath:targetPath];
         } else {
@@ -2581,19 +2693,19 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     if (idx < 0 || idx >= (NSInteger)_quickSlotsList.count) return;
     NSDictionary *qs = _quickSlotsList[(NSUInteger)idx];
     NSString *targetPath = qs[@"path"];
-    NSString *title = qs[@"title"] ?: @"Mốc lưu nhanh";
+    NSString *title = qs[@"title"] ?: @"QuickSave";
     if (!targetPath.length) return;
 
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"Xóa mốc lưu nhanh?"
-                                                                message:[NSString stringWithFormat:@"Xóa \"%@\"? File Save chính khi đi ngủ của nhân vật vẫn giữ nguyên 100%%.", title]
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:SDVL(@"Delete QuickSave?", @"Xóa mốc lưu nhanh?")
+                                                                message:[NSString stringWithFormat:SDVL(@"Delete \"%@\"? Your main sleep save remains untouched.", @"Xóa \"%@\"? File Save chính khi đi ngủ vẫn giữ nguyên 100%%."), title]
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [al addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
-    [al addAction:[UIAlertAction actionWithTitle:@"Xóa" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:SDVL(@"Delete", @"Xóa") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         (void)a;
         sdvRemoveItemQuiet(targetPath);
         self->_savesList = sdvListSaves(self->_root.path);
         self->_quickSlotsList = sdvListQuickSavesAndSlots(self->_root.path);
-        self->_message = [NSString stringWithFormat:@"Đã xóa %@.", title];
+        self->_message = [NSString stringWithFormat:SDVL(@"Deleted %@.", @"Đã xóa %@."), title];
         self->_messageIsError = NO;
         [self renderAll:NO];
     }]];
@@ -2617,11 +2729,11 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     NSString *folderPath = sv[@"folderPath"];
     NSString *folderName = sv[@"folderName"];
     __block NSString *detail = nil;
-    [self work:@"Đang chuẩn hóa File Save…" action:^{
+    [self work:SDVL(@"Repairing save…", @"Đang chuẩn hóa File Save…") action:^{
         detail = sdvRepairSaveFolder(folderPath);
         self->_savesList = sdvListSaves(self->_root.path);
     } done:^{
-        self->_message = [NSString stringWithFormat:@"Đã chuẩn hóa Save %@ (%@).", folderName, detail ?: @"OK"];
+        self->_message = [NSString stringWithFormat:SDVL(@"Repaired %@ (%@).", @"Đã chuẩn hóa Save %@ (%@)."), folderName, detail ?: @"OK"];
         self->_messageIsError = NO;
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         [self renderAll:NO];
@@ -2635,15 +2747,15 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     NSString *folderPath = sv[@"folderPath"];
     NSString *label = [NSString stringWithFormat:@"%@ (%@)", sv[@"farmerName"], sv[@"folderName"]];
 
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Chọn định dạng Xuất File Save"
-                                                                   message:[NSString stringWithFormat:@"Save: %@\nTự động chuẩn hóa UTF-8, tên thư mục khớp chữ hoa/thường và đóng gói .ZIP sạch.", label]
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:SDVL(@"Export Format", @"Chọn định dạng Xuất Save")
+                                                                   message:label
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) weakSelf = self;
     void (^runExport)(NSInteger) = ^(NSInteger mode) {
         __strong typeof(weakSelf) s = weakSelf;
         if (!s) return;
         __block NSURL *zipUrl = nil;
-        [s work:@"Đang đóng gói File Save (.ZIP)…" action:^{
+        [s work:SDVL(@"Packaging Save (.ZIP)…", @"Đang đóng gói File Save (.ZIP)…") action:^{
             zipUrl = sdvExportSaveToZip(folderPath, s->_root.path, mode);
         } done:^{
             if (!zipUrl) return;
@@ -2651,7 +2763,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             avc.completionWithItemsHandler = ^(UIActivityType activityType, BOOL completed, NSArray *returnedItems, NSError *activityError) {
                 (void)activityType; (void)returnedItems; (void)activityError;
                 if (completed) {
-                    s->_message = [NSString stringWithFormat:@"Đã xuất File Save \"%@\" thành công!", zipUrl.lastPathComponent];
+                    s->_message = [NSString stringWithFormat:SDVL(@"Exported \"%@\"!", @"Đã xuất File Save \"%@\"!"), zipUrl.lastPathComponent];
                     s->_messageIsError = NO;
                     [s renderAll:NO];
                 }
@@ -2660,10 +2772,10 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         }];
     };
 
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Đa nền tảng chuẩn (PC / Mac / Linux / Android SMAPI / iOS)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { (void)a; runExport(0); }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Sao lưu Garden Launcher iOS (Kèm QuickSave)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { (void)a; runExport(1); }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Tương thích Mobile gốc (iOS App Store / Android)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { (void)a; runExport(2); }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Cross-Platform Standard (PC / Mac / Linux / Android / iOS)", @"Đa nền tảng chuẩn (PC / Mac / Linux / Android / iOS)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { (void)a; runExport(0); }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Garden Launcher Backup (Includes QuickSave)", @"Sao lưu Garden Launcher (Kèm QuickSave)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { (void)a; runExport(1); }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Vanilla Mobile Compatible (App Store / Android)", @"Tương thích Mobile gốc (App Store / Android)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { (void)a; runExport(2); }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
     [self presentSafely:sheet];
 }
 
@@ -2674,18 +2786,18 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     NSString *folderPath = sv[@"folderPath"];
     NSString *folderName = sv[@"folderName"];
 
-    UIAlertController *al = [UIAlertController alertControllerWithTitle:@"Xóa File Save?"
-                                                                message:[NSString stringWithFormat:@"Xóa vĩnh viễn Save \"%@ (%@)\" (kèm QuickSave & các mốc lưu của nhân vật này)? Bạn nên bấm \"Xuất .ZIP\" để sao lưu trước khi xóa.", sv[@"farmerName"], folderName]
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:SDVL(@"Delete Save?", @"Xóa File Save?")
+                                                                message:[NSString stringWithFormat:SDVL(@"Permanently delete \"%@ (%@)\" including its QuickSaves? Export first if you want a backup.", @"Xóa vĩnh viễn Save \"%@ (%@)\" (kèm QuickSave)? Nên xuất .ZIP trước khi xóa."), sv[@"farmerName"], folderName]
                                                          preferredStyle:UIAlertControllerStyleAlert];
-    [al addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
-    [al addAction:[UIAlertAction actionWithTitle:@"Xóa" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [al addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:SDVL(@"Delete", @"Xóa") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         (void)a;
-        [self work:@"Đang xóa Save…" action:^{
+        [self work:SDVL(@"Deleting save…", @"Đang xóa Save…") action:^{
             sdvDeleteSaveFolder(folderPath, self->_root.path);
         } done:^{
             self->_savesList = sdvListSaves(self->_root.path);
             self->_quickSlotsList = sdvListQuickSavesAndSlots(self->_root.path);
-            self->_message = [NSString stringWithFormat:@"Đã xóa File Save %@.", folderName];
+            self->_message = [NSString stringWithFormat:SDVL(@"Deleted save %@.", @"Đã xóa File Save %@."), folderName];
             self->_messageIsError = NO;
             [self renderAll:NO];
         }];
@@ -2694,15 +2806,20 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 }
 
 // ============================================================
-// TAB 3: HIỆU NĂNG (v6 KHÓA 2.0×) & TÙY CHỈNH NÚT BẤM
+// TAB 3: CONTROLS, HUD, PC KEYS & ENGINE (Animated Icons + ⓘ)
 // ============================================================
--(UIView *)mkSliderRow:(NSString *)title min:(float)lo max:(float)hi val:(float)val valText:(NSString *)valText tag:(NSInteger)tag {
+-(UIView *)mkSliderRow:(NSString *)title min:(float)lo max:(float)hi val:(float)val valText:(NSString *)valText tag:(NSInteger)tag info:(NSString *)infoBody icon:(NSString *)sym color:(UIColor *)col {
     UIStackView *box = mkVStack(4);
-    UIStackView *hdr = mkHStack(8);
-    [hdr addArrangedSubview:mkLabel(title, 13.5, UIFontWeightRegular, kInkPrimary)];
+    UIStackView *hdr = mkHStack(6);
+    if (sym.length) [hdr addArrangedSubview:mkSettingsIconBadge(sym, col ?: kTintBlue, 24)];
+    UILabel *tLbl = mkLabel(title, 13.5, UIFontWeightRegular, kInkPrimary);
+    tLbl.numberOfLines = 1;
+    tLbl.lineBreakMode = NSLineBreakByTruncatingTail;
+    [hdr addArrangedSubview:tLbl];
+    if (infoBody.length) [hdr addArrangedSubview:mkFeatureInfoButton(title, infoBody, sym ?: @"slider.horizontal.3", col ?: kTintBlue)];
     [hdr addArrangedSubview:[UIView new]];
-    UILabel *vl = mkLabel(valText, 13.5, UIFontWeightSemibold, kTintBlue);
-    vl.font = iosMonoDigits(13.5, UIFontWeightSemibold);
+    UILabel *vl = mkLabel(valText, 13, UIFontWeightSemibold, kTintBlue);
+    vl.font = iosMonoDigits(13, UIFontWeightSemibold);
     vl.textAlignment = NSTextAlignmentRight;
     [hdr addArrangedSubview:vl];
     _sliderLabels[@(tag)] = vl;
@@ -2721,139 +2838,151 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     return box;
 }
 
--(UIView *)mkSettingsSwitchRow:(NSString *)title icon:(NSString *)sym color:(UIColor *)col on:(BOOL)on tag:(NSInteger)tag {
-    UIStackView *row = mkHStack(10);
-    if (sym.length) [row addArrangedSubview:mkSettingsIconBadge(sym, col ?: kTintBlue, 28)];
-    [row addArrangedSubview:mkLabel(title, 13.5, UIFontWeightRegular, kInkPrimary)];
+-(UIView *)mkSettingsSwitchRow:(NSString *)title icon:(NSString *)sym color:(UIColor *)col on:(BOOL)on tag:(NSInteger)tag info:(NSString *)infoBody {
+    UIStackView *row = mkHStack(9);
+    SDVAnimatedIconBadge *badge = nil;
+    if (sym.length) {
+        badge = mkAnimatedIconBadge(sym, col ?: kTintBlue, 28, sdvInferIconAnimStyle(sym));
+        [row addArrangedSubview:badge];
+    }
+    UILabel *tLbl = mkLabel(title, 13.5, UIFontWeightRegular, kInkPrimary);
+    tLbl.numberOfLines = 1;
+    tLbl.adjustsFontSizeToFitWidth = YES;
+    tLbl.minimumScaleFactor = 0.85;
+    [row addArrangedSubview:tLbl];
+    if (infoBody.length) {
+        [row addArrangedSubview:mkFeatureInfoButton(title, infoBody, sym ?: @"info.circle.fill", col ?: kTintBlue)];
+    }
     [row addArrangedSubview:[UIView new]];
     UISwitch *sw = [UISwitch new];
     sw.on = on;
     sw.onTintColor = kTintGreen;
     sw.tag = tag;
-    sw.transform = CGAffineTransformMakeScale(0.88, 0.88);
+    sw.transform = CGAffineTransformMakeScale(0.86, 0.86);
+    if (badge) objc_setAssociatedObject(sw, "sdvRowBadge", badge, OBJC_ASSOCIATION_ASSIGN);
     [sw addTarget:self action:@selector(uiSwitchChanged:) forControlEvents:UIControlEventValueChanged];
     [row addArrangedSubview:sw];
     return row;
 }
 
+-(void)languageSegChanged:(UISegmentedControl *)seg {
+    NSString *code = (seg.selectedSegmentIndex == 1) ? @"vi" : @"en";
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    sdvSetLauncherLanguage(code, YES);
+}
+
 -(void)renderUiStudioTab {
     if (!_uiCfg) _uiCfg = [SDVUiConfig loadFromDocuments:_root.path];
-    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path]; // Always reload latest Edit Layout & custom PC keys!
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
 
-    // Scientific 4-Tab Segmented Bar: zero endless scrolling, find any setting in 1 tap!
-    UISegmentedControl *topSecSeg = [[UISegmentedControl alloc] initWithItems:@[@"Điều khiển", @"Giao diện", @"Phím PC", @"Hiệu năng"]];
+    UISegmentedControl *topSecSeg = [[UISegmentedControl alloc] initWithItems:@[
+        SDVL(@"Controls", @"Điều khiển"),
+        SDVL(@"HUD & Menu", @"Giao diện"),
+        SDVL(@"PC Keys", @"Phím PC"),
+        SDVL(@"Engine", @"Hiệu năng")
+    ]];
     topSecSeg.selectedSegmentIndex = MAX(0, MIN(3, _ctrlSectionTab));
     [topSecSeg addTarget:self action:@selector(ctrlSectionChanged:) forControlEvents:UIControlEventValueChanged];
     [_pane addArrangedSubview:topSecSeg];
 
     if (_ctrlSectionTab == 0) {
-        // ==================== TAB 0: ĐIỀU KHIỂN & CHIẾN ĐẤU ====================
-        [_pane addArrangedSubview:mkSectionTitle(@"Chế độ Tay cầm chuyên dụng (Console / Bluetooth / USB-C)")];
+        // ==================== SUBTAB 0: CONTROLS & COMBAT ====================
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Controller", @"Tay cầm ngoài"))];
         {
-            UIStackView *gpCard = mkVStack(8);
-            UIView *gpSw = [self mkSettingsSwitchRow:@"Chế độ Tay cầm thuần (tắt hẳn lớp cảm ứng ảo)" icon:@"gamecontroller.fill" color:kTintPurple on:_mobileCfg.pureGamepadMode tag:54];
+            UIStackView *gpCard = mkVStack(6);
+            UIView *gpSw = [self mkSettingsSwitchRow:SDVL(@"Pure Gamepad Mode", @"Chế độ Tay cầm thuần")
+                                                icon:@"gamecontroller.fill"
+                                               color:kTintPurple
+                                                  on:_mobileCfg.pureGamepadMode
+                                                 tag:54
+                                                info:SDVL(@"Completely disables virtual touch overlays at launch so your fingers never misfire while using a physical controller (Backbone, GameSir, Xbox, DualSense, Switch). Keeps CoreHaptics rumble, SnappyMenus, LB/RB tab & inventory switching, drag/swap/drop, and R-Stick cursor. Reopen the app after changing.",
+                                                          @"Ngắt hoàn toàn lớp cảm ứng ảo ngay từ lúc khởi động để không chạm nhầm khi dùng tay cầm (Backbone, GameSir, Xbox, DualSense, Switch). Giữ nguyên rung CoreHaptics, SnappyMenus, chuyển tab/khung rương bằng LB/RB và con trỏ R-Stick. Mở lại app sau khi đổi.")];
             [gpCard addArrangedSubview:gpSw];
-            UILabel *gpDesc = mkLabel(@"Ngắt sạch bộ điều khiển cảm ứng ảo ngay từ lúc mở game để không bao giờ chạm nhầm màn hình khi gắn tay cầm (Backbone, Gamesir, Xbox, DualSense, Switch…). Giữ nguyên 100% bản fix tay cầm: Rung CoreHaptics, SnappyMenus, LB/RB chuyển tab & khung rương, thay/kéo/thả/vứt đồ và con trỏ R-Stick.", 12, UIFontWeightRegular, kInkSecondary);
-            [gpCard addArrangedSubview:gpDesc];
-#ifdef GARDEN_IN_GAME
-            UIStackView *gpAct = mkHStack(8);
-            UILabel *gpStatus = mkBadgePill(_mobileCfg.pureGamepadMode ? @"ĐANG BẬT · Cần khởi động lại nếu vừa đổi" : @"ĐANG TẮT · Tự động chuyển Cảm ứng ↔ Tay cầm",
-                [(_mobileCfg.pureGamepadMode ? kTintPurple : kTintBlue) colorWithAlphaComponent:0.14],
-                _mobileCfg.pureGamepadMode ? kTintPurple : kTintBlue, 11);
-            [gpAct addArrangedSubview:gpStatus];
-            [gpAct addArrangedSubview:[UIView new]];
-            SDVAppleButton *rstBtn = mkIOSButton(@"Khởi động lại ngay", @"power", [kTintRed colorWithAlphaComponent:0.14], kTintRed, 12, UIEdgeInsetsMake(6, 10, 6, 10));
-            [rstBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-            [rstBtn addTarget:self action:@selector(restartGameTapped) forControlEvents:UIControlEventTouchUpInside];
-            [gpAct addArrangedSubview:rstBtn];
-            [gpCard addArrangedSubview:gpAct];
-#endif
-            [_pane addArrangedSubview:mkGroupedCard(gpCard, UIEdgeInsetsMake(11, 14, 11, 14))];
+            [_pane addArrangedSubview:mkGroupedCard(gpCard, UIEdgeInsetsMake(10, 14, 10, 14))];
         }
 
-        [_pane addArrangedSubview:mkSectionTitle(@"Chế độ điều khiển cảm ứng")];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Touch Mode", @"Điều khiển cảm ứng"))];
         UIStackView *mcTop = mkVStack(8);
         UIStackView *mcHdr = mkHStack(8);
-        [mcHdr addArrangedSubview:mkSettingsIconBadge(@"hand.point.up.left.fill", kTintBlue, 28)];
-        [mcHdr addArrangedSubview:mkLabel(@"Kiểu điều khiển trong game", 14, UIFontWeightSemibold, kInkPrimary)];
+        [mcHdr addArrangedSubview:mkAnimatedIconBadge(@"hand.point.up.left.fill", kTintBlue, 28, SDVIconAnimWiggle)];
+        [mcHdr addArrangedSubview:mkLabel(SDVL(@"Control Scheme", @"Kiểu điều khiển"), 14, UIFontWeightSemibold, kInkPrimary)];
+        [mcHdr addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Touch Control Schemes", @"4 Chế độ cảm ứng"),
+            SDVL(@"• Invisible: Floating left joystick + invisible right USE/ACT bars.\n• 2-Button: Minimal visible pixel joystick + USE/ACT badges.\n• Tap-to-Move: A* pathfinding, swipe to harvest, hold to charge tools, tap player to eat/dismount.\n• Hybrid: Tap-to-Move combined with invisible joystick & bars.",
+                 @"• Vô hình: Joystick động bên trái + 2 thanh ẩn bên phải (USE / ACT).\n• 2 Nút: Hiện Joystick & 2 nút huy hiệu Pixel tối giản.\n• Chạm đi: Tìm đường A*, kéo lướt thu hoạch, giữ gồng công cụ, chạm người ăn đồ/xuống ngựa.\n• Kết hợp: Vừa Chạm đi A* vừa kéo Joystick vô hình."),
+            @"hand.point.up.left.fill", kTintBlue)];
         [mcHdr addArrangedSubview:[UIView new]];
-        [mcHdr addArrangedSubview:mkBadgePill(@"Đổi trực tiếp", [kTintBlue colorWithAlphaComponent:0.14], kTintBlue, 11)];
+        [mcHdr addArrangedSubview:mkBadgePill(SDVL(@"Live", @"Tức thì"), [kTintBlue colorWithAlphaComponent:0.14], kTintBlue, 11)];
         [mcTop addArrangedSubview:mcHdr];
 
-        // Segment order: 0=Vô hình (mode 1), 1=2 Nút (mode 2), 2=Chạm đi (mode 3), 3=Kết hợp (mode 4)
         NSInteger effMode = (_mobileCfg.mode >= 1 && _mobileCfg.mode <= 4) ? _mobileCfg.mode : 1;
-        UISegmentedControl *mcSeg = [[UISegmentedControl alloc] initWithItems:@[@"Vô hình", @"2 Nút", @"Chạm đi", @"Kết hợp"]];
+        UISegmentedControl *mcSeg = [[UISegmentedControl alloc] initWithItems:@[
+            SDVL(@"Invisible", @"Vô hình"),
+            SDVL(@"2-Button", @"2 Nút"),
+            SDVL(@"Tap-to-Move", @"Chạm đi"),
+            SDVL(@"Hybrid", @"Kết hợp")
+        ]];
         mcSeg.selectedSegmentIndex = effMode - 1;
         [mcSeg addTarget:self action:@selector(mobileModeChanged:) forControlEvents:UIControlEventValueChanged];
         [mcTop addArrangedSubview:mcSeg];
 
-        NSString *modeDesc = @"";
-        switch (effMode) {
-            case 2: modeDesc = @"Joystick + 2 nút Pixel: Hiện Joystick và 2 nút huy hiệu Pixel tối giản dịu mắt (USE / ACT)."; break;
-            case 3: modeDesc = @"Chạm đâu đi đó (Tap-to-Move): Chạm đất tìm đường A*, giữ kéo lướt thu hoạch, giữ gồng Cần câu/Cuốc/Bình tưới, chạm mình ăn đồ/xuống ngựa."; break;
-            case 4: modeDesc = @"Kết hợp: Vừa chạm để đi/tương tác/câu cá, vừa kéo Joystick vô hình bên trái + 2 thanh dọc bên phải."; break;
-            default: modeDesc = @"Vô hình + 2 thanh dọc: Joystick động bên trái · 2 thanh dọc ẩn bên phải (USE / ACT). Dùng Edit Layout để kéo vị trí & cỡ."; break;
-        }
-        [mcTop addArrangedSubview:mkLabel(modeDesc, 12, UIFontWeightRegular, kInkSecondary)];
-
         NSMutableArray<UIView *> *modeRows = [NSMutableArray arrayWithObject:mcTop];
         {
-            UIStackView *editRow = mkHStack(10);
-            [editRow addArrangedSubview:mkSettingsIconBadge(@"slider.horizontal.below.rectangle", kTintBlue, 28)];
-            UIStackView *editTxt = mkVStack(1);
-            [editTxt addArrangedSubview:mkLabel(@"Chỉnh bố cục & cỡ vùng chạm", 13.5, UIFontWeightSemibold, kInkPrimary)];
-            [editTxt addArrangedSubview:mkLabel(@"Kéo di chuyển & kéo góc + để chỉnh vị trí / kích thước trực tiếp trên game", 11.5, UIFontWeightRegular, kInkSecondary)];
-            SDVAppleButton *editBtn = mkIOSButton(@"Edit Layout", @"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(8, 12, 8, 12));
+            UIStackView *editRow = mkHStack(8);
+            [editRow addArrangedSubview:mkAnimatedIconBadge(@"slider.horizontal.below.rectangle", kTintBlue, 28, SDVIconAnimBreathe)];
+            [editRow addArrangedSubview:mkLabel(SDVL(@"Touch Layout Editor", @"Chỉnh bố cục trực tiếp"), 13.5, UIFontWeightMedium, kInkPrimary)];
+            [editRow addArrangedSubview:mkFeatureInfoButton(
+                SDVL(@"Touch Layout Editor", @"Chỉnh bố cục trực tiếp"),
+                SDVL(@"Drag any touch zone or corner handle directly on top of the game screen to customize positions and sizes.",
+                     @"Kéo di chuyển và kéo góc (+) trực tiếp trên màn hình game để chỉnh vị trí & kích thước vùng chạm."),
+                @"slider.horizontal.below.rectangle", kTintBlue)];
+            [editRow addArrangedSubview:[UIView new]];
+            SDVAppleButton *editBtn = mkIOSButton(SDVL(@"Edit Layout", @"Edit Layout"), @"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
             [editBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [editBtn addTarget:self action:@selector(enterMobileEditLayoutTapped) forControlEvents:UIControlEventTouchUpInside];
-            [editRow addArrangedSubview:editTxt];
             [editRow addArrangedSubview:editBtn];
             [modeRows addObject:editRow];
         }
         [_pane addArrangedSubview:mkGroupedRows(modeRows, 48)];
 
-        {
-            // Card 2: Bố cục & Cảm giác tay
-            [_pane addArrangedSubview:mkSectionTitle(@"Bố cục & Cảm giác tay")];
-            NSMutableArray<UIView *> *feelRows = [NSMutableArray array];
-            [feelRows addObject:[self mkSliderRow:@"Kích thước nút / vùng chạm" min:0.75f max:1.45f val:_mobileCfg.buttonScale valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.buttonScale * 100)] tag:17]];
-            [feelRows addObject:[self mkSliderRow:@"Độ rõ (Opacity) bộ nút Pixel" min:0.25f max:1.00f val:_mobileCfg.pixelOpacity valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.pixelOpacity * 100)] tag:20]];
-            if (effMode != 3) {
-                [feelRows addObject:[self mkSliderRow:@"Vùng chết Joystick (Deadzone)" min:0.05f max:0.25f val:_mobileCfg.joyDeadzone valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.joyDeadzone * 100)] tag:21]];
-                [feelRows addObject:[self mkSettingsSwitchRow:@"Đổi vị trí 2 nút hành động (Đánh ↔ Tương tác)" icon:@"arrow.left.arrow.right" color:kTintPurple on:_mobileCfg.swapRightButtons tag:35]];
-                [feelRows addObject:[self mkSettingsSwitchRow:@"Đảo bố cục tay trái 1 chạm (Joystick phải · Nút trái)" icon:@"hand.raised.fingers.spread.fill" color:kTintPurple on:_mobileCfg.leftHandedMobile tag:51]];
-            }
-            if (effMode == 1 || effMode == 4) {
-                [feelRows addObject:[self mkSettingsSwitchRow:@"Chớp khung mờ khi chạm (chế độ Vô hình)" icon:@"circle.dashed" color:kTintIndigo on:_mobileCfg.showTouchHint tag:33]];
-            }
-            [feelRows addObject:[self mkSettingsSwitchRow:@"Chụm 2 ngón phóng to/nhỏ (Pinch Zoom)" icon:@"arrow.up.left.and.arrow.down.right" color:kTintBlue on:_mobileCfg.pinchZoom tag:32]];
-            [feelRows addObject:[self mkSettingsSwitchRow:@"Tự ẩn nút cảm ứng khi dùng Tay cầm / Phím / Chuột ngoài" icon:@"gamecontroller.fill" color:kTintPurple on:_mobileCfg.autoHideOnGamepad tag:50]];
-            [_pane addArrangedSubview:mkGroupedRows(feelRows, 48)];
-
-            // Card 3: Tự động & Chiến đấu
-            [_pane addArrangedSubview:mkSectionTitle(@"Hỗ trợ Tự động & Chiến đấu")];
-            [_pane addArrangedSubview:mkGroupedRows(@[
-                [self mkSettingsSwitchRow:@"Tự chọn công cụ (Auto-Tool: Cây · Đá · Gia súc · Đãi vàng)" icon:@"hammer.fill" color:kTintOrange on:_mobileCfg.autoTool tag:30],
-                [self mkSettingsSwitchRow:@"Tự bổ/đào liên tục 1 chạm (Auto-Repeat cây & đá)" icon:@"repeat.circle.fill" color:kTintOrange on:_mobileCfg.autoRepeat tag:41],
-                [self mkSettingsSwitchRow:@"Tự trả về đồ cầm cũ sau khi Auto-Tool xong" icon:@"arrow.uturn.backward.circle.fill" color:kTintIndigo on:_mobileCfg.restoreToolAfterAuto tag:42],
-                [self mkSettingsSwitchRow:@"Tự động đánh quái (Auto-Attack)" icon:@"bolt.shield.fill" color:kTintRed on:_mobileCfg.autoAttack tag:31],
-                [self mkSettingsSwitchRow:@"Hiện nút chiêu đặc biệt SPEC (đỡ Kiếm / đập Búa)" icon:@"shield.lefthalf.filled" color:kTintRed on:_mobileCfg.showSpecButton tag:43],
-                [self mkSettingsSwitchRow:@"Tự sang Joystick khi vào Mỏ/Núi lửa + nút đổi nhanh CTL" icon:@"flame.fill" color:kTintRed on:_mobileCfg.autoCombatMode tag:44]
-            ], 48)];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Feel & Layout", @"Bố cục & Cảm giác tay"))];
+        NSMutableArray<UIView *> *feelRows = [NSMutableArray array];
+        [feelRows addObject:[self mkSliderRow:SDVL(@"Button Scale", @"Kích thước nút") min:0.75f max:1.45f val:_mobileCfg.buttonScale valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.buttonScale * 100)] tag:17 info:SDVL(@"Adjusts the size of touch buttons and joystick hit zones.", @"Điều chỉnh kích thước các nút và vùng chạm trên màn hình.") icon:@"arrow.up.left.and.arrow.down.right" color:kTintBlue]];
+        [feelRows addObject:[self mkSliderRow:SDVL(@"Button Opacity", @"Độ rõ nút Pixel") min:0.25f max:1.00f val:_mobileCfg.pixelOpacity valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.pixelOpacity * 100)] tag:20 info:SDVL(@"Controls transparency of visible pixel buttons.", @"Chỉnh độ trong suốt của bộ nút Pixel hiển thị.") icon:@"circle.lefthalf.filled" color:kTintIndigo]];
+        if (effMode != 3) {
+            [feelRows addObject:[self mkSliderRow:SDVL(@"Joystick Deadzone", @"Vùng chết Joystick") min:0.05f max:0.25f val:_mobileCfg.joyDeadzone valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.joyDeadzone * 100)] tag:21 info:SDVL(@"Minimum thumb movement before walking starts. Higher values reduce accidental drift.", @"Khoảng dịch chuyển tối thiểu của ngón tay trước khi nhân vật đi, tránh rung nhẹ.") icon:@"scope" color:kTintPurple]];
+            [feelRows addObject:[self mkSettingsSwitchRow:SDVL(@"Swap Action Buttons", @"Đổi vị trí nút USE / ACT") icon:@"arrow.left.arrow.right" color:kTintPurple on:_mobileCfg.swapRightButtons tag:35 info:SDVL(@"Swaps the USE (tool/attack) and ACT (interact) buttons on the right side.", @"Hoán đổi vị trí giữa nút Đánh/Dùng công cụ (USE) và nút Tương tác (ACT).")]];
+            [feelRows addObject:[self mkSettingsSwitchRow:SDVL(@"Left-Handed Layout", @"Bố cục tay trái") icon:@"hand.raised.fingers.spread.fill" color:kTintPurple on:_mobileCfg.leftHandedMobile tag:51 info:SDVL(@"Mirrors touch controls: joystick on the right, action buttons on the left.", @"Đảo ngược 1 chạm: Joystick sang bên phải, nút hành động sang bên trái.")]];
         }
-    } else if (_ctrlSectionTab == 1) {
-        // ==================== TAB 1: GIAO DIỆN & MENU ====================
-        [_pane addArrangedSubview:mkSectionTitle(@"Thanh Item dọc kiểu Mobile (Toolbar)")];
-        NSMutableArray<UIView *> *tbRows = [NSMutableArray array];
-        [tbRows addObject:[self mkSettingsSwitchRow:@"Bật thanh item dọc 36 ô (thay thanh ngang PC)" icon:@"sidebar.left" color:kTintBlue on:_mobileCfg.verticalToolbar tag:48]];
+        if (effMode == 1 || effMode == 4) {
+            [feelRows addObject:[self mkSettingsSwitchRow:SDVL(@"Touch Feedback Flash", @"Chớp khung khi chạm") icon:@"circle.dashed" color:kTintIndigo on:_mobileCfg.showTouchHint tag:33 info:SDVL(@"Shows a subtle outline flash where you tap in Invisible / Hybrid mode.", @"Hiện khung mờ nháy nhẹ tại vị trí ngón tay khi chạm ở chế độ Vô hình / Kết hợp.")]];
+        }
+        [feelRows addObject:[self mkSettingsSwitchRow:SDVL(@"Pinch-to-Zoom", @"Chụm 2 ngón phóng to/nhỏ") icon:@"arrow.up.left.and.arrow.down.right" color:kTintBlue on:_mobileCfg.pinchZoom tag:32 info:SDVL(@"Pinch with two fingers anywhere in-game to smoothly zoom the camera in or out.", @"Dùng 2 ngón chụm hoặc mở ngay trên màn hình game để phóng to/thu nhỏ camera.")]];
+        [feelRows addObject:[self mkSettingsSwitchRow:SDVL(@"Auto-Hide on External Input", @"Tự ẩn nút khi dùng Tay cầm/Phím") icon:@"gamecontroller.fill" color:kTintPurple on:_mobileCfg.autoHideOnGamepad tag:50 info:SDVL(@"Automatically hides on-screen touch overlays whenever a controller, keyboard, or mouse is active.", @"Tự động ẩn bộ nút cảm ứng ảo ngay khi phát hiện tín hiệu từ tay cầm, bàn phím hoặc chuột ngoài.")]];
+        [_pane addArrangedSubview:mkGroupedRows(feelRows, 48)];
 
-        // Vị trí cạnh (Trái / Phải)
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Auto-Assist & Combat", @"Tự động & Chiến đấu"))];
+        [_pane addArrangedSubview:mkGroupedRows(@[
+            [self mkSettingsSwitchRow:SDVL(@"Auto-Tool", @"Tự chọn công cụ (Auto-Tool)") icon:@"hammer.fill" color:kTintOrange on:_mobileCfg.autoTool tag:30 info:SDVL(@"Automatically switches to the right tool for trees, rocks, weeds, crops, animals, and panning spots.", @"Tự động chọn đúng Rìu, Cuốc, Liềm, Bình tưới, Xô sữa, Đãi vàng theo mục tiêu bạn chạm.")],
+            [self mkSettingsSwitchRow:SDVL(@"Auto-Repeat", @"Tự bổ / đào liên tục") icon:@"repeat.circle.fill" color:kTintOrange on:_mobileCfg.autoRepeat tag:41 info:SDVL(@"Tap a tree or boulder once to keep chopping or mining until it breaks.", @"Chạm 1 lần vào cây hoặc đá để tự bổ/đào liên tục cho đến khi vỡ.")],
+            [self mkSettingsSwitchRow:SDVL(@"Restore Previous Tool", @"Trả lại vật cầm ban đầu") icon:@"arrow.uturn.backward.circle.fill" color:kTintIndigo on:_mobileCfg.restoreToolAfterAuto tag:42 info:SDVL(@"Switches back to whatever item you held before Auto-Tool triggered.", @"Tự đổi trả lại vật phẩm/vũ khí bạn đang cầm trước khi Auto-Tool kích hoạt.")],
+            [self mkSettingsSwitchRow:SDVL(@"Auto-Attack", @"Tự động đánh quái") icon:@"bolt.shield.fill" color:kTintRed on:_mobileCfg.autoAttack tag:31 info:SDVL(@"Automatically swings your melee weapon when monsters step within range.", @"Tự động vung vũ khí đánh quái khi quái vật tiến vào tầm đánh trong Mỏ / Hang Sọ.")],
+            [self mkSettingsSwitchRow:SDVL(@"Special Move Button (SPEC)", @"Nút chiêu đặc biệt (SPEC)") icon:@"shield.lefthalf.filled" color:kTintRed on:_mobileCfg.showSpecButton tag:43 info:SDVL(@"Shows a dedicated button for sword parry, club slam, and dagger flurry.", @"Hiện nút riêng kích hoạt chiêu đặc biệt: đỡ Kiếm, đập Búa hoặc đâm liên hoàn Dao găm.")],
+            [self mkSettingsSwitchRow:SDVL(@"Auto Combat Mode", @"Tự sang Joystick trong Mỏ") icon:@"flame.fill" color:kTintRed on:_mobileCfg.autoCombatMode tag:44 info:SDVL(@"Switches Tap-to-Move into Joystick mode inside Mines, Skull Cavern, and Volcano with a quick CTL toggle.", @"Tự chuyển sang Joystick khi vào Hầm mỏ / Hang Sọ / Núi lửa kèm nút chuyển nhanh CTL.")]
+        ], 48)];
+
+    } else if (_ctrlSectionTab == 1) {
+        // ==================== SUBTAB 1: HUD & MENU ====================
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Vertical Mobile Toolbar", @"Thanh Item dọc Mobile"))];
+        NSMutableArray<UIView *> *tbRows = [NSMutableArray array];
+        [tbRows addObject:[self mkSettingsSwitchRow:SDVL(@"Vertical 36-Slot Toolbar", @"Bật thanh Item dọc 36 ô") icon:@"sidebar.left" color:kTintBlue on:_mobileCfg.verticalToolbar tag:48 info:SDVL(@"Replaces the horizontal PC hotbar with a scrollable Mobile-style vertical toolbar that automatically avoids clock & touch buttons.", @"Thay thanh ngang PC bằng thanh item dọc cuộn mượt kiểu Mobile, tự căn giữa icon & tự né đồng hồ/nút bấm.")]];
+
         {
             UIStackView *sideRow = mkHStack(10);
-            [sideRow addArrangedSubview:mkSettingsIconBadge(@"rectangle.lefthalf.inset.filled", kTintIndigo, 28)];
-            [sideRow addArrangedSubview:mkLabel(@"Vị trí cạnh màn hình", 13.5, UIFontWeightMedium, kInkPrimary)];
+            [sideRow addArrangedSubview:mkAnimatedIconBadge(@"rectangle.lefthalf.inset.filled", kTintIndigo, 28, SDVIconAnimBreathe)];
+            [sideRow addArrangedSubview:mkLabel(SDVL(@"Screen Edge", @"Vị trí cạnh"), 13.5, UIFontWeightMedium, kInkPrimary)];
             [sideRow addArrangedSubview:[UIView new]];
-            UISegmentedControl *sideSeg = [[UISegmentedControl alloc] initWithItems:@[@"Cạnh trái", @"Cạnh phải"]];
+            UISegmentedControl *sideSeg = [[UISegmentedControl alloc] initWithItems:@[SDVL(@"Left", @"Trái"), SDVL(@"Right", @"Phải")]];
             sideSeg.selectedSegmentIndex = (_mobileCfg.toolbarSide == 1) ? 1 : 0;
             [sideSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [sideSeg addTarget:self action:@selector(toolbarSideChanged:) forControlEvents:UIControlEventValueChanged];
@@ -2861,13 +2990,12 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [tbRows addObject:sideRow];
         }
 
-        // Số cột hiển thị (1 / 2 / 3 cột)
         {
             UIStackView *colRow = mkHStack(10);
-            [colRow addArrangedSubview:mkSettingsIconBadge(@"square.grid.2x2.fill", kTintPurple, 28)];
-            [colRow addArrangedSubview:mkLabel(@"Số cột hiển thị", 13.5, UIFontWeightMedium, kInkPrimary)];
+            [colRow addArrangedSubview:mkAnimatedIconBadge(@"square.grid.2x2.fill", kTintPurple, 28, SDVIconAnimBreathe)];
+            [colRow addArrangedSubview:mkLabel(SDVL(@"Columns", @"Số cột"), 13.5, UIFontWeightMedium, kInkPrimary)];
             [colRow addArrangedSubview:[UIView new]];
-            UISegmentedControl *colSeg = [[UISegmentedControl alloc] initWithItems:@[@"1 cột", @"2 cột", @"3 cột"]];
+            UISegmentedControl *colSeg = [[UISegmentedControl alloc] initWithItems:@[@"1", @"2", @"3"]];
             colSeg.selectedSegmentIndex = MAX(0, MIN(2, _mobileCfg.toolbarColumns - 1));
             [colSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [colSeg addTarget:self action:@selector(toolbarColumnsChanged:) forControlEvents:UIControlEventValueChanged];
@@ -2875,72 +3003,66 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [tbRows addObject:colRow];
         }
 
-        // Số ô hiển thị mỗi cột (Tự động hoặc 4..12 ô)
         NSString *tbRowsTxt = (_mobileCfg.toolbarVisibleRows <= 0)
-            ? @"Tự động (tràn dọc)"
-            : [NSString stringWithFormat:@"%ld ô / cột", (long)_mobileCfg.toolbarVisibleRows];
+            ? SDVL(@"Auto", @"Tự động")
+            : [NSString stringWithFormat:@"%ld", (long)_mobileCfg.toolbarVisibleRows];
         float tbRowsVal = (_mobileCfg.toolbarVisibleRows <= 0) ? 3.0f : (float)_mobileCfg.toolbarVisibleRows;
-        [tbRows addObject:[self mkSliderRow:@"Số lượng item hiển thị / cột" min:3.0f max:12.0f val:tbRowsVal valText:tbRowsTxt tag:24]];
-        [tbRows addObject:[self mkSliderRow:@"Kích thước / Độ dày ô item" min:0.55f max:1.50f val:_mobileCfg.toolbarSize valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.toolbarSize * 100)] tag:22]];
-        [tbRows addObject:[self mkSliderRow:@"Độ trong suốt thanh item" min:0.20f max:1.00f val:_mobileCfg.toolbarOpacity valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.toolbarOpacity * 100)] tag:23]];
+        [tbRows addObject:[self mkSliderRow:SDVL(@"Visible Slots / Column", @"Số ô hiển thị / cột") min:3.0f max:12.0f val:tbRowsVal valText:tbRowsTxt tag:24 info:SDVL(@"Set how many inventory slots appear per column, or leave at Auto to fill screen height.", @"Chọn số ô hiển thị trên mỗi cột hoặc để Tự động tràn theo chiều cao màn hình.") icon:@"list.number" color:kTintBlue]];
+        [tbRows addObject:[self mkSliderRow:SDVL(@"Slot Size", @"Kích thước ô item") min:0.55f max:1.50f val:_mobileCfg.toolbarSize valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.toolbarSize * 100)] tag:22 info:nil icon:@"rectangle.resize" color:kTintIndigo]];
+        [tbRows addObject:[self mkSliderRow:SDVL(@"Toolbar Opacity", @"Độ mờ thanh item") min:0.20f max:1.00f val:_mobileCfg.toolbarOpacity valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.toolbarOpacity * 100)] tag:23 info:nil icon:@"circle.lefthalf.filled" color:kTintPurple]];
 
-        // Nút mở nhanh Edit Layout kéo vị trí & cỡ thanh item trực tiếp trên màn hình game
         {
-            UIStackView *edRow = mkHStack(10);
-            [edRow addArrangedSubview:mkSettingsIconBadge(@"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left", kTintBlue, 28)];
-            UIStackView *edTxt = mkVStack(1);
-            [edTxt addArrangedSubview:mkLabel(@"Chỉnh bố cục trực tiếp trên màn hình game", 13.5, UIFontWeightSemibold, kInkPrimary)];
-            [edTxt addArrangedSubview:mkLabel(@"Kéo thanh item sang trái/phải/lên/xuống & kéo góc + để đổi cỡ", 11.5, UIFontWeightRegular, kInkSecondary)];
-            SDVAppleButton *edBtn = mkIOSButton(@"Edit Layout", @"slider.horizontal.below.rectangle", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(8, 12, 8, 12));
+            UIStackView *edRow = mkHStack(8);
+            [edRow addArrangedSubview:mkAnimatedIconBadge(@"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left", kTintBlue, 28, SDVIconAnimBreathe)];
+            [edRow addArrangedSubview:mkLabel(SDVL(@"Drag & Resize Toolbar", @"Kéo & chỉnh cỡ trực tiếp"), 13.5, UIFontWeightMedium, kInkPrimary)];
+            [edRow addArrangedSubview:[UIView new]];
+            SDVAppleButton *edBtn = mkIOSButton(@"Edit Layout", @"slider.horizontal.below.rectangle", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
             [edBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [edBtn addTarget:self action:@selector(editToolbarLayoutTapped) forControlEvents:UIControlEventTouchUpInside];
-            [edRow addArrangedSubview:edTxt];
             [edRow addArrangedSubview:edBtn];
             [tbRows addObject:edRow];
         }
         [_pane addArrangedSubview:mkGroupedRows(tbRows, 48)];
-        [_pane addArrangedSubview:mkSectionFooter(@"Thanh item tự căn giữa icon, số lượng, sao chất lượng & thanh nước ở mọi kích thước. Tự động né đồng hồ & nút bấm dù đặt cạnh trái hay cạnh phải.")];
 
-        [_pane addArrangedSubview:mkSectionTitle(@"Thanh công cụ & Tiện ích HUD")];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"HUD & Utilities", @"Thanh tiện ích HUD"))];
         [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkSettingsSwitchRow:@"Hiện thanh tiện ích (BAG · MAP · QST · SAVE · KEY · EDIT · HIDE)" icon:@"rectangle.topthird.inset.filled" color:kTintGreen on:_mobileCfg.showTopUtility tag:34],
-            [self mkSettingsSwitchRow:@"Hiện nút thả biểu cảm mặt cười (Emote)" icon:@"face.smiling.fill" color:kTintOrange on:_mobileCfg.showEmoteButton tag:40],
-            [self mkSettingsSwitchRow:@"Hiện ô vuông đỏ chỉ mục tiêu công cụ (Tool Hit Box)" icon:@"viewfinder" color:kTintRed on:_mobileCfg.showToolHitLocation tag:53]
-        ], 48)];
-        [_pane addArrangedSubview:mkSectionFooter(@"Mẹo: Bấm nút HIDE trên thanh tiện ích để ẩn sạch toàn bộ nút trên màn hình — chạm đúp (2 lần nhanh) bất kỳ đâu để hiện lại.")];
-
-        [_pane addArrangedSubview:mkSectionTitle(@"Thao tác Menu & An toàn")];
-        [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkSettingsSwitchRow:@"Mua đồ kiểu Mobile & Kéo thả vật phẩm (Tủ đồ 1 chạm, gắn mồi/phao)" icon:@"cart.fill" color:kTintGreen on:_mobileCfg.mobileShopAndDrag tag:36],
-            [self mkSettingsSwitchRow:@"Chế tạo kiểu Mobile (chạm 1 mở bảng nguyên liệu & chọn số lượng)" icon:@"wrench.and.screwdriver.fill" color:kTintOrange on:_mobileCfg.safeCrafting tag:38],
-            [self mkSettingsSwitchRow:@"Mô tả đồ cố định + Chạm 2 lần chọn Hội thoại an toàn" icon:@"text.bubble.fill" color:kTintTeal on:_mobileCfg.safeDialogueAndTooltip tag:47],
-            [self mkSettingsSwitchRow:@"Tự bật bàn phím iOS khi chạm ô nhập chữ" icon:@"keyboard.chevron.compact.down" color:kTintTeal on:_mobileCfg.autoKeyboard tag:37]
+            [self mkSettingsSwitchRow:SDVL(@"Top Utility Bar", @"Thanh tiện ích trên cùng") icon:@"rectangle.topthird.inset.filled" color:kTintGreen on:_mobileCfg.showTopUtility tag:34 info:SDVL(@"Quick access pills for BAG, MAP, QST, SAVE, KEY, EDIT, and HIDE. Tip: tap HIDE to clear all buttons, double-tap anywhere to restore.", @"Thanh nút nhanh BAG · MAP · QST · SAVE · KEY · EDIT · HIDE. Bấm HIDE để ẩn sạch nút, chạm đúp bất kỳ đâu để hiện lại.")],
+            [self mkSettingsSwitchRow:SDVL(@"Emote Button", @"Nút biểu cảm (Emote)") icon:@"face.smiling.fill" color:kTintOrange on:_mobileCfg.showEmoteButton tag:40 info:SDVL(@"Shows a quick button to open the character emote wheel.", @"Hiện nút nhỏ mở nhanh bảng biểu cảm nhân vật.")],
+            [self mkSettingsSwitchRow:SDVL(@"Tool Hit Location Box", @"Ô đỏ chỉ mục tiêu công cụ") icon:@"viewfinder" color:kTintRed on:_mobileCfg.showToolHitLocation tag:53 info:SDVL(@"Highlights the exact ground tile your active tool will hit.", @"Hiển thị ô vuông đỏ đánh dấu chính xác ô đất công cụ sẽ tác động.")]
         ], 48)];
 
-        [_pane addArrangedSubview:mkSectionTitle(@"Tỉ lệ hiển thị & Tai thỏ (Dynamic Island)")];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Menus & Input", @"Thao tác Menu & Nhập liệu"))];
+        [_pane addArrangedSubview:mkGroupedRows(@[
+            [self mkSettingsSwitchRow:SDVL(@"Mobile Shop & Drag-Drop", @"Shop & Kéo-Thả kiểu Mobile") icon:@"cart.fill" color:kTintGreen on:_mobileCfg.mobileShopAndDrag tag:36 info:SDVL(@"Enables 1:1 shop scrolling, 1..999 quantity slider, smooth drag-and-drop in inventory/chests, and easy bait/tackle attachment.", @"Bật cuộn Shop 1:1, thanh số lượng 1..999, kéo thả mượt giữa Balô/Rương và gắn mồi/phao nhanh.")],
+            [self mkSettingsSwitchRow:SDVL(@"Mobile Crafting Panel", @"Chế tạo kiểu Mobile") icon:@"wrench.and.screwdriver.fill" color:kTintOrange on:_mobileCfg.safeCrafting tag:38 info:SDVL(@"Tap any recipe once to preview ingredients and pick quantity before crafting.", @"Chạm 1 lần vào công thức để xem nguyên liệu và chọn số lượng chế tạo an toàn.")],
+            [self mkSettingsSwitchRow:SDVL(@"Safe Dialogue & Tooltips", @"Hội thoại 2 chạm & Mô tả cố định") icon:@"text.bubble.fill" color:kTintTeal on:_mobileCfg.safeDialogueAndTooltip tag:47 info:SDVL(@"Pins item tooltips cleanly and requires a confirming second tap on dialogue choices so you never misclick.", @"Cố định khung mô tả vật phẩm và chọn hội thoại 2 chạm chống bấm nhầm câu trả lời.")],
+            [self mkSettingsSwitchRow:SDVL(@"Auto iOS Keyboard", @"Tự bật bàn phím iOS") icon:@"keyboard.chevron.compact.down" color:kTintTeal on:_mobileCfg.autoKeyboard tag:37 info:SDVL(@"Automatically pops up the native iOS keyboard whenever a text input box is tapped.", @"Tự động bật bàn phím iOS gốc mỗi khi chạm vào ô đặt tên hoặc tìm kiếm.")]
+        ], 48)];
+
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Display & Safe Area", @"Hiển thị & Vùng an toàn"))];
         NSString *uiScTxt = (_mobileCfg.uiScaleOverride >= 0.73f)
             ? [NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.uiScaleOverride * 100)]
-            : @"Mặc định";
+            : SDVL(@"Default", @"Mặc định");
         float uiScVal = (_mobileCfg.uiScaleOverride >= 0.73f) ? _mobileCfg.uiScaleOverride : 0.70f;
         NSString *safePadTxt = (_mobileCfg.safePaddingPx < 0)
-            ? @"Tự động"
+            ? SDVL(@"Auto", @"Tự động")
             : [NSString stringWithFormat:@"%ld px", (long)_mobileCfg.safePaddingPx];
         float safePadVal = (_mobileCfg.safePaddingPx < 0) ? -4.0f : (float)_mobileCfg.safePaddingPx;
         [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkSliderRow:@"Đệm lề né Tai thỏ / Dynamic Island" min:-4.0f max:80.0f val:safePadVal valText:safePadTxt tag:19],
-            [self mkSliderRow:@"Cỡ chữ & Menu PC / Mod (UI Scale)" min:0.70f max:1.50f val:uiScVal valText:uiScTxt tag:18]
+            [self mkSliderRow:SDVL(@"Dynamic Island / Notch Padding", @"Đệm lề Tai thỏ / Dynamic Island") min:-4.0f max:80.0f val:safePadVal valText:safePadTxt tag:19 info:SDVL(@"Extra horizontal inset so HUD elements stay clear of the Dynamic Island or notch.", @"Khoảng đệm ngang đẩy giao diện tránh khu vực Tai thỏ / Dynamic Island.") icon:@"iphone.gen3" color:kTintIndigo],
+            [self mkSliderRow:SDVL(@"Game & Mod UI Scale", @"Tỉ lệ Menu PC / Mod") min:0.70f max:1.50f val:uiScVal valText:uiScTxt tag:18 info:SDVL(@"Overrides Stardew Valley's built-in UI zoom scale for PC menus and mods.", @"Tùy chỉnh phóng to/thu nhỏ các cửa sổ Menu PC và giao diện Mod.") icon:@"textformat.size" color:kTintBlue]
         ], 14)];
 
     } else if (_ctrlSectionTab == 2) {
-        // ==================== TAB 2: PHÍM PC TÙY CHỌN (56 PHÍM + TỰ GẮN PHÍM MOD) ====================
+        // ==================== SUBTAB 2: PC HOTKEYS ====================
         NSArray<NSDictionary *> *detectedModKeys = [self detectInstalledModHotkeys];
         if (detectedModKeys.count > 0) {
-            [_pane addArrangedSubview:mkSectionTitle(@"Tự động nhận diện Phím tắt Mod đã cài")];
+            [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Detected Mod Hotkeys", @"Phím tắt Mod tự nhận diện"))];
             UIStackView *smBox = mkVStack(8);
             UIStackView *smHdr = mkHStack(10);
-            [smHdr addArrangedSubview:mkSettingsIconBadge(@"wand.and.stars", kTintGreen, 30)];
+            [smHdr addArrangedSubview:mkAnimatedIconBadge(@"wand.and.stars", kTintGreen, 30, SDVIconAnimSparkle)];
             UIStackView *smTxt = mkVStack(1.5);
-            [smTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Phát hiện %lu phím tắt từ Mod đang bật", (unsigned long)detectedModKeys.count], 14, UIFontWeightSemibold, kInkPrimary)];
+            [smTxt addArrangedSubview:mkLabel([NSString stringWithFormat:SDVL(@"Found %lu mod hotkeys", @"Phát hiện %lu phím tắt Mod"), (unsigned long)detectedModKeys.count], 14, UIFontWeightSemibold, kInkPrimary)];
             NSMutableArray<NSString *> *summaryParts = [NSMutableArray array];
             NSUInteger missingCnt = 0;
             for (NSDictionary *mk in detectedModKeys) {
@@ -2953,27 +3075,30 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [smBox addArrangedSubview:smHdr];
 
             if (missingCnt > 0) {
-                SDVAppleButton *autoBtn = mkIOSButton([NSString stringWithFormat:@"⚡ Tự gắn %lu phím tắt còn thiếu lên màn hình", (unsigned long)missingCnt], @"bolt.badge.checkmark.fill", kTintGreen, UIColor.whiteColor, 13, UIEdgeInsetsMake(9, 12, 9, 12));
+                SDVAppleButton *autoBtn = mkIOSButton([NSString stringWithFormat:SDVL(@"Auto-Bind %lu Missing Keys", @"Tự gắn %lu phím còn thiếu"), (unsigned long)missingCnt], @"bolt.badge.checkmark.fill", kTintGreen, UIColor.whiteColor, 13, UIEdgeInsetsMake(9, 12, 9, 12));
                 [autoBtn addTarget:self action:@selector(autoBindModHotkeysTapped) forControlEvents:UIControlEventTouchUpInside];
                 [smBox addArrangedSubview:autoBtn];
             } else {
-                [smBox addArrangedSubview:mkLabel(@"✓ Toàn bộ phím tắt của các Mod trên đã có sẵn trên màn hình!", 12, UIFontWeightSemibold, kTintGreen)];
+                [smBox addArrangedSubview:mkLabel(SDVL(@"✓ All detected mod hotkeys are already bound.", @"✓ Tất cả phím tắt Mod đã được gắn sẵn."), 12, UIFontWeightSemibold, kTintGreen)];
             }
             [_pane addArrangedSubview:mkGroupedCard(smBox, UIEdgeInsetsMake(11, 14, 11, 14))];
         }
 
-        [_pane addArrangedSubview:mkSectionTitle(@"Nút phím máy tính tùy chọn (PC Keys)")];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Custom On-Screen PC Keys", @"Nút phím máy tính tùy chọn"))];
         {
             NSMutableArray<UIView *> *ckRows = [NSMutableArray array];
-            UIStackView *addRow = mkHStack(10);
-            [addRow addArrangedSubview:mkSettingsIconBadge(@"keyboard.fill", kTintPurple, 28)];
-            UIStackView *addTxt = mkVStack(1);
-            [addTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Nút phím PC trên màn hình (%lu/16)", (unsigned long)_mobileCfg.customKeys.count], 13.5, UIFontWeightSemibold, kInkPrimary)];
-            [addTxt addArrangedSubview:mkLabel(@"Chạm phím bên dưới để thêm ngay · Bấm Edit Layout để kéo vị trí & cỡ", 11.5, UIFontWeightRegular, kInkSecondary)];
-            SDVAppleButton *editBtn = mkIOSButton(@"Edit Layout", @"slider.horizontal.below.rectangle", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(8, 11, 8, 11));
+            UIStackView *addRow = mkHStack(8);
+            [addRow addArrangedSubview:mkAnimatedIconBadge(@"keyboard.fill", kTintPurple, 28, SDVIconAnimBreathe)];
+            [addRow addArrangedSubview:mkLabel([NSString stringWithFormat:SDVL(@"On-Screen Keys (%lu/16)", @"Phím trên màn hình (%lu/16)"), (unsigned long)_mobileCfg.customKeys.count], 13.5, UIFontWeightSemibold, kInkPrimary)];
+            [addRow addArrangedSubview:mkFeatureInfoButton(
+                SDVL(@"Custom PC Keys", @"Phím tắt PC trên màn hình"),
+                SDVL(@"Tap any key below (purple row = most popular mod hotkeys) to add a floating touch button, then tap Edit Layout to position or resize it.",
+                     @"Chạm phím bên dưới (hàng tím là các phím Mod hay dùng nhất) để thêm nút nổi lên màn hình, sau đó bấm Edit Layout để kéo vị trí & kích thước."),
+                @"keyboard.fill", kTintPurple)];
+            [addRow addArrangedSubview:[UIView new]];
+            SDVAppleButton *editBtn = mkIOSButton(@"Edit Layout", @"slider.horizontal.below.rectangle", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
             [editBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
             [editBtn addTarget:self action:@selector(enterMobileEditLayoutTapped) forControlEvents:UIControlEventTouchUpInside];
-            [addRow addArrangedSubview:addTxt];
             [addRow addArrangedSubview:editBtn];
             [ckRows addObject:addRow];
 
@@ -2999,8 +3124,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
                     @{@"l": @"RT",   @"k": @39}
                 ];
             }
-            UIStackView *gridBox = mkVStack(6);
-            [gridBox addArrangedSubview:mkLabel(@"Hàng tím là các phím Mod PC thông dụng nhất (nhấn 1 chạm để thêm):", 11.5, UIFontWeightMedium, kInkSecondary)];
+            UIStackView *gridBox = mkVStack(5);
             NSInteger cols = 8;
             NSInteger total = (NSInteger)kAllPcKeys.count;
             for (NSInteger r = 0; r < (total + cols - 1) / cols; r++) {
@@ -3029,17 +3153,17 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             [_pane addArrangedSubview:mkGroupedRows(ckRows, 14)];
 
             if (_mobileCfg.customKeys.count > 0) {
-                [_pane addArrangedSubview:mkSectionTitle(@"Danh sách phím đang hiện trên màn hình")];
+                [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Active Keys", @"Phím đang hiển thị"))];
                 NSMutableArray<UIView *> *activeKeys = [NSMutableArray array];
                 for (SDVCustomKeyEntry *ce in _mobileCfg.customKeys) {
                     UIStackView *kr = mkHStack(10);
                     [kr addArrangedSubview:mkBadgePill(ce.label ?: @"KEY", [kTintPurple colorWithAlphaComponent:0.16], kTintPurple, 12)];
                     UIStackView *kt = mkVStack(1);
-                    [kt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Phím %@ (KeyCode %ld)", ce.label, (long)ce.keyCode], 13, UIFontWeightSemibold, kInkPrimary)];
-                    [kt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Vị trí %.0f%%, %.0f%% · Cỡ %.0f%% × %.0f%%", ce.x * 100, ce.y * 100, ce.w * 100, ce.h * 100], 11.5, UIFontWeightRegular, kInkSecondary)];
+                    [kt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ (Key %ld)", ce.label, (long)ce.keyCode], 13, UIFontWeightSemibold, kInkPrimary)];
+                    [kt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%.0f%%, %.0f%% · %.0f%% × %.0f%%", ce.x * 100, ce.y * 100, ce.w * 100, ce.h * 100], 11.5, UIFontWeightRegular, kInkSecondary)];
                     [kr addArrangedSubview:kt];
                     [kr addArrangedSubview:[UIView new]];
-                    SDVAppleButton *delBtn = mkIOSButton(@"Xóa", @"trash", [kTintRed colorWithAlphaComponent:0.14], kTintRed, 12, UIEdgeInsetsMake(6, 10, 6, 10));
+                    SDVAppleButton *delBtn = mkIOSButton(@"", @"trash", [kTintRed colorWithAlphaComponent:0.14], kTintRed, 12, UIEdgeInsetsMake(6, 9, 6, 9));
                     delBtn.tag = 5000 + ce.keyId;
                     [delBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
                     [delBtn addTarget:self action:@selector(deleteCustomPcKeyTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -3050,13 +3174,18 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             }
         }
     } else {
-        // ==================== TAB 3: HIỆU NĂNG, BỘ NHỚ RAM, ÂM THANH & PIN ====================
-        [_pane addArrangedSubview:mkSectionTitle(@"Bộ nhớ RAM & Tối ưu 4 lớp")];
+        // ==================== SUBTAB 3: ENGINE, RAM, FPS, AUDIO & LANGUAGE ====================
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Memory & 4-Layer RAM Shield", @"Bộ nhớ RAM & Tối ưu 4 lớp"))];
 
         UIStackView *ramRow = mkVStack(7);
-        UIStackView *ramHdr = mkHStack(8);
-        [ramHdr addArrangedSubview:mkSettingsIconBadge(@"memorychip.fill", kTintPurple, 28)];
-        [ramHdr addArrangedSubview:mkLabel(@"Bộ nhớ RAM", 14, UIFontWeightSemibold, kInkPrimary)];
+        UIStackView *ramHdr = mkHStack(6);
+        [ramHdr addArrangedSubview:mkAnimatedIconBadge(@"memorychip.fill", kTintPurple, 28, SDVIconAnimPulse)];
+        [ramHdr addArrangedSubview:mkLabel(SDVL(@"RAM Usage", @"Bộ nhớ RAM"), 14, UIFontWeightSemibold, kInkPrimary)];
+        [ramHdr addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"4-Layer RAM Optimizer", @"Tối ưu RAM 4 lớp"),
+            SDVL(@"Monitors live iOS Jetsam headroom, evicts unused map tilesheets & VRAM between warps, and triggers compacting GC before memory spikes.",
+                 @"Theo dõi trực tiếp giới hạn Jetsam iOS, tự giải phóng VRAM/tilesheet map cũ khi chuyển khu vực và dọn nén bộ nhớ trước khi tràn RAM."),
+            @"memorychip.fill", kTintPurple)];
         [ramHdr addArrangedSubview:[UIView new]];
         _ramHeadlineLbl = mkLabel(@"-- MB", 13.5, UIFontWeightSemibold, kTintGreen);
         _ramHeadlineLbl.font = iosMonoDigits(13.5, UIFontWeightSemibold);
@@ -3083,51 +3212,46 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         ]];
         [ramRow addArrangedSubview:_ramBarTrack];
 
-        _ramDetailLbl = mkLabel(@"Đang đọc bộ nhớ…", 12, UIFontWeightRegular, kInkSecondary);
+        _ramDetailLbl = mkLabel(SDVL(@"Sampling memory…", @"Đang đọc bộ nhớ…"), 12, UIFontWeightRegular, kInkSecondary);
         _ramDetailLbl.font = iosMonoDigits(12, UIFontWeightRegular);
         [ramRow addArrangedSubview:_ramDetailLbl];
 
-        UIStackView *resRow = mkHStack(10);
-        [resRow addArrangedSubview:mkSettingsIconBadge(@"display", kTintIndigo, 28)];
-        UIStackView *resTxt = mkVStack(1);
-        [resTxt addArrangedSubview:mkLabel(@"Độ phân giải & GC RAM động", 13.5, UIFontWeightRegular, kInkPrimary)];
-        [resTxt addArrangedSubview:mkLabel(@"Tự động theo màn hình + RAM thực máy (384M ≤4GB · 640M ≥6GB)", 11.5, UIFontWeightRegular, kInkSecondary)];
-        [resRow addArrangedSubview:resTxt];
-        [resRow addArrangedSubview:[UIView new]];
-        [resRow addArrangedSubview:mkBadgePill(@"Tự động", [kTintGreen colorWithAlphaComponent:0.14], kTintGreen, 11.5)];
-
-        UIView *alertSwRow = [self mkSettingsSwitchRow:@"Cảnh báo lưu game khi RAM đạt 85% / 90%" icon:@"exclamationmark.shield.fill" color:kTintRed on:SDVRamMonitor.shared.ramAlertEnabled tag:22];
-        UIView *hudSwRow = [self mkSettingsSwitchRow:@"Thanh đo RAM & FPS nổi" icon:@"gauge.medium" color:kTintGreen on:SDVRamMonitor.shared.hudEnabled tag:20];
-        UIView *logSwRow = [self mkSettingsSwitchRow:@"Giảm ghi log TRACE thừa" icon:@"doc.text.magnifyingglass" color:kTintOrange on:[SDVRamMonitor.shared trimLogsEnabledForDocs:_root.path] tag:21];
+        UIView *alertSwRow = [self mkSettingsSwitchRow:SDVL(@"RAM Save Warning (85% / 90%)", @"Cảnh báo lưu khi RAM 85% / 90%") icon:@"exclamationmark.shield.fill" color:kTintRed on:SDVRamMonitor.shared.ramAlertEnabled tag:22 info:SDVL(@"Displays a non-intrusive warning banner when RAM approaches the iOS Jetsam limit so you can sleep or QuickSave safely.", @"Hiện cảnh báo nổi khi RAM tiệm cận giới hạn iOS Jetsam để bạn kịp lưu game an toàn.")];
+        UIView *hudSwRow = [self mkSettingsSwitchRow:SDVL(@"Floating RAM & FPS HUD", @"Thanh đo RAM & FPS nổi") icon:@"gauge.medium" color:kTintGreen on:SDVRamMonitor.shared.hudEnabled tag:20 info:SDVL(@"Shows a compact draggable live RAM & FPS counter on screen during gameplay.", @"Hiện thanh nổi theo dõi RAM & FPS trực tiếp trên màn hình (có thể kéo di chuyển). ")];
+        UIView *logSwRow = [self mkSettingsSwitchRow:SDVL(@"Trim Verbose TRACE Logs", @"Lọc bớt log TRACE thừa") icon:@"doc.text.magnifyingglass" color:kTintOrange on:[SDVRamMonitor.shared trimLogsEnabledForDocs:_root.path] tag:21 info:SDVL(@"Reduces noisy TRACE disk writes in engine-latest.log for lower I/O and faster gameplay.", @"Bỏ bớt dòng TRACE thừa khi ghi engine-latest.log giúp giảm ghi ổ đĩa và mượt hơn.")];
 
         UIStackView *ramBtns = mkHStack(8);
-        SDVAppleButton *gcBtn = mkIOSButton(@"Dọn RAM ngay", @"sparkles", [kTintBlue colorWithAlphaComponent:0.14], kTintBlue, 13, UIEdgeInsetsMake(8, 12, 8, 12));
+        SDVAppleButton *gcBtn = mkIOSButton(SDVL(@"Clean RAM", @"Dọn RAM ngay"), @"sparkles", [kTintBlue colorWithAlphaComponent:0.14], kTintBlue, 13, UIEdgeInsetsMake(8, 12, 8, 12));
         [gcBtn addTarget:self action:@selector(forceGcNowTapped) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *rstPeak = mkIOSButton(@"Đặt lại Peak", @"arrow.counterclockwise", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(8, 10, 8, 10));
+        SDVAppleButton *rstPeak = mkIOSButton(SDVL(@"Reset Peak", @"Đặt lại Peak"), @"arrow.counterclockwise", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(8, 10, 8, 10));
         [rstPeak addTarget:self action:@selector(resetRamPeakTapped) forControlEvents:UIControlEventTouchUpInside];
-        SDVAppleButton *rstPos = mkIOSButton(@"Về góc trên", @"arrow.up.to.line", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(8, 10, 8, 10));
+        SDVAppleButton *rstPos = mkIOSButton(SDVL(@"Center HUD", @"Về góc trên"), @"arrow.up.to.line", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(8, 10, 8, 10));
         [rstPos addTarget:self action:@selector(resetRamHudPosTapped) forControlEvents:UIControlEventTouchUpInside];
         [ramBtns addArrangedSubview:gcBtn];
         [ramBtns addArrangedSubview:rstPeak];
         [ramBtns addArrangedSubview:rstPos];
         [ramBtns addArrangedSubview:[UIView new]];
 
-        [_pane addArrangedSubview:mkGroupedRows(@[ramRow, resRow, alertSwRow, hudSwRow, logSwRow, ramBtns], 52)];
+        [_pane addArrangedSubview:mkGroupedRows(@[ramRow, alertSwRow, hudSwRow, logSwRow, ramBtns], 52)];
         [self refreshRamCardNow];
         __weak typeof(self) weakSelf = self;
         _ramUiTimer = [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) {
+            (void)t;
             [weakSelf refreshRamCardNow];
         }];
 
-        // Card 2: FPS, Thời tiết & Pin
-        [_pane addArrangedSubview:mkSectionTitle(@"FPS, Thời tiết & Pin")];
+        // Card 2: Performance & Visuals
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Performance & Visuals", @"Hiệu năng & Đồ họa"))];
         UIStackView *fpsRow = mkVStack(6);
-        UIStackView *fpsTop = mkHStack(10);
-        [fpsTop addArrangedSubview:mkSettingsIconBadge(@"battery.75", kTintGreen, 28)];
-        UIStackView *fpsTxt = mkVStack(1);
-        [fpsTxt addArrangedSubview:mkLabel(@"Tiết kiệm pin / Giảm nóng máy (Giới hạn FPS)", 13.5, UIFontWeightRegular, kInkPrimary)];
-        [fpsTxt addArrangedSubview:mkLabel(@"Logic game vẫn chuẩn 60Hz · tự lên 60 FPS khi câu cá / minigame", 11.5, UIFontWeightRegular, kInkSecondary)];
-        [fpsTop addArrangedSubview:fpsTxt];
+        UIStackView *fpsTop = mkHStack(8);
+        [fpsTop addArrangedSubview:mkAnimatedIconBadge(@"battery.75", kTintGreen, 28, SDVIconAnimSweep)];
+        [fpsTop addArrangedSubview:mkLabel(SDVL(@"Frame Rate Limit", @"Giới hạn FPS (Pin / Nhiệt)"), 13.5, UIFontWeightRegular, kInkPrimary)];
+        [fpsTop addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Battery Saver FPS Limit", @"Giới hạn FPS tiết kiệm pin"),
+            SDVL(@"Caps rendering to 45 or 30 FPS to keep your device cool while keeping simulation at full 60Hz — automatically boosts to 60 FPS during fishing and minigames.",
+                 @"Giới hạn khung hình 45 hoặc 30 FPS giúp máy mát và bền pin hơn trong khi logic game vẫn 60Hz — tự tăng lên 60 FPS khi câu cá hoặc chơi minigame."),
+            @"battery.75", kTintGreen)];
+        [fpsTop addArrangedSubview:[UIView new]];
         [fpsRow addArrangedSubview:fpsTop];
         UISegmentedControl *fpsSeg = [[UISegmentedControl alloc] initWithItems:@[@"60 FPS", @"45 FPS", @"30 FPS"]];
         NSInteger fpsIdx = (_mobileCfg.batterySaverFpsMode == 2) ? 1 : ((_mobileCfg.batterySaverFpsMode == 1) ? 2 : 0);
@@ -3136,36 +3260,58 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [fpsRow addArrangedSubview:fpsSeg];
 
         UIStackView *menuFpsRow = mkVStack(6);
-        UIStackView *menuFpsTop = mkHStack(10);
-        [menuFpsTop addArrangedSubview:mkSettingsIconBadge(@"speedometer", kTintBlue, 28)];
-        UIStackView *menuFpsTxt = mkVStack(1);
-        [menuFpsTxt addArrangedSubview:mkLabel(@"FPS trong Menu game (Balo, Rương, Shop)", 13.5, UIFontWeightRegular, kInkPrimary)];
-        [menuFpsTxt addArrangedSubview:mkLabel(@"60 FPS giúp kéo đồ Balo & cuộn Shop mượt · 30 FPS mát máy, tiết kiệm pin hơn", 11.5, UIFontWeightRegular, kInkSecondary)];
-        [menuFpsTop addArrangedSubview:menuFpsTxt];
+        UIStackView *menuFpsTop = mkHStack(8);
+        [menuFpsTop addArrangedSubview:mkAnimatedIconBadge(@"speedometer", kTintBlue, 28, SDVIconAnimSweep)];
+        [menuFpsTop addArrangedSubview:mkLabel(SDVL(@"In-Game Menu FPS", @"FPS trong Menu game"), 13.5, UIFontWeightRegular, kInkPrimary)];
+        [menuFpsTop addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"In-Game Menu FPS", @"FPS trong Balô, Rương & Shop"),
+            SDVL(@"Choose 60 FPS for buttery drag-and-drop & scrolling inside inventory, chests, and shops, or 30 FPS to save battery.",
+                 @"Chọn 60 FPS để kéo thả Balô và cuộn Shop siêu mượt, hoặc 30 FPS để tiết kiệm pin hơn."),
+            @"speedometer", kTintBlue)];
+        [menuFpsTop addArrangedSubview:[UIView new]];
         [menuFpsRow addArrangedSubview:menuFpsTop];
-        UISegmentedControl *menuFpsSeg = [[UISegmentedControl alloc] initWithItems:@[@"60 FPS (Mượt)", @"30 FPS (Tiết kiệm)"]];
+        UISegmentedControl *menuFpsSeg = [[UISegmentedControl alloc] initWithItems:@[SDVL(@"60 FPS (Smooth)", @"60 FPS (Mượt)"), SDVL(@"30 FPS (Eco)", @"30 FPS (Tiết kiệm)")]];
         menuFpsSeg.selectedSegmentIndex = _mobileCfg.menuFps30 ? 1 : 0;
         [menuFpsSeg addTarget:self action:@selector(menuFpsChanged:) forControlEvents:UIControlEventValueChanged];
         [menuFpsRow addArrangedSubview:menuFpsSeg];
 
         [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkSettingsSwitchRow:@"Giảm hạt thời tiết thừa (giữ mượt FPS lúc mưa/bão)" icon:@"cloud.rain.fill" color:kTintTeal on:_mobileCfg.reduceWeather tag:39],
+            [self mkSettingsSwitchRow:SDVL(@"Reduce Weather Particles", @"Giảm hạt thời tiết thừa") icon:@"cloud.rain.fill" color:kTintTeal on:_mobileCfg.reduceWeather tag:39 info:SDVL(@"Thins out heavy rain/snow/petal particles to keep frame rates steady during storms.", @"Giảm mật độ hạt mưa/tuyết/cánh hoa thừa giúp giữ FPS ổn định khi mưa bão.")],
             fpsRow,
             menuFpsRow,
-            [self mkSettingsSwitchRow:@"Hiệu ứng nền động Cực Quang (Aurora) trong Mod Garden" icon:@"sparkles" color:kTintPurple on:_mobileCfg.auroraBackdrop tag:55]
+            [self mkSettingsSwitchRow:SDVL(@"Aurora Backdrop", @"Nền động Cực Quang (Aurora)") icon:@"sparkles" color:kTintPurple on:_mobileCfg.auroraBackdrop tag:55 info:SDVL(@"Toggles the live GPU Aurora background inside Mod Garden.", @"Bật hoặc tắt hiệu ứng nền động Cực Quang (Aurora) bên trong Mod Garden.")]
         ], 48)];
 
-        // Card 3: Lưu tự động, Tạm dừng & Âm thanh
-        [_pane addArrangedSubview:mkSectionTitle(@"Hệ thống, Lưu tự động & Âm thanh")];
+        // Card 3: System, Audio & Language
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"System, Audio & Language", @"Hệ thống, Âm thanh & Ngôn ngữ"))];
+
+        UIStackView *langRow = mkHStack(8);
+        [langRow addArrangedSubview:mkAnimatedIconBadge(@"globe", kTintBlue, 28, SDVIconAnimPulse)];
+        [langRow addArrangedSubview:mkLabel(SDVL(@"Language", @"Ngôn ngữ"), 13.5, UIFontWeightRegular, kInkPrimary)];
+        [langRow addArrangedSubview:[UIView new]];
+        UISegmentedControl *langSeg = [[UISegmentedControl alloc] initWithItems:@[@"English", @"Tiếng Việt"]];
+        langSeg.selectedSegmentIndex = sdvIsVietnamese() ? 1 : 0;
+        [langSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [langSeg addTarget:self action:@selector(languageSegChanged:) forControlEvents:UIControlEventValueChanged];
+        [langRow addArrangedSubview:langSeg];
+
         UIStackView *asRow = mkVStack(6);
-        UIStackView *asTop = mkHStack(10);
-        [asTop addArrangedSubview:mkSettingsIconBadge(@"clock.arrow.circlepath", kTintTeal, 28)];
-        UIStackView *asTxt = mkVStack(1);
-        [asTxt addArrangedSubview:mkLabel(@"Tự động lưu định kỳ (slot [AUTO])", 13.5, UIFontWeightRegular, kInkPrimary)];
-        [asTxt addArrangedSubview:mkLabel(@"Chỉ lưu khi đứng yên ngoài mỏ/hang để không khựng khi đánh quái", 11.5, UIFontWeightRegular, kInkSecondary)];
-        [asTop addArrangedSubview:asTxt];
+        UIStackView *asTop = mkHStack(8);
+        [asTop addArrangedSubview:mkAnimatedIconBadge(@"clock.arrow.circlepath", kTintTeal, 28, SDVIconAnimSweep)];
+        [asTop addArrangedSubview:mkLabel(SDVL(@"Auto-Save ([AUTO] Slot)", @"Tự động lưu ([AUTO])"), 13.5, UIFontWeightRegular, kInkPrimary)];
+        [asTop addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Periodic Auto-Save", @"Tự động lưu định kỳ"),
+            SDVL(@"Saves safely to the [AUTO] QuickSave slot only while standing idle outside mines/caves so combat never stutters.",
+                 @"Tự động lưu vào ô [AUTO] chỉ khi đứng yên ngoài hầm mỏ/hang động để không bao giờ khựng lúc chiến đấu."),
+            @"clock.arrow.circlepath", kTintTeal)];
+        [asTop addArrangedSubview:[UIView new]];
         [asRow addArrangedSubview:asTop];
-        UISegmentedControl *asSeg = [[UISegmentedControl alloc] initWithItems:@[@"Tắt", @"3 phút", @"5 phút", @"10 phút"]];
+        UISegmentedControl *asSeg = [[UISegmentedControl alloc] initWithItems:@[
+            SDVL(@"Off", @"Tắt"),
+            SDVL(@"3 min", @"3 phút"),
+            SDVL(@"5 min", @"5 phút"),
+            SDVL(@"10 min", @"10 phút")
+        ]];
         NSInteger asIdx = 0;
         if (_mobileCfg.autoSaveMinutes == 3) asIdx = 1;
         else if (_mobileCfg.autoSaveMinutes == 5) asIdx = 2;
@@ -3175,10 +3321,11 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [asRow addArrangedSubview:asSeg];
 
         [_pane addArrangedSubview:mkGroupedRows(@[
+            langRow,
             asRow,
-            [self mkSettingsSwitchRow:@"Tự tạm dừng game khi vuốt Thông báo / chuyển app" icon:@"pause.circle.fill" color:kTintIndigo on:_mobileCfg.autoPauseOnBackground tag:45],
-            [self mkSettingsSwitchRow:@"Rung nhẹ Haptic khi cá cắn câu" icon:@"waveform.path" color:kTintBlue on:_mobileCfg.fishingHaptic tag:46],
-            [self mkSettingsSwitchRow:@"Tôn trọng nút gạt im lặng iPhone (tắt tiếng khi gạt)" icon:@"bell.slash.fill" color:kTintOrange on:_mobileCfg.respectMuteSwitch tag:52]
+            [self mkSettingsSwitchRow:SDVL(@"Auto-Pause on Background", @"Tự tạm dừng khi chuyển app") icon:@"pause.circle.fill" color:kTintIndigo on:_mobileCfg.autoPauseOnBackground tag:45 info:SDVL(@"Automatically pauses single-player time when switching apps or pulling down Notification Center.", @"Tự tạm dừng thời gian khi vuốt thanh Thông báo hoặc chuyển sang ứng dụng khác (Chơi đơn).")],
+            [self mkSettingsSwitchRow:SDVL(@"Fishing Bite Haptics", @"Rung Haptic khi cá cắn câu") icon:@"waveform.path" color:kTintBlue on:_mobileCfg.fishingHaptic tag:46 info:SDVL(@"Triggers a crisp haptic pulse the instant a fish bites your bobber.", @"Rung phản hồi nhẹ tức thì ngay khi cá cắn phao câu.")],
+            [self mkSettingsSwitchRow:SDVL(@"Respect Mute Switch", @"Tôn trọng nút gạt im lặng") icon:@"bell.slash.fill" color:kTintOrange on:_mobileCfg.respectMuteSwitch tag:52 info:SDVL(@"Silences game audio when your iPhone's hardware Silent switch is toggled on.", @"Tự động tắt tiếng game khi bạn gạt nút im lặng trên thân iPhone.")]
         ], 48)];
     }
 }
@@ -3214,24 +3361,24 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         @17: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.buttonScale : 1.0f) * 100)],
         @18: (_mobileCfg && _mobileCfg.uiScaleOverride >= 0.73f)
             ? [NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.uiScaleOverride * 100)]
-            : @"Mặc định",
+            : SDVL(@"Default", @"Mặc định"),
         @19: (!_mobileCfg || _mobileCfg.safePaddingPx < 0)
-            ? @"Tự động"
+            ? SDVL(@"Auto", @"Tự động")
             : [NSString stringWithFormat:@"%ld px", (long)_mobileCfg.safePaddingPx],
         @20: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.pixelOpacity : 1.0f) * 100)],
         @21: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.joyDeadzone : 0.11f) * 100)],
         @22: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.toolbarSize : 1.00f) * 100)],
         @23: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.toolbarOpacity : 0.90f) * 100)],
         @24: (!_mobileCfg || _mobileCfg.toolbarVisibleRows <= 0)
-            ? @"Tự động (tràn dọc)"
-            : [NSString stringWithFormat:@"%ld ô / cột", (long)_mobileCfg.toolbarVisibleRows]
+            ? SDVL(@"Auto", @"Tự động")
+            : [NSString stringWithFormat:@"%ld", (long)_mobileCfg.toolbarVisibleRows]
     };
     for (NSNumber *k in txt) {
         UILabel *l = _sliderLabels[k];
         if (l) l.text = txt[k];
     }
     if (_lblPreviewMeta) {
-        _lblPreviewMeta.text = [NSString stringWithFormat:@"%d%% · Rõ %d%% · L%d T%d",
+        _lblPreviewMeta.text = [NSString stringWithFormat:SDVL(@"%d%% · Opacity %d%% · L%d T%d", @"%d%% · Rõ %d%% · L%d T%d"),
             (int)roundf(_uiCfg.menuBarScale * 100), (int)roundf(_uiCfg.menuBarOpacity * 100),
             (int)roundf(_uiCfg.menuBarLeftX), (int)roundf(_uiCfg.menuBarTopY)];
     }
@@ -3472,14 +3619,14 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     if (keyCode <= 0) return;
     _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
     if (_mobileCfg.customKeys.count >= 16) {
-        _message = @"Đã đạt tối đa 16 nút phím PC tùy chọn.";
+        _message = SDVL(@"Maximum of 16 custom PC keys reached.", @"Đã đạt tối đa 16 nút phím PC.");
         _messageIsError = YES;
         [self renderAll:NO];
         return;
     }
     [_mobileCfg addCustomKeyLabel:label keyCode:keyCode];
     [_mobileCfg saveToDocuments:_root.path];
-    _message = [NSString stringWithFormat:@"Đã thêm nút [%@] lên màn hình! Bấm Edit Layout để kéo vị trí & chỉnh kích thước.", label];
+    _message = [NSString stringWithFormat:SDVL(@"Added [%@] key! Use Edit Layout to move or resize it.", @"Đã thêm nút [%@]! Bấm Edit Layout để chỉnh vị trí & cỡ."), label];
     _messageIsError = NO;
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self renderAll:NO];
@@ -3629,11 +3776,11 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     }
     if (added > 0) {
         [_mobileCfg saveToDocuments:_root.path];
-        _message = [NSString stringWithFormat:@"⚡ Đã tự gắn %lu phím tắt Mod (%@) lên màn hình! Bấm Edit Layout nếu muốn dời vị trí.", (unsigned long)added, [addedLabels componentsJoinedByString:@", "]];
+        _message = [NSString stringWithFormat:SDVL(@"Bound %lu mod hotkeys (%@)! Use Edit Layout to reposition.", @"Đã gắn %lu phím tắt Mod (%@)! Bấm Edit Layout nếu muốn dời vị trí."), (unsigned long)added, [addedLabels componentsJoinedByString:@", "]];
         _messageIsError = NO;
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
     } else {
-        _message = (_mobileCfg.customKeys.count >= 16) ? @"Đã đầy tối đa 16 nút phím PC trên màn hình." : @"Tất cả phím tắt Mod đã có sẵn trên màn hình.";
+        _message = (_mobileCfg.customKeys.count >= 16) ? SDVL(@"Maximum of 16 custom PC keys reached.", @"Đã đầy tối đa 16 nút phím PC.") : SDVL(@"All detected mod hotkeys are already bound.", @"Tất cả phím tắt Mod đã có sẵn trên màn hình.");
         _messageIsError = (_mobileCfg.customKeys.count >= 16);
     }
     [self renderAll:NO];
@@ -3662,6 +3809,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 }
 
 -(void)uiSwitchChanged:(UISwitch *)sw {
+    SDVAnimatedIconBadge *rowBadge = objc_getAssociatedObject(sw, "sdvRowBadge");
+    if (rowBadge) [rowBadge playTapBounce];
     if (sw.tag == 20) {
         [SDVRamMonitor.shared setHudEnabled:sw.isOn];
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
@@ -3676,8 +3825,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [SDVRamMonitor.shared savePerfConfig:1 trimLogs:sw.isOn toDocs:_root.path];
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         _message = sw.isOn
-            ? @"Đã bật giảm ghi log TRACE thừa xuống ổ đĩa."
-            : @"Đã tắt lọc log TRACE (ghi đầy đủ dòng TRACE vào engine-latest.log).";
+            ? SDVL(@"Verbose TRACE log trimming enabled.", @"Đã bật lọc giảm log TRACE thừa.")
+            : SDVL(@"Full TRACE logging enabled.", @"Đã tắt lọc log TRACE (ghi đầy đủ).");
         _messageIsError = NO;
         [self renderAll:NO];
         return;
@@ -3716,13 +3865,10 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
         if (sw.tag == 54) {
             _message = sw.isOn
-                ? @"Đã bật Chế độ Tay cầm thuần! Hãy lưu game (nếu đang chơi) rồi khởi động lại để ngắt hẳn cảm ứng ảo."
-                : @"Đã tắt Chế độ Tay cầm thuần! Khởi động lại game để khôi phục bộ điều khiển cảm ứng Mobile.";
+                ? SDVL(@"Pure Gamepad Mode enabled — takes effect next time you open Garden Launcher.", @"Đã bật Chế độ Tay cầm thuần — có hiệu lực vào lần mở app tiếp theo.")
+                : SDVL(@"Pure Gamepad Mode disabled — touch controls restore next time you open Garden Launcher.", @"Đã tắt Chế độ Tay cầm thuần — cảm ứng ảo khôi phục vào lần mở app tiếp theo.");
             _messageIsError = NO;
             [self renderAll:NO];
-#ifdef GARDEN_IN_GAME
-            [self restartGameTapped];
-#endif
             return;
         }
         if (sw.tag == 48) [self renderAll:NO];
@@ -3741,7 +3887,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 -(void)forceGcNowTapped {
     [SDVRamMonitor.shared triggerManualGCInDocs:_root.path];
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    _message = @"Đã gửi lệnh Dọn RAM & nén bộ nhớ (Compacting GC).";
+    _message = SDVL(@"Triggered RAM & VRAM cleanup (Compacting GC).", @"Đã gửi lệnh Dọn RAM & nén bộ nhớ (Compacting GC).");
     _messageIsError = NO;
     [self renderAll:NO];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -3755,7 +3901,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     UIColor *col = (s.usagePct >= 90.0) ? kTintRed : ((s.usagePct >= 85.0) ? kTintOrange : kTintGreen);
     _ramHeadlineLbl.text = [NSString stringWithFormat:@"%@ / %@ (%.0f%%)", sdvFmtMemMB(s.usedBytes), sdvFmtMemMB(s.budgetBytes), s.usagePct];
     _ramHeadlineLbl.textColor = col;
-    _ramDetailLbl.text = [NSString stringWithFormat:@"Dư trước Jetsam: %@ · Peak: %@ · Máy: %.1f GB · Nhiệt: %@",
+    _ramDetailLbl.text = [NSString stringWithFormat:SDVL(@"Free: %@ · Peak: %@ · Device: %.1f GB · %@", @"Dư: %@ · Peak: %@ · Máy: %.1f GB · %@"),
         sdvFmtMemMB(s.availBytes), sdvFmtMemMB(s.peakBytes), (double)s.deviceBytes / (1024.0 * 1024.0 * 1024.0), sdvThermalLabel(s.thermal)];
     _ramBarFill.backgroundColor = col;
     CGFloat trackW = _ramBarTrack.bounds.size.width;
@@ -3774,7 +3920,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 -(void)resetRamHudPosTapped {
     [SDVRamMonitor.shared resetHudOffset];
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-    _message = @"Đã đưa thanh đo RAM & FPS về giữa mép trên.";
+    _message = SDVL(@"Centered the floating RAM & FPS HUD.", @"Đã đưa thanh đo RAM & FPS về giữa mép trên.");
     _messageIsError = NO;
     [self renderAll:NO];
 }
@@ -3787,42 +3933,44 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 -(void)resetUiConfig {
     [_uiCfg resetDefaults];
     [_uiCfg saveToDocuments:_root.path];
-    _message = @"Đã khôi phục mặc định toàn bộ giao diện nút bấm.";
+    _message = SDVL(@"Restored default control layout.", @"Đã khôi phục mặc định bố cục nút bấm.");
     _messageIsError = NO;
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
     [self renderAll:NO];
 }
 
 // ============================================================
-// TAB 3: CO-OP LAN / IP (iOS 14 - iOS 26+)
+// TAB 4: CO-OP LAN / IP (iOS / iPadOS 16 - 27+)
 // ============================================================
 -(void)renderCoopTab {
     NSArray<NSDictionary *> *ifaces = sdvLocalIPv4Interfaces();
 
     UIStackView *hdrBox = mkVStack(10);
-    UIStackView *hdrTop = mkHStack(10);
-    [hdrTop addArrangedSubview:mkSettingsIconBadge(@"wifi", kTintTeal, 32)];
-    UIStackView *ht = mkVStack(1);
-    [ht addArrangedSubview:mkLabel(@"Co-op LAN / IP trực tiếp", 15.5, UIFontWeightSemibold, kInkPrimary)];
-    [ht addArrangedSubview:mkLabel(@"Đã tích hợp bản vá Lidgren.Network & quyền Mạng cục bộ.", 12.5, UIFontWeightRegular, kInkSecondary)];
-    [hdrTop addArrangedSubview:ht];
+    UIStackView *hdrTop = mkHStack(8);
+    [hdrTop addArrangedSubview:mkAnimatedIconBadge(@"wifi", kTintTeal, 32, SDVIconAnimPulse)];
+    [hdrTop addArrangedSubview:mkLabel(SDVL(@"Co-op LAN / Direct IP", @"Co-op LAN / IP trực tiếp"), 15.5, UIFontWeightSemibold, kInkPrimary)];
+    [hdrTop addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"How to Connect Co-op", @"Hướng dẫn kết nối Co-op"),
+        SDVL(@"• Same Wi-Fi (LAN): Host goes to Co-op → Host and shares their Wi-Fi IP below. Guest goes to Co-op → Join LAN → tap KEY to enter the IP.\n• Online (Tailscale / ZeroTier): Join the same virtual network and enter the 100.x.x.x IP.\n• Both devices need Stardew 1.6.15, matching gameplay mods (#COOP code), and an empty Cabin on the host farm.",
+             @"• Cùng Wi-Fi (LAN): Host vào Co-op → Host rồi gửi IP Wi-Fi bên dưới. Máy kia vào Co-op → Join LAN → bấm KEY nhập IP.\n• Online khác mạng: Cả 2 vào chung mạng ảo Tailscale hoặc ZeroTier rồi nhập IP (100.x.x.x).\n• Cần trùng bản 1.6.15, trùng mã mod #COOP và farm máy Host phải có sẵn nhà phụ (Cabin)."),
+        @"wifi", kTintTeal)];
     [hdrTop addArrangedSubview:[UIView new]];
     [hdrTop addArrangedSubview:mkBadgePill(@"UDP 24642", [kTintTeal colorWithAlphaComponent:0.14], kTintTeal, 11)];
     [hdrBox addArrangedSubview:hdrTop];
 
     UIStackView *btnRow = mkHStack(8);
-    SDVAppleButton *probeBtn = mkIOSButton(@"Kích hoạt & kiểm tra quyền LAN", @"antenna.radiowaves.left.and.right", kTintBlue, UIColor.whiteColor, 13, UIEdgeInsetsMake(9, 12, 9, 12));
+    SDVAppleButton *probeBtn = mkIOSButton(SDVL(@"Test LAN Permission", @"Kiểm tra quyền LAN"), @"antenna.radiowaves.left.and.right", kTintBlue, UIColor.whiteColor, 13, UIEdgeInsetsMake(9, 12, 9, 12));
     [probeBtn addTarget:self action:@selector(runLanProbe) forControlEvents:UIControlEventTouchUpInside];
-    SDVAppleButton *refBtn = mkIOSButton(@"Cập nhật IP", @"arrow.clockwise", kBgCardSubtle, kInkPrimary, 13, UIEdgeInsetsMake(9, 12, 9, 12));
+    SDVAppleButton *refBtn = mkIOSButton(SDVL(@"Refresh IPs", @"Cập nhật IP"), @"arrow.clockwise", kBgCardSubtle, kInkPrimary, 13, UIEdgeInsetsMake(9, 12, 9, 12));
     [refBtn addTarget:self action:@selector(refreshCoopTab) forControlEvents:UIControlEventTouchUpInside];
     [btnRow addArrangedSubview:probeBtn];
     [btnRow addArrangedSubview:refBtn];
     [hdrBox addArrangedSubview:btnRow];
     [_pane addArrangedSubview:mkGroupedCard(hdrBox, UIEdgeInsetsMake(13, 14, 13, 14))];
 
-    [_pane addArrangedSubview:mkSectionTitle(@"Địa chỉ IP thiết bị (dùng khi làm Host)")];
+    [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Device IP Addresses", @"Địa chỉ IP thiết bị"))];
     if (!ifaces.count) {
-        [_pane addArrangedSubview:mkGroupedCard(mkLabel(@"Chưa thấy IP Wi-Fi / VPN. Hãy kết nối Wi-Fi hoặc bật Tailscale / ZeroTier rồi bấm Cập nhật IP.", 13, UIFontWeightRegular, kInkSecondary), UIEdgeInsetsMake(12, 14, 12, 14))];
+        [_pane addArrangedSubview:mkGroupedCard(mkLabel(SDVL(@"No Wi-Fi or VPN IP detected. Connect to Wi-Fi or Tailscale/ZeroTier and tap Refresh.", @"Chưa thấy IP Wi-Fi / VPN. Hãy kết nối Wi-Fi hoặc Tailscale / ZeroTier rồi bấm Cập nhật IP."), 13, UIFontWeightRegular, kInkSecondary), UIEdgeInsetsMake(12, 14, 12, 14))];
     } else {
         NSMutableArray<UIView *> *ipRows = [NSMutableArray array];
         for (NSDictionary *info in ifaces) {
@@ -3834,7 +3982,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
             [left addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@  (%@)", info[@"kind"], info[@"iface"]], 12, UIFontWeightRegular, kInkSecondary)];
             [row addArrangedSubview:left];
             [row addArrangedSubview:[UIView new]];
-            SDVAppleButton *cp = mkIOSButton(@"Chép IP", @"doc.on.doc", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
+            SDVAppleButton *cp = mkIOSButton(SDVL(@"Copy IP", @"Chép IP"), @"doc.on.doc", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
             cp.accessibilityValue = info[@"ip"];
             [cp addTarget:self action:@selector(copyCoopIP:) forControlEvents:UIControlEventTouchUpInside];
             [row addArrangedSubview:cp];
@@ -3843,42 +3991,41 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [_pane addArrangedSubview:mkGroupedRows(ipRows, 14)];
     }
 
-    // Co-op Modpack Compatibility Fingerprint (#COOP-XXXXXX)
     if (_root.path.length) {
         NSDictionary *mpInfo = sdvComputeCoopModpackInfo(_root.path);
         NSString *mpCode = mpInfo[@"code"] ?: @"#COOP-VANILLA";
         NSInteger mpCnt = [mpInfo[@"count"] integerValue];
-        [_pane addArrangedSubview:mkSectionTitle(@"Mã Đồng Bộ Bộ Mod Co-op (Chống lệch Mod)")];
-        UIStackView *mpBox = mkVStack(8);
-        UIStackView *mpTop = mkHStack(10);
-        [mpTop addArrangedSubview:mkSettingsIconBadge(@"checkmark.seal.fill", kTintPurple, 30)];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Modpack Sync Fingerprint", @"Mã đồng bộ Mod Co-op"))];
+        UIStackView *mpTop = mkHStack(8);
+        [mpTop addArrangedSubview:mkAnimatedIconBadge(@"checkmark.seal.fill", kTintPurple, 30, SDVIconAnimSparkle)];
         UIStackView *mpTxt = mkVStack(1.5);
+        UIStackView *mpCodeRow = mkHStack(4);
         UILabel *codeLbl = mkLabel(mpCode, 16, UIFontWeightBold, kTintPurple);
         codeLbl.font = iosMonoDigits(16, UIFontWeightBold);
-        [mpTxt addArrangedSubview:codeLbl];
-        [mpTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Đang tính trên %ld Mod gameplay đang bật (tự bỏ qua mod điều khiển riêng của máy).", (long)mpCnt], 12, UIFontWeightRegular, kInkSecondary)];
+        [mpCodeRow addArrangedSubview:codeLbl];
+        [mpCodeRow addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Co-op Modpack Fingerprint", @"Mã đồng bộ #COOP"),
+            SDVL(@"Compare this #COOP code between Host and Guest before joining. Identical codes guarantee 100% matching gameplay mods (device-local touch mods are ignored).",
+                 @"So sánh mã #COOP giữa máy Host và máy Tham gia: trùng mã nghĩa là khớp 100% phiên bản Mod gameplay (tự bỏ qua mod điều khiển riêng của máy)."),
+            @"checkmark.seal.fill", kTintPurple)];
+        [mpCodeRow addArrangedSubview:[UIView new]];
+        [mpTxt addArrangedSubview:mpCodeRow];
+        [mpTxt addArrangedSubview:mkLabel([NSString stringWithFormat:SDVL(@"%ld active gameplay mods", @"%ld Mod gameplay đang bật"), (long)mpCnt], 12, UIFontWeightRegular, kInkSecondary)];
         [mpTop addArrangedSubview:mpTxt];
         [mpTop addArrangedSubview:[UIView new]];
-        SDVAppleButton *cpMp = mkIOSButton(@"Chép Mã & Modlist", @"doc.on.doc.fill", [kTintPurple colorWithAlphaComponent:0.15], kTintPurple, 12.5, UIEdgeInsetsMake(8, 11, 8, 11));
+        SDVAppleButton *cpMp = mkIOSButton(SDVL(@"Copy", @"Chép"), @"doc.on.doc.fill", [kTintPurple colorWithAlphaComponent:0.15], kTintPurple, 12.5, UIEdgeInsetsMake(8, 11, 8, 11));
         cpMp.accessibilityValue = mpInfo[@"copyText"];
         [cpMp setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [cpMp addTarget:self action:@selector(copyCoopModpackTapped:) forControlEvents:UIControlEventTouchUpInside];
         [mpTop addArrangedSubview:cpMp];
-        [mpBox addArrangedSubview:mpTop];
-        [mpBox addArrangedSubview:mkLabel(@"So sánh mã #COOP-... giữa máy Host và máy Tham gia trước khi vào phòng: trùng mã nghĩa là 100% khớp phiên bản Mod gameplay!", 12, UIFontWeightRegular, kInkSecondary)];
-        [_pane addArrangedSubview:mkGroupedCard(mpBox, UIEdgeInsetsMake(12, 14, 12, 14))];
+        [_pane addArrangedSubview:mkGroupedCard(mpTop, UIEdgeInsetsMake(12, 14, 12, 14))];
     }
 
-    [_pane addArrangedSubview:mkSectionTitle(@"Hướng dẫn kết nối")];
-    UILabel *guide = mkLabel(@"1. Cùng Wi-Fi (LAN): Chủ phòng vào Co-op → Tạo phòng (Host) và gửi IP Wi-Fi ở trên. Máy kia vào Co-op → Tham gia LAN → bấm KEY để gõ IP → OK.\n2. Online khác mạng: Cả 2 máy cài Tailscale hoặc ZeroTier, vào chung 1 mạng ảo rồi nhập IP mạng ảo (100.x.x.x).\nLưu ý: Các máy cần trùng bản 1.6.15, trùng mod gameplay và farm máy Host phải có sẵn nhà phụ (Cabin).", 13, UIFontWeightRegular, kInkSecondary);
-    [_pane addArrangedSubview:mkGroupedCard(guide, UIEdgeInsetsMake(12, 14, 12, 14))];
-
-    [_pane addArrangedSubview:mkSectionTitle(@"Tìm bạn chơi chung Co-op & Đồng bộ Mod")];
-    [_pane addArrangedSubview:[self makeDiscordHeroCardWithSubtitle:@"Tìm bạn chơi Co-op qua Tailscale / ZeroTier / LAN, tải chung bộ Mod đồng bộ & bật mic kênh thoại trực tiếp trên Discord!"]];
+    [_pane addArrangedSubview:[self makeDiscordHeroCardWithSubtitle:SDVL(@"Find Co-op lobbies over LAN / Tailscale / ZeroTier & share synced modpacks on Discord.", @"Tìm bạn chơi Co-op qua LAN / Tailscale / ZeroTier & chia sẻ bộ Mod đồng bộ trên Discord.")]];
 }
 
 -(void)refreshCoopTab {
-    _message = @"Đã cập nhật danh sách IP mạng.";
+    _message = SDVL(@"Updated network IP list.", @"Đã cập nhật danh sách IP mạng.");
     _messageIsError = NO;
     [self renderAll:NO];
 }
@@ -3888,7 +4035,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     if (!ip.length) return;
     UIPasteboard.generalPasteboard.string = ip;
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    _message = [NSString stringWithFormat:@"Đã sao chép IP %@ (cổng UDP 24642).", ip];
+    _message = [NSString stringWithFormat:SDVL(@"Copied IP %@ (UDP 24642).", @"Đã sao chép IP %@ (cổng UDP 24642)."), ip];
     _messageIsError = NO;
     [self renderAll:NO];
 }
@@ -3898,7 +4045,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     if (!txt.length) return;
     UIPasteboard.generalPasteboard.string = txt;
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    _message = @"Đã sao chép Mã đồng bộ #COOP kèm danh sách Mod đang bật vào bộ nhớ tạm!";
+    _message = SDVL(@"Copied #COOP fingerprint & mod list.", @"Đã sao chép Mã đồng bộ #COOP kèm danh sách Mod!");
     _messageIsError = NO;
     [self renderAll:NO];
 }
@@ -3906,32 +4053,9 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 -(void)runLanProbe {
     NSString *res = sdvProbeLocalNetwork();
     _message = res;
-    _messageIsError = [res containsString:@"chặn"] || [res containsString:@"Lỗi"];
+    _messageIsError = [res containsString:@"blocked"] || [res containsString:@"chặn"] || [res containsString:@"error"] || [res containsString:@"Lỗi"];
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
     [self renderAll:NO];
-}
-
-// ============================================================
-// TAB 4: HƯỚNG DẪN SỬ DỤNG (v1.1.0)
-// ============================================================
--(UIView *)mkGuideStep:(NSString *)num title:(NSString *)title body:(NSString *)body color:(UIColor *)col {
-    UIStackView *row = mkHStack(11);
-    row.alignment = UIStackViewAlignmentTop;
-    UILabel *badge = mkLabel(num, 13, UIFontWeightBold, UIColor.whiteColor);
-    badge.textAlignment = NSTextAlignmentCenter;
-    badge.backgroundColor = col;
-    badge.layer.cornerRadius = 12;
-    badge.clipsToBounds = YES;
-    badge.translatesAutoresizingMaskIntoConstraints = NO;
-    [badge.widthAnchor constraintEqualToConstant:24].active = YES;
-    [badge.heightAnchor constraintEqualToConstant:24].active = YES;
-
-    UIStackView *txt = mkVStack(2);
-    [txt addArrangedSubview:mkLabel(title, 13.5, UIFontWeightSemibold, kInkPrimary)];
-    [txt addArrangedSubview:mkLabel(body, 12.5, UIFontWeightRegular, kInkSecondary)];
-    [row addArrangedSubview:badge];
-    [row addArrangedSubview:txt];
-    return row;
 }
 
 -(UIView *)mkCreditRow:(NSString *)role name:(NSString *)name detail:(NSString *)detail url:(NSString *)urlStr urlLabel:(NSString *)urlLabel {
@@ -3939,67 +4063,17 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     UIStackView *left = mkVStack(2);
     [left addArrangedSubview:mkLabel(role, 10.5, UIFontWeightSemibold, kTintBlue)];
     [left addArrangedSubview:mkLabel(name, 14, UIFontWeightSemibold, kInkPrimary)];
-    if (detail.length) [left addArrangedSubview:mkLabel(detail, 12.5, UIFontWeightRegular, kInkSecondary)];
+    if (detail.length) [left addArrangedSubview:mkLabel(detail, 12, UIFontWeightRegular, kInkSecondary)];
     [row addArrangedSubview:left];
     if (urlStr.length) {
         [row addArrangedSubview:[UIView new]];
-        SDVAppleButton *btn = mkIOSButton(urlLabel ?: @"Mở", @"arrow.up.right", [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 12, UIEdgeInsetsMake(6, 10, 6, 10));
+        SDVAppleButton *btn = mkIOSButton(urlLabel ?: SDVL(@"Open", @"Mở"), @"arrow.up.right", [kTintBlue colorWithAlphaComponent:0.12], kTintBlue, 12, UIEdgeInsetsMake(6, 10, 6, 10));
         btn.accessibilityValue = urlStr;
         [btn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [btn addTarget:self action:@selector(openExternalLink:) forControlEvents:UIControlEventTouchUpInside];
         [row addArrangedSubview:btn];
     }
     return row;
-}
-
--(void)renderGuideTab {
-    NSString *appNm = sdvAppDisplayName();
-
-    UIStackView *topRow = mkHStack(10);
-    [topRow addArrangedSubview:mkSettingsIconBadge(@"book.fill", kTintOrange, 34)];
-    UIStackView *topTxt = mkVStack(1);
-    [topTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ v%@ — Hướng dẫn toàn diện", appNm, sdvEffectiveAppVersion()], 15.5, UIFontWeightSemibold, kInkPrimary)];
-    [topTxt addArrangedSubview:mkLabel(@"Đồ họa Native · SMAPI 4.5.2 · Tay cầm & Mobile Controls · Shader GLSL ES (iOS 14–27+)", 12, UIFontWeightRegular, kInkSecondary)];
-    SDVAppleButton *jumpBtn = mkIOSButton(@"Xem Credit", @"heart.fill", [kTintPink colorWithAlphaComponent:0.13], kTintPink, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
-    [jumpBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [jumpBtn addTarget:self action:@selector(switchToCreditTab) forControlEvents:UIControlEventTouchUpInside];
-    [topRow addArrangedSubview:topTxt];
-    [topRow addArrangedSubview:jumpBtn];
-    [_pane addArrangedSubview:mkGroupedCard(topRow, UIEdgeInsetsMake(12, 14, 12, 14))];
-
-    // Quick Online Bug Report Card (auto-zips sanitized ErrorLogs.zip + sends to Admin Discord via Cloudflare Worker)
-    UIStackView *bugCard = mkHStack(10);
-    [bugCard addArrangedSubview:mkSettingsIconBadge(@"ladybug.fill", kTintRed, 32)];
-    UIStackView *bugTxt = mkVStack(1.5);
-    [bugTxt addArrangedSubview:mkLabel(@"Gặp lỗi game / Mod / Shader?", 14, UIFontWeightSemibold, kInkPrimary)];
-    [bugTxt addArrangedSubview:mkLabel(@"Chọn loại lỗi, mô tả ngắn gọn và gửi trực tiếp cho Admin kèm tệp nén ErrorLogs.zip.", 12, UIFontWeightRegular, kInkSecondary)];
-    SDVAppleButton *bugOpenBtn = mkIOSButton(@"Báo lỗi", @"paperplane.fill", kTintRed, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(8, 12, 8, 12));
-    [bugOpenBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [bugOpenBtn addTarget:self action:@selector(openBugReportModal) forControlEvents:UIControlEventTouchUpInside];
-    [bugCard addArrangedSubview:bugTxt];
-    [bugCard addArrangedSubview:bugOpenBtn];
-    [_pane addArrangedSubview:mkGroupedCard(bugCard, UIEdgeInsetsMake(11, 14, 11, 14))];
-
-    [_pane addArrangedSubview:mkSectionTitle(@"1. Thiết lập Game & Cài đặt Mod (5 bước)")];
-    [_pane addArrangedSubview:mkGroupedRows(@[
-        [self mkGuideStep:@"1" title:@"Nạp dữ liệu Stardew Valley PC 1.6.15" body:@"Lần đầu mở app, chọn tệp nén (.ZIP / .RAR / .7Z) hoặc thư mục chứa dữ liệu game PC 1.6.15 (gồm thư mục Content và Stardew Valley.dll). Hệ thống tự kiểm tra và giải nén chuẩn." color:kTintBlue],
-        [self mkGuideStep:@"2" title:@"Mở Mod Garden ngay trong lúc chơi" body:[NSString stringWithFormat:@"Chạm 3 ngón tay 2 lần (3-finger double tap) lên màn hình bất kỳ lúc nào để bật nhanh bảng quản lý %@.", appNm] color:kTintGreen],
-        [self mkGuideStep:@"3" title:@"Cài Mod & Việt hóa đa định dạng" body:@"Tại tab Cài Mod, bấm Chọn tệp Mod để nạp 1 hoặc nhiều gói .ZIP, .RAR, .7Z, .TAR.GZ, .XNB cùng lúc (hoặc Chọn thư mục Mod). Tương thích cả mod C# và mod Shader (DynamicReflections, DynamicShader…)." color:kTintOrange],
-        [self mkGuideStep:@"4" title:@"Quản lý Thư viện & Hoàn tác an toàn" body:@"Mod Garden tự kiểm tra mod phụ thuộc (Dependencies), cập nhật mod trùng tên mà không mất config.json và cho phép Bật/Tắt/Xóa hoặc Hoàn tác tại tab Thư viện." color:kTintPurple],
-        [self mkGuideStep:@"5" title:@"Khởi động lại để SMAPI 4.5.2 nạp mod" body:@"Sau khi cài thêm hoặc bật/tắt mod, hãy vuốt tắt hẳn ứng dụng rồi mở lại để SMAPI nạp danh sách mod mới." color:kTintTeal]
-    ], 48)];
-
-    [_pane addArrangedSubview:mkSectionTitle(@"2. Điều khiển Mobile, Thanh Item, Phím PC & Quản lý Save")];
-    [_pane addArrangedSubview:mkGroupedRows(@[
-        [self mkGuideStep:@"A" title:@"4 Chế độ Mobile & Tiện ích cảm ứng chuyên sâu" body:@"Chuyển trực tiếp giữa Vô hình, 2 Nút, Chạm đi (A* tự qua cửa, giữ trực tiếp trên nước để gồng Cần câu 0ms, giữ trên đất để gồng Cuốc/Bình tưới nâng cấp, kéo lướt thu hoạch) và Kết hợp. Hỗ trợ Thanh Item dọc kiểu Mobile (1–3 cột, 4–12 ô/cột, cạnh Trái/Phải, kéo cỡ trong Edit Layout), kéo mồi/phao thả lên cần câu, tự hiện nút ROT/SPEC, ngắm Súng cao su, lia camera ở Robin & Bảo tàng và máy thùng Prairie King / Junimo Kart / Crane Game." color:kTintBlue],
-        [self mkGuideStep:@"B" title:@"Thanh tiện ích (BAG · MAP · QST · SAVE · KEY · HIDE · EDIT)" body:@"Mở nhanh Túi đồ (BAG), Bản đồ (MAP), Nhiệm vụ (QST), Bàn phím ảo iOS (KEY), ẩn toàn bộ nút (HIDE — chạm đúp để hiện lại) và chế độ chỉnh vị trí nút (EDIT). Bấm dấu < để thu gọn thanh khi cần màn hình thoáng." color:kTintGreen],
-        [self mkGuideStep:@"C" title:@"Save Menu 20 mốc & Nhập / Xuất File Save đa nền tảng" body:@"Bấm nút SAVE trong game để tạo tới 20 mốc thời gian bất kỳ lúc nào. Vào tab File Save ở thanh bên để Nhập Save từ PC (Windows/Mac/Linux), Android, iOS (tự chuẩn hóa hoa-thường, tạo SaveGameInfo, sao lưu bản cũ) hoặc Xuất .ZIP đa nền tảng (kèm QuickSave)." color:kTintOrange],
-        [self mkGuideStep:@"D" title:@"Chế độ Tay cầm thuần, Rung CoreHaptics & Phím / Chuột ngoài" body:@"Hỗ trợ Tay cầm Bluetooth/USB-C chuẩn Console (rung CoreHaptics 2 mô-tơ, SnappyMenus, LB/RB chuyển tab & khung rương, kéo/thay/vứt đồ, con trỏ R-Stick cho UI Info Suite 2 & GMCM) kèm nút bật Chế độ Tay cầm thuần ngắt hẳn cảm ứng ảo. Ngoài ra thêm tối đa 16 phím PC tùy chọn, Bàn phím rời và Chuột rời." color:kTintPurple]
-    ], 48)];
-
-    [_pane addArrangedSubview:mkSectionTitle(@"3. Tối ưu RAM, Cảnh báo Lưu Game 85% / 90% & Lưu ý iOS 14–27+")];
-    UILabel *tipsLbl = mkLabel(@"• Cảnh báo RAM tự động 2 mức: Khi RAM đạt 85% giới hạn iOS, hệ thống tự động gom rác bộ nhớ (Auto-GC), hiện thông báo cam và nhấp nháy nút SAVE! để nhắc bạn lưu game. Khi đạt 90%+, hệ thống bật cảnh báo đỏ khẩn cấp và chớp nhanh nút SAVE! để tránh văng game do tràn RAM.\n• Mẹo giảm RAM khi dùng mod Recolor / Expansion: Các mod Recolor nạp nhiều bảng ảnh bản đồ vào bộ nhớ của Content Patcher. Bạn có thể bấm Dọn RAM ngay trong tab Hiệu năng & Nút hoặc tắt bớt tuỳ chọn recolor lễ hội trong GMCM.\n• Tương thích iOS 14 – iOS 27+: Chạy thuần Mono Interpreter (0% JIT), không cần bật JIT. Khi cập nhật IPA mới, chỉ cần cài đè cùng Bundle ID để giữ nguyên toàn bộ save và mod.", 13, UIFontWeightRegular, kInkSecondary);
-    [_pane addArrangedSubview:mkGroupedCard(tipsLbl, UIEdgeInsetsMake(12, 14, 12, 14))];
 }
 
 // ============================================================
@@ -4055,8 +4129,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         _consoleLastSize = -1;
         _consoleLastMtime = 0;
         _consoleRawCache = @"";
-        _consoleMetaLbl.text = @"Chưa có tệp log — hãy đợi SMAPI khởi chạy hoặc vào game.";
-        _consoleTextView.attributedText = [[NSAttributedString alloc] initWithString:@"(Chưa có dữ liệu log)"
+        _consoleMetaLbl.text = SDVL(@"No log file yet — waiting for SMAPI or game launch.", @"Chưa có tệp log — đợi SMAPI hoặc game khởi chạy.");
+        _consoleTextView.attributedText = [[NSAttributedString alloc] initWithString:SDVL(@"(No log output yet)", @"(Chưa có dữ liệu log)")
             attributes:@{
                 NSFontAttributeName: [UIFont monospacedSystemFontOfSize:11.0 weight:UIFontWeightRegular],
                 NSForegroundColorAttributeName: rgb(0x94A3B8)
@@ -4116,16 +4190,16 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 
     _consoleRawCache = plainOut;
     if (shown == 0) {
-        _consoleTextView.attributedText = [[NSAttributedString alloc] initWithString:@"(Không có dòng log nào khớp bộ lọc hiện tại)"
+        _consoleTextView.attributedText = [[NSAttributedString alloc] initWithString:SDVL(@"(No lines match current filter)", @"(Không có dòng log nào khớp bộ lọc)")
             attributes:@{ NSFontAttributeName: monoFont, NSForegroundColorAttributeName: rgb(0x94A3B8) }];
     } else {
         _consoleTextView.attributedText = attr;
     }
 
     NSString *fname = path.lastPathComponent ?: @"log";
-    _consoleMetaLbl.text = [NSString stringWithFormat:@"%@ · %.1f KB · %ld dòng · %ld lỗi · %ld cảnh báo%@",
+    _consoleMetaLbl.text = [NSString stringWithFormat:SDVL(@"%@ · %.1f KB · %ld lines · %ld err · %ld warn%@", @"%@ · %.1f KB · %ld dòng · %ld lỗi · %ld cảnh báo%@"),
         fname, (double)totalBytes / 1024.0, (long)shown, (long)errCnt, (long)warnCnt,
-        _consolePaused ? @" · ĐÃ TẠM DỪNG" : @" · LIVE 1s"];
+        _consolePaused ? SDVL(@" · PAUSED", @" · TẠM DỪNG") : @" · LIVE 1s"];
 
     if (_consoleAutoScroll && _consoleTextView.attributedText.length > 0) {
         NSRange endRange = NSMakeRange(_consoleTextView.attributedText.length - 1, 1);
@@ -4147,7 +4221,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 
 -(void)consoleTogglePause {
     _consolePaused = !_consolePaused;
-    [_consoleLiveBtn setTitle:_consolePaused ? @"Tiếp tục" : @"LIVE" forState:UIControlStateNormal];
+    [_consoleLiveBtn setTitle:_consolePaused ? SDVL(@"Resume", @"Tiếp tục") : @"LIVE" forState:UIControlStateNormal];
     _consoleLiveBtn.backgroundColor = _consolePaused ? kBgCardSubtle : [kTintGreen colorWithAlphaComponent:0.18];
     [_consoleLiveBtn setTitleColor:_consolePaused ? kInkPrimary : kTintGreen forState:UIControlStateNormal];
     if (!_consolePaused) {
@@ -4177,7 +4251,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSString *txt = _consoleRawCache.length ? _consoleRawCache : (_consoleTextView.text ?: @"");
     UIPasteboard.generalPasteboard.string = txt;
     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-    _message = [NSString stringWithFormat:@"Đã sao chép %lu ký tự Console Log vào bộ nhớ tạm.", (unsigned long)txt.length];
+    _message = [NSString stringWithFormat:SDVL(@"Copied %lu characters of console log.", @"Đã sao chép %lu ký tự Console Log."), (unsigned long)txt.length];
     _messageIsError = NO;
     [self renderAll:NO];
 }
@@ -4190,26 +4264,30 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [srcSeg addTarget:self action:@selector(consoleSourceChanged:) forControlEvents:UIControlEventValueChanged];
     [ctrlBox addArrangedSubview:srcSeg];
 
-    UISegmentedControl *fltSeg = [[UISegmentedControl alloc] initWithItems:@[@"Tất cả", @"Lỗi & Cảnh báo", @"Bỏ TRACE"]];
+    UISegmentedControl *fltSeg = [[UISegmentedControl alloc] initWithItems:@[
+        SDVL(@"All", @"Tất cả"),
+        SDVL(@"Errors & Warnings", @"Lỗi & Cảnh báo"),
+        SDVL(@"Hide TRACE", @"Bỏ TRACE")
+    ]];
     fltSeg.selectedSegmentIndex = MAX(0, MIN(2, _consoleFilter));
     [fltSeg addTarget:self action:@selector(consoleFilterChanged:) forControlEvents:UIControlEventValueChanged];
     [ctrlBox addArrangedSubview:fltSeg];
 
     UIStackView *btnRow = mkHStack(8);
-    _consoleLiveBtn = mkIOSButton(_consolePaused ? @"Tiếp tục" : @"LIVE", @"dot.radiowaves.left.and.right",
+    _consoleLiveBtn = mkIOSButton(_consolePaused ? SDVL(@"Resume", @"Tiếp tục") : @"LIVE", @"dot.radiowaves.left.and.right",
         _consolePaused ? kBgCardSubtle : [kTintGreen colorWithAlphaComponent:0.18],
         _consolePaused ? kInkPrimary : kTintGreen, 12.0, UIEdgeInsetsMake(6, 10, 6, 10));
     [_consoleLiveBtn addTarget:self action:@selector(consoleTogglePause) forControlEvents:UIControlEventTouchUpInside];
 
-    _consoleScrollBtn = mkIOSButton(@"Tự cuộn", @"arrow.down.to.line",
+    _consoleScrollBtn = mkIOSButton(SDVL(@"Auto-Scroll", @"Tự cuộn"), @"arrow.down.to.line",
         _consoleAutoScroll ? [kTintBlue colorWithAlphaComponent:0.16] : kBgCardSubtle,
         _consoleAutoScroll ? kTintBlue : kInkSecondary, 12.0, UIEdgeInsetsMake(6, 10, 6, 10));
     [_consoleScrollBtn addTarget:self action:@selector(consoleToggleAutoScroll) forControlEvents:UIControlEventTouchUpInside];
 
-    SDVAppleButton *refBtn = mkIOSButton(@"Làm mới", @"arrow.clockwise", kBgCardSubtle, kInkPrimary, 12.0, UIEdgeInsetsMake(6, 10, 6, 10));
+    SDVAppleButton *refBtn = mkIOSButton(SDVL(@"Refresh", @"Làm mới"), @"arrow.clockwise", kBgCardSubtle, kInkPrimary, 12.0, UIEdgeInsetsMake(6, 10, 6, 10));
     [refBtn addTarget:self action:@selector(consoleRefreshNow) forControlEvents:UIControlEventTouchUpInside];
 
-    SDVAppleButton *cpBtn = mkIOSButton(@"Sao chép", @"doc.on.doc", kTintBlue, UIColor.whiteColor, 12.0, UIEdgeInsetsMake(6, 10, 6, 10));
+    SDVAppleButton *cpBtn = mkIOSButton(SDVL(@"Copy", @"Sao chép"), @"doc.on.doc", kTintBlue, UIColor.whiteColor, 12.0, UIEdgeInsetsMake(6, 10, 6, 10));
     [cpBtn addTarget:self action:@selector(consoleCopyTapped) forControlEvents:UIControlEventTouchUpInside];
 
     [btnRow addArrangedSubview:_consoleLiveBtn];
@@ -4219,7 +4297,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [btnRow addArrangedSubview:cpBtn];
     [ctrlBox addArrangedSubview:btnRow];
 
-    _consoleMetaLbl = mkLabel(@"Đang đọc log realtime…", 11.5, UIFontWeightMedium, kInkSecondary);
+    _consoleMetaLbl = mkLabel(SDVL(@"Reading live logs…", @"Đang đọc log realtime…"), 11.5, UIFontWeightMedium, kInkSecondary);
     [ctrlBox addArrangedSubview:_consoleMetaLbl];
 
     [_pane addArrangedSubview:mkGroupedCard(ctrlBox, UIEdgeInsetsMake(10, 12, 10, 12))];
@@ -4253,7 +4331,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 }
 
 // ============================================================
-// TAB 5: CREDIT, CỘNG ĐỒNG STARDEW VALLEY VIỆT NAM & ỦNG HỘ NPH
+// TAB 7: ABOUT, UPDATES, LANGUAGE & CREDITS
 // ============================================================
 -(void)renderCreditTab {
     NSString *appNm = sdvAppDisplayName();
@@ -4261,26 +4339,52 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSDictionary *activeHp = sdvActiveHotPatchInfo();
 
     UIStackView *topRow = mkHStack(10);
-    [topRow addArrangedSubview:mkSettingsIconBadge(@"heart.fill", kTintPink, 34)];
-    UIStackView *topTxt = mkVStack(1);
-    [topTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ v%@ — Credit & Cộng đồng", appNm, effVer], 15.5, UIFontWeightSemibold, kInkPrimary)];
-    [topTxt addArrangedSubview:mkLabel(@"Hỗ trợ Cập nhật nhanh trực tiếp trong ứng dụng (OTA Hot-Patch xác thực SHA-256 — không cần ký lại IPA)", 12, UIFontWeightRegular, kInkSecondary)];
-    SDVAppleButton *chkUpdBtn = mkIOSButton(@"Kiểm tra cập nhật", @"arrow.triangle.2.circlepath", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
+    [topRow addArrangedSubview:mkAnimatedIconBadge(@"sparkles", kTintPink, 34, SDVIconAnimSparkle)];
+    UIStackView *topTxt = mkVStack(1.5);
+    [topTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ v%@", appNm, effVer], 15.5, UIFontWeightSemibold, kInkPrimary)];
+    [topTxt addArrangedSubview:mkLabel(@"iOS / iPadOS 16–27+ · SMAPI 4.5.2 · 0% JIT", 12, UIFontWeightRegular, kInkSecondary)];
+    SDVAppleButton *chkUpdBtn = mkIOSButton(SDVL(@"Check Updates", @"Kiểm tra cập nhật"), @"arrow.triangle.2.circlepath", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
     [chkUpdBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [chkUpdBtn addTarget:self action:@selector(manualCheckUpdateTapped) forControlEvents:UIControlEventTouchUpInside];
     [topRow addArrangedSubview:topTxt];
     [topRow addArrangedSubview:chkUpdBtn];
-    [_pane addArrangedSubview:mkGroupedCard(topRow, UIEdgeInsetsMake(12, 14, 12, 14))];
+
+    // Quick Language & Quick Start row grouped cleanly with About header
+    UIStackView *langRow = mkHStack(8);
+    [langRow addArrangedSubview:mkAnimatedIconBadge(@"globe", kTintBlue, 28, SDVIconAnimPulse)];
+    [langRow addArrangedSubview:mkLabel(SDVL(@"Launcher Language", @"Ngôn ngữ Launcher"), 13.5, UIFontWeightMedium, kInkPrimary)];
+    [langRow addArrangedSubview:[UIView new]];
+    UISegmentedControl *langSeg = [[UISegmentedControl alloc] initWithItems:@[@"English", @"Tiếng Việt"]];
+    langSeg.selectedSegmentIndex = sdvIsVietnamese() ? 1 : 0;
+    [langSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [langSeg addTarget:self action:@selector(languageSegChanged:) forControlEvents:UIControlEventValueChanged];
+    [langRow addArrangedSubview:langSeg];
+
+    UIStackView *qsRow = mkHStack(8);
+    [qsRow addArrangedSubview:mkAnimatedIconBadge(@"questionmark.circle.fill", kTintTeal, 28, SDVIconAnimBreathe)];
+    [qsRow addArrangedSubview:mkLabel(SDVL(@"Quick Start & Gestures", @"Hướng dẫn nhanh & Cử chỉ"), 13.5, UIFontWeightMedium, kInkPrimary)];
+    [qsRow addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"Quick Start & Gestures", @"Hướng dẫn nhanh & Cử chỉ"),
+        SDVL(@"• Open Mod Garden anytime: 3-finger double-tap.\n• Install Mods: Select .ZIP/.RAR/.7Z/.XNB or folders in the Install tab, then reopen the app.\n• Edit Touch Layout: Tap EDIT in-game or Edit Layout in Controls.\n• Tap any ⓘ icon across Mod Garden to inspect what a feature does.",
+             @"• Mở Mod Garden bất kỳ lúc nào: chạm 3 ngón tay × 2 lần.\n• Cài Mod: Chọn tệp .ZIP/.RAR/.7Z/.XNB hoặc thư mục ở tab Cài Mod, sau đó mở lại app.\n• Chỉnh nút: Bấm EDIT trong game hoặc Edit Layout ở tab Điều khiển.\n• Chạm vào biểu tượng ⓘ cạnh từng tính năng để xem giải thích chi tiết."),
+        @"questionmark.circle.fill", kTintTeal)];
+    [qsRow addArrangedSubview:[UIView new]];
+    SDVAppleButton *bugBtn = mkIOSButton(SDVL(@"Bug Report", @"Báo lỗi"), @"ladybug.fill", [kTintRed colorWithAlphaComponent:0.13], kTintRed, 12, UIEdgeInsetsMake(6, 10, 6, 10));
+    [bugBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [bugBtn addTarget:self action:@selector(openBugReportModal) forControlEvents:UIControlEventTouchUpInside];
+    [qsRow addArrangedSubview:bugBtn];
+
+    [_pane addArrangedSubview:mkGroupedRows(@[topRow, langRow, qsRow], 48)];
 
     if (activeHp) {
         NSString *hpSha = [activeHp[@"sha256"] isKindOfClass:NSString.class] ? activeHp[@"sha256"] : @"";
         NSString *shaShort = (hpSha.length >= 10) ? [hpSha substringToIndex:10] : hpSha;
         UIStackView *hpRow = mkHStack(10);
-        [hpRow addArrangedSubview:mkSettingsIconBadge(@"bolt.horizontal.circle.fill", kTintTeal, 32)];
+        [hpRow addArrangedSubview:mkAnimatedIconBadge(@"bolt.horizontal.circle.fill", kTintTeal, 32, SDVIconAnimSparkle)];
         UIStackView *hpTxt = mkVStack(1.5);
-        [hpTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Đang chạy Bản vá nóng v%@ (trên nền IPA gốc v" kSDVAppVersion @")", effVer], 13.5, UIFontWeightSemibold, kInkPrimary)];
-        [hpTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"Đã xác thực SHA-256 (%@…) · %ld tệp · Tự động giữ nguyên qua các lần mở game", shaShort, (long)[activeHp[@"fileCount"] integerValue]], 11.5, UIFontWeightRegular, kInkSecondary)];
-        SDVAppleButton *rbBtn = mkIOSButton(@"Về gốc IPA", @"arrow.uturn.backward", [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 12, UIEdgeInsetsMake(7, 10, 7, 10));
+        [hpTxt addArrangedSubview:mkLabel([NSString stringWithFormat:SDVL(@"Active Hot-Patch v%@ (Base IPA v" kSDVAppVersion @")", @"Đang chạy Bản vá nóng v%@ (IPA gốc v" kSDVAppVersion @")"), effVer], 13.5, UIFontWeightSemibold, kInkPrimary)];
+        [hpTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"SHA-256 %@… · %ld %@", shaShort, (long)[activeHp[@"fileCount"] integerValue], SDVL(@"files", @"tệp")], 11.5, UIFontWeightRegular, kInkSecondary)];
+        SDVAppleButton *rbBtn = mkIOSButton(SDVL(@"Rollback", @"Về gốc IPA"), @"arrow.uturn.backward", [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 12, UIEdgeInsetsMake(7, 10, 7, 10));
         [rbBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [rbBtn addTarget:self action:@selector(rollbackHotPatchTapped) forControlEvents:UIControlEventTouchUpInside];
         [hpRow addArrangedSubview:hpTxt];
@@ -4288,34 +4392,35 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [_pane addArrangedSubview:mkGroupedCard(hpRow, UIEdgeInsetsMake(11, 14, 11, 14))];
     }
 
-    [_pane addArrangedSubview:mkSectionTitle(@"Server Discord Chính Thức (Trực tuyến 24/7)")];
+    [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Community", @"Cộng đồng"))];
     [_pane addArrangedSubview:[self makeDiscordHeroCardWithSubtitle:nil]];
 
-    [_pane addArrangedSubview:mkSectionTitle(@"Cộng đồng Stardew Valley Việt Nam (Facebook Groups & Pages)")];
-    [_pane addArrangedSubview:mkGroupedRows(@[
-        [self mkCreditRow:@"GROUP CỘNG ĐỒNG FACEBOOK" name:@"Stardew Valley Việt Nam (Group)" detail:@"Nhóm giao lưu, chia sẻ kinh nghiệm chơi, hỏi đáp & hướng dẫn mod Stardew Valley." url:@"https://www.facebook.com/groups/261129932243154/" urlLabel:@"Tham gia"],
-        [self mkCreditRow:@"GROUP CỘNG ĐỒNG FACEBOOK" name:@"Cộng đồng Stardew Valley Việt Nam" detail:@"Sân chơi kết nối cộng đồng người chơi Stardew Valley trên PC & Mobile tại Việt Nam." url:@"https://www.facebook.com/groups/stardewvalleyvietnam/" urlLabel:@"Tham gia"],
-        [self mkCreditRow:@"FANPAGE CHÍNH THỨC" name:@"Stardew Valley Vietnam Official" detail:@"Trang thông tin, tin tức cập nhật & hoạt động cộng đồng Stardew Valley Vietnam." url:@"https://www.facebook.com/StardewValleyVietnam.Official" urlLabel:@"Mở Page"],
-        [self mkCreditRow:@"FANPAGE MOD & VIỆT HÓA" name:@"Stardew Valley Vietnam Mod" detail:@"Trang chia sẻ các bản Mod hay, bản dịch Việt hóa & hướng dẫn cài đặt Mod chi tiết." url:@"https://www.facebook.com/StardewValleyVietnam.Mod" urlLabel:@"Mở Page"]
-    ], 14)];
+    if (sdvIsVietnamese()) {
+        [_pane addArrangedSubview:mkSectionTitle(@"Cộng đồng Stardew Valley Việt Nam")];
+        [_pane addArrangedSubview:mkGroupedRows(@[
+            [self mkCreditRow:@"FACEBOOK GROUP" name:@"Stardew Valley Việt Nam (Group)" detail:nil url:@"https://www.facebook.com/groups/261129932243154/" urlLabel:@"Tham gia"],
+            [self mkCreditRow:@"FACEBOOK GROUP" name:@"Cộng đồng Stardew Valley Việt Nam" detail:nil url:@"https://www.facebook.com/groups/stardewvalleyvietnam/" urlLabel:@"Tham gia"],
+            [self mkCreditRow:@"OFFICIAL PAGE" name:@"Stardew Valley Vietnam Official" detail:nil url:@"https://www.facebook.com/StardewValleyVietnam.Official" urlLabel:@"Mở Page"],
+            [self mkCreditRow:@"MOD & VIỆT HÓA" name:@"Stardew Valley Vietnam Mod" detail:nil url:@"https://www.facebook.com/StardewValleyVietnam.Mod" urlLabel:@"Mở Page"]
+        ], 14)];
+    }
 
-    [_pane addArrangedSubview:mkSectionTitle(@"Đội ngũ phát triển & Nền tảng mã nguồn mở")];
+    [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Open-Source Credits", @"Đội ngũ & Mã nguồn mở"))];
     _creditCard = mkGroupedRows(@[
-        [self mkCreditRow:@"GAME GỐC — NHÀ PHÁT TRIỂN" name:@"ConcernedApe (Eric Barone)" detail:@"Tác giả toàn bộ trò chơi Stardew Valley. Mọi bản quyền thuộc về ConcernedApe LLC." url:@"https://www.stardewvalley.net" urlLabel:@"Web"],
-        [self mkCreditRow:@"NỀN TẢNG iOS PORT (MIT)" name:@"DeadAKJ — SDViosport" detail:@"Mã nguồn host .NET 8 iOS, MonoGame, tích hợp SMAPI và tay cầm cảm ứng SDViOSTouchControls." url:@"https://github.com/DeadAKJ/SDViosport" urlLabel:@"GitHub"],
-        [self mkCreditRow:@"NỀN TẢNG MODDING" name:@"SMAPI — Pathoschild & Cộng đồng" detail:@"Stardew Modding API cùng các tác giả mod trên NexusMods và nhóm Việt hóa cộng đồng." url:@"https://smapi.io" urlLabel:@"smapi.io"],
-        [self mkCreditRow:@"ĐÓNG GÓP MÃ NGUỒN — TAY CẦM, RUMBLE & MOBILE UX" name:@"Nguyễn Ngọc Nguyên (Mudkip267)" detail:@"Rung tay cầm CoreHaptics 2 mô-tơ chuẩn Console, tương thích UI Info Suite 2 & đồng bộ chân dung Seasonal Anime Portrait, nút SKIP cutscene chuẩn giao diện, tối ưu thanh cuộn Shop & rương Mobile và khôi phục âm thanh SoundBank." url:@"https://github.com/Mudkip267/Garden-Launcher-iOS" urlLabel:@"GitHub"],
-        [self mkCreditRow:@"TRÌNH QUẢN LÝ & LAUNCHER iOS" name:@"Garden Launcher iOS (v" kSDVAppVersion @" Native Edition)" detail:@"Giao diện iOS chuẩn Apple, Cập nhật nhanh OTA Hot-Patch không cần ký lại IPA, mở trực tiếp thư mục StardewValley/Content trong Tệp, Chế độ Tay cầm thuần + fix kéo/thay/vứt đồ & chuyển khung, đi lại trong Event/Lễ hội, giải nén mọi định dạng (.ZIP/Deflate64/.RAR/.7Z), Shader GLSL ES và hỗ trợ iOS 14–27+." url:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS" urlLabel:@"GitHub"]
+        [self mkCreditRow:SDVL(@"ORIGINAL GAME", @"GAME GỐC") name:@"ConcernedApe (Eric Barone)" detail:SDVL(@"Creator of Stardew Valley. All rights belong to ConcernedApe LLC.", @"Tác giả Stardew Valley. Mọi bản quyền thuộc về ConcernedApe LLC.") url:@"https://www.stardewvalley.net" urlLabel:@"Web"],
+        [self mkCreditRow:SDVL(@"iOS PORT FOUNDATION (MIT)", @"NỀN TẢNG iOS PORT (MIT)") name:@"DeadAKJ — SDViosport" detail:SDVL(@".NET 8 iOS host, MonoGame & SMAPI runtime foundation.", @"Host .NET 8 iOS, MonoGame và nền tảng tích hợp SMAPI.") url:@"https://github.com/DeadAKJ/SDViosport" urlLabel:@"GitHub"],
+        [self mkCreditRow:SDVL(@"MOD LOADER (LGPL-3.0)", @"TRÌNH NẠP MOD (LGPL-3.0)") name:@"SMAPI — Pathoschild" detail:SDVL(@"Stardew Modding API and the NexusMods community.", @"Stardew Modding API và cộng đồng modder toàn cầu.") url:@"https://smapi.io" urlLabel:@"smapi.io"],
+        [self mkCreditRow:SDVL(@"CONTRIBUTOR · GAMEPAD & UX", @"ĐÓNG GÓP · TAY CẦM & UX") name:@"Nguyễn Ngọc Nguyên (Mudkip267)" detail:SDVL(@"CoreHaptics dual-motor rumble, UI Info Suite 2 & Seasonal Portrait fixes, cutscene SKIP, shop scroll & SoundBank audio.", @"Rung CoreHaptics 2 mô-tơ, tương thích UI Info Suite 2 & chân dung theo mùa, nút SKIP, cuộn Shop & âm thanh SoundBank.") url:@"https://github.com/Mudkip267/Garden-Launcher-iOS" urlLabel:@"GitHub"],
+        [self mkCreditRow:SDVL(@"LAUNCHER & MOD MANAGER (MIT)", @"LAUNCHER & MOD MANAGER (MIT)") name:@"Garden Launcher iOS (v" kSDVAppVersion @")" detail:SDVL(@"Global bilingual 0% JIT launcher for iOS / iPadOS 16–27+.", @"Launcher sạch 0% JIT song ngữ Anh/Việt cho iOS / iPadOS 16–27+.") url:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS" urlLabel:@"GitHub"]
     ], 14);
     [_pane addArrangedSubview:_creditCard];
 
-    [_pane addArrangedSubview:mkSectionTitle(@"Ủng hộ nhà phát hành")];
+    [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Support the Developer", @"Ủng hộ tác giả"))];
     UIStackView *supBox = mkVStack(10);
     UIStackView *supHdr = mkHStack(10);
-    [supHdr addArrangedSubview:mkSettingsIconBadge(@"heart.fill", kTintPink, 28)];
-    [supHdr addArrangedSubview:mkLabel(@"Hãy mua game bản quyền để ủng hộ NPH!", 14.5, UIFontWeightSemibold, kInkPrimary)];
+    [supHdr addArrangedSubview:mkAnimatedIconBadge(@"heart.fill", kTintPink, 28, SDVIconAnimPulse)];
+    [supHdr addArrangedSubview:mkLabel(SDVL(@"Buy Stardew Valley to support ConcernedApe!", @"Mua game bản quyền để ủng hộ ConcernedApe!"), 14, UIFontWeightSemibold, kInkPrimary)];
     [supBox addArrangedSubview:supHdr];
-    [supBox addArrangedSubview:mkLabel(@"Stardew Valley là tác phẩm tâm huyết của nhà phát triển độc lập ConcernedApe. Nếu yêu thích trò chơi, hãy mua bản quyền chính thức trên App Store hoặc Steam để ủng hộ tác giả nhé!", 13, UIFontWeightRegular, kInkSecondary)];
 
     UIStackView *storeRow = mkHStack(8);
     storeRow.distribution = UIStackViewDistributionFillEqually;
@@ -4328,7 +4433,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [storeRow addArrangedSubview:appStoreBtn];
     [storeRow addArrangedSubview:steamBtn];
     [supBox addArrangedSubview:storeRow];
-    [_pane addArrangedSubview:mkGroupedCard(supBox, UIEdgeInsetsMake(13, 14, 13, 14))];
+    [_pane addArrangedSubview:mkGroupedCard(supBox, UIEdgeInsetsMake(12, 14, 12, 14))];
 }
 
 -(void)switchToCreditTab {
@@ -4354,33 +4459,32 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSString *updateId = info[@"updateId"] ?: @"";
     BOOL canHotPatch = [info[@"canHotPatch"] boolValue];
     long long hpSize = [info[@"hotpatchSize"] respondsToSelector:@selector(longLongValue)] ? [info[@"hotpatchSize"] longLongValue] : 0;
-    NSInteger majorIOS = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion;
-    NSString *ipaLabel = (majorIOS >= 19) ? @"Tải IPA (iOS 26–27+)" : @"Tải IPA (iOS 14–18)";
+    NSString *ipaLabel = SDVL(@"Download IPA (iOS 16–27+)", @"Tải IPA (iOS 16–27+)");
     NSString *dlUrl = sdvRecommendedUpdateDownloadURL(info);
     NSString *relUrl = info[@"releaseUrl"] ?: @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
 
     UIStackView *box = mkVStack(8);
 
     UIStackView *hdr = mkHStack(10);
-    [hdr addArrangedSubview:mkSettingsIconBadge(canHotPatch ? @"bolt.horizontal.circle.fill" : @"arrow.down.circle.fill", kTintGreen, 32)];
+    [hdr addArrangedSubview:mkAnimatedIconBadge(canHotPatch ? @"bolt.horizontal.circle.fill" : @"arrow.down.circle.fill", kTintGreen, 32, SDVIconAnimSparkle)];
     UIStackView *hdrTxt = mkVStack(1.5);
-    NSString *titlePrefix = canHotPatch ? @"Đã có Bản cập nhật nhanh" : @"Đã có bản cập nhật mới";
+    NSString *titlePrefix = canHotPatch ? SDVL(@"Quick Update Ready", @"Có Bản cập nhật nhanh") : SDVL(@"New Release Available", @"Có phiên bản mới");
     NSString *titleText = dateStr.length
-        ? [NSString stringWithFormat:@"%@ — Garden Launcher v%@ (%@)", titlePrefix, ver, dateStr]
-        : [NSString stringWithFormat:@"%@ — Garden Launcher v%@", titlePrefix, ver];
+        ? [NSString stringWithFormat:@"%@ — v%@ (%@)", titlePrefix, ver, dateStr]
+        : [NSString stringWithFormat:@"%@ — v%@", titlePrefix, ver];
     [hdrTxt addArrangedSubview:mkLabel(titleText, 14, UIFontWeightSemibold, kInkPrimary)];
     if (canHotPatch) {
         NSString *szTxt = (hpSize > 0) ? [NSString stringWithFormat:@"~%.0f KB · ", MAX(1.0, (double)hpSize / 1024.0)] : @"";
-        [hdrTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"⚡ Cập nhật trực tiếp ngay trong app (%@Xác thực SHA-256) — KHÔNG CẦN tải hay ký lại tệp IPA!", szTxt], 11.5, UIFontWeightMedium, kTintGreen)];
+        [hdrTxt addArrangedSubview:mkLabel([NSString stringWithFormat:SDVL(@"OTA Hot-Patch (%@SHA-256 verified) — no IPA re-signing required.", @"Cập nhật trực tiếp trong app (%@SHA-256) — không cần ký lại IPA."), szTxt], 11.5, UIFontWeightMedium, kTintGreen)];
     } else {
-        [hdrTxt addArrangedSubview:mkLabel(@"Bản này nâng cấp lõi hệ thống/biểu tượng nên cần cài đè IPA (giữ nguyên 100% File Save & Mod đã cài)", 11.5, UIFontWeightRegular, kInkSecondary)];
+        [hdrTxt addArrangedSubview:mkLabel(SDVL(@"Install over your current app (same Bundle ID) to keep 100% of Saves & Mods.", @"Cài đè cùng Bundle ID để giữ nguyên 100% File Save & Mod."), 11.5, UIFontWeightRegular, kInkSecondary)];
     }
     [hdr addArrangedSubview:hdrTxt];
     [box addArrangedSubview:hdr];
 
     if (summary.length) {
         UIStackView *sumBox = mkVStack(4);
-        [sumBox addArrangedSubview:mkLabel(@"Bản cập nhật này sửa những gì:", 12, UIFontWeightSemibold, kTintBlue)];
+        [sumBox addArrangedSubview:mkLabel(SDVL(@"What's New:", @"Có gì mới:"), 12, UIFontWeightSemibold, kTintBlue)];
         UILabel *sumLbl = mkLabel(summary, 12.5, UIFontWeightRegular, kInkPrimary);
         sumLbl.numberOfLines = 0;
         [sumBox addArrangedSubview:sumLbl];
@@ -4391,11 +4495,11 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 
     UIStackView *btnRow = mkHStack(8);
     if (canHotPatch) {
-        SDVAppleButton *hpBtn = mkIOSButton(@"⚡ Cập nhật nhanh ngay", @"bolt.fill", kTintGreen, UIColor.whiteColor, 13, UIEdgeInsetsMake(9, 12, 9, 12));
+        SDVAppleButton *hpBtn = mkIOSButton(SDVL(@"Install Hot-Patch", @"Cập nhật nhanh"), @"bolt.fill", kTintGreen, UIColor.whiteColor, 13, UIEdgeInsetsMake(9, 12, 9, 12));
         [hpBtn addTarget:self action:@selector(installHotPatchTapped:) forControlEvents:UIControlEventTouchUpInside];
         [btnRow addArrangedSubview:hpBtn];
 
-        SDVAppleButton *ipaSubBtn = mkIOSButton(@"Tải IPA", @"arrow.down.to.line.compact", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
+        SDVAppleButton *ipaSubBtn = mkIOSButton(SDVL(@"Get IPA", @"Tải IPA"), @"arrow.down.to.line.compact", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
         ipaSubBtn.accessibilityValue = dlUrl;
         [ipaSubBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         [ipaSubBtn addTarget:self action:@selector(openExternalLink:) forControlEvents:UIControlEventTouchUpInside];
@@ -4412,7 +4516,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [ghBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [ghBtn addTarget:self action:@selector(openExternalLink:) forControlEvents:UIControlEventTouchUpInside];
 
-    SDVAppleButton *skipBtn = mkIOSButton(@"Để sau", @"xmark", kBgCardSubtle, kInkSecondary, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
+    SDVAppleButton *skipBtn = mkIOSButton(SDVL(@"Later", @"Để sau"), @"xmark", kBgCardSubtle, kInkSecondary, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
     skipBtn.accessibilityValue = updateId;
     [skipBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [skipBtn addTarget:self action:@selector(dismissLauncherUpdateTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -4435,39 +4539,22 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSString *docs = _root.path.length ? _root.path : [fm() URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject.path;
     NSString *ver = info[@"version"] ?: @"?";
     __block NSUInteger deployed = 0;
-    [self work:@"Đang tải & xác thực gói cập nhật nhanh (SHA-256)…" action:^{
+    [self work:SDVL(@"Downloading & verifying Hot-Patch (SHA-256)…", @"Đang tải & xác thực gói cập nhật nhanh (SHA-256)…") action:^{
         deployed = sdvInstallHotPatchSync(info, docs);
         if (self->_root && [gameDataStatus(docs)[@"ready"] boolValue]) {
             [self scan:self->_root];
         }
     } done:^{
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-        self->_message = [NSString stringWithFormat:@"⚡ Đã cập nhật nhanh lên v%@ (%lu tệp, không cần ký lại IPA)! Mở lại game để áp dụng ngay.", ver, (unsigned long)deployed];
+        self->_message = [NSString stringWithFormat:SDVL(@"Updated to v%@ (%lu files)! Close and reopen the app to apply.", @"Đã cập nhật nhanh lên v%@ (%lu tệp)! Đóng và mở lại app để áp dụng."), ver, (unsigned long)deployed];
         self->_messageIsError = NO;
         [self updateSidebarChrome];
         [self renderAll:YES];
 
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"⚡ Đã cập nhật lên v%@!", ver]
-            message:[NSString stringWithFormat:@"Đã tải, xác thực SHA-256 và áp dụng %lu tệp cập nhật trực tiếp mà không cần tải hay ký lại tệp IPA.\n\nNếu đang chơi trong nông trại, hãy lưu game (SAVE / đi ngủ) trước rồi bấm Đóng & Mở lại để chạy bản mới.", (unsigned long)deployed]
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SDVL(@"Updated to v%@!", @"Đã cập nhật lên v%@!"), ver]
+            message:[NSString stringWithFormat:SDVL(@"Verified SHA-256 and installed %lu updated files.\n\nSave your progress if in-game, then close and reopen Garden Launcher to apply.", @"Đã xác thực SHA-256 và áp dụng %lu tệp cập nhật.\n\nLưu game nếu đang chơi, sau đó đóng và mở lại Garden Launcher để áp dụng."), (unsigned long)deployed]
             preferredStyle:UIAlertControllerStyleAlert];
-#ifdef GARDEN_IN_GAME
-        [a addAction:[UIAlertAction actionWithTitle:@"Đóng & Khởi động lại" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *act) {
-            (void)act;
-            @try {
-                [self->_uiCfg saveToDocuments:docs];
-                [self->_mobileCfg saveToDocuments:docs];
-                [NSUserDefaults.standardUserDefaults synchronize];
-                fflush(NULL);
-            } @catch (NSException *ex) { }
-            [UIView animateWithDuration:0.18 animations:^{
-                self.view.window.alpha = 0.0;
-            } completion:^(BOOL finished) {
-                (void)finished;
-                _exit(0);
-            }];
-        }]];
-#endif
-        [a addAction:[UIAlertAction actionWithTitle:@"Để lát nữa" style:UIAlertActionStyleCancel handler:nil]];
+        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
         [self presentSafely:a];
     }];
 }
@@ -4475,20 +4562,20 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 -(void)rollbackHotPatchTapped {
     if (_veil) return;
     NSString *docs = _root.path.length ? _root.path : [fm() URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject.path;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Khôi phục về bản gốc IPA?"
-        message:[NSString stringWithFormat:@"Sẽ gỡ bỏ Bản vá nóng hiện tại và khôi phục nguyên bản các tệp hệ thống của IPA gốc (v%@). Toàn bộ File Save & Mod của bạn vẫn giữ nguyên 100%%.", kSDVAppVersion]
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Rollback to Base IPA?", @"Khôi phục về bản gốc IPA?")
+        message:[NSString stringWithFormat:SDVL(@"Removes the active Hot-Patch and restores original v%@ IPA files. All Saves & Mods remain intact.", @"Gỡ Bản vá nóng hiện tại và khôi phục tệp gốc IPA v%@. Toàn bộ Save & Mod vẫn giữ nguyên."), kSDVAppVersion]
         preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Khôi phục gốc IPA" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Rollback", @"Khôi phục") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
         (void)ac;
-        [self work:@"Đang khôi phục tệp gốc từ IPA…" action:^{
+        [self work:SDVL(@"Restoring base IPA files…", @"Đang khôi phục tệp gốc từ IPA…") action:^{
             sdvRollbackHotPatchSync(docs);
             if (self->_root && [gameDataStatus(docs)[@"ready"] boolValue]) {
                 [self scan:self->_root];
             }
         } done:^{
             [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
-            self->_message = [NSString stringWithFormat:@"Đã khôi phục về bản gốc IPA (v%@). Mở lại game để áp dụng.", kSDVAppVersion];
+            self->_message = [NSString stringWithFormat:SDVL(@"Restored base IPA v%@. Reopen app to apply.", @"Đã khôi phục bản gốc IPA v%@. Mở lại app để áp dụng."), kSDVAppVersion];
             self->_messageIsError = NO;
             [self updateSidebarChrome];
             [self renderAll:YES];
@@ -4507,14 +4594,15 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 
 -(void)manualCheckUpdateTapped {
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-    _message = @"Đang kiểm tra bản cập nhật mới từ GitHub…";
+    _message = SDVL(@"Checking GitHub for updates…", @"Đang kiểm tra bản cập nhật từ GitHub…");
     _messageIsError = NO;
     [self renderAll:NO];
     __weak typeof(self) weakSelf = self;
     sdvCheckLauncherUpdate(YES, ^(NSDictionary *updateInfo, NSString *statusMsg) {
+        (void)updateInfo;
         __strong typeof(weakSelf) strongSelf = weakSelf;
         if (!strongSelf) return;
-        strongSelf->_message = statusMsg ?: @"Đã hoàn tất kiểm tra cập nhật.";
+        strongSelf->_message = statusMsg ?: SDVL(@"Update check complete.", @"Đã hoàn tất kiểm tra cập nhật.");
         strongSelf->_messageIsError = NO;
         [strongSelf renderAll:YES];
     });
@@ -4552,7 +4640,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
             if (!ok) {
                 __strong typeof(weakSelf) strongSelf = weakSelf;
                 if (!strongSelf) return;
-                strongSelf->_message = [NSString stringWithFormat:@"Đã sao chép link mời Discord vào bộ nhớ tạm: %@", s];
+                strongSelf->_message = [NSString stringWithFormat:SDVL(@"Copied Discord invite link to clipboard: %@", @"Đã sao chép link mời Discord vào bộ nhớ tạm: %@"), s];
                 strongSelf->_messageIsError = NO;
                 [strongSelf renderAll:NO];
             }
@@ -4569,7 +4657,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     }
     UIPasteboard.generalPasteboard.string = s;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-    _message = [NSString stringWithFormat:@"Đã mở và sao chép liên kết: %@", s];
+    _message = [NSString stringWithFormat:SDVL(@"Opened & copied link: %@", @"Đã mở và sao chép liên kết: %@"), s];
     _messageIsError = NO;
     [self renderAll:NO];
 }
@@ -4607,7 +4695,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSDictionary *m = _catalog[(NSUInteger)idx];
     NSString *cfgPath = m[@"configPath"];
     if (![cfgPath isKindOfClass:NSString.class] || !cfgPath.length || ![fm() fileExistsAtPath:cfgPath]) {
-        [self alert:@"Chưa có config.json" text:@"Mod này chưa sinh tệp config.json. Hãy vào game chạy Mod 1 lần rồi mở lại trình chỉnh sửa."];
+        [self alert:SDVL(@"No config.json Yet", @"Chưa có config.json") text:SDVL(@"Launch the game once with this mod enabled to generate config.json.", @"Chạy game 1 lần để mod tạo tệp config.json rồi mở lại.")];
         return;
     }
     SDVModConfigEditorController *ed = [SDVModConfigEditorController new];
@@ -4618,7 +4706,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     ed.onSaved = ^{
         __strong typeof(weakSelf) s = weakSelf;
         if (!s) return;
-        s->_message = [NSString stringWithFormat:@"Đã lưu config.json của %@! Mở lại game nếu Mod cần nạp lại cấu hình từ đầu.", savedModName];
+        s->_message = [NSString stringWithFormat:SDVL(@"Saved config.json for %@.", @"Đã lưu config.json của %@."), savedModName];
         s->_messageIsError = NO;
         [s renderAll:NO];
     };
@@ -4631,7 +4719,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 -(void)healCaseSensitivityTapped {
     if (_veil) return;
     __block NSDictionary *res = nil;
-    [self work:@"Đang quét & sửa lệch chữ Hoa/Thường APFS…" action:^{
+    [self work:SDVL(@"Repairing APFS case mismatches…", @"Đang quét & sửa lệch chữ Hoa/Thường APFS…") action:^{
         [self access:YES block:^(NSURL *r) {
             res = sdvHealInstalledCaseSensitivity(r.path);
             syncContentPackLocaleFallbacks(r.path);
@@ -4643,8 +4731,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         NSUInteger fc = [res[@"fixedContent"] unsignedIntegerValue];
         NSUInteger tot = fj + fd + fc;
         self->_message = (tot > 0)
-            ? [NSString stringWithFormat:@"Đã tự sửa %lu tệp/thư mục lệch chữ Hoa/Thường (%lu JSON/i18n, %lu EntryDll, %lu Content)!", (unsigned long)tot, (unsigned long)fj, (unsigned long)fd, (unsigned long)fc]
-            : @"Toàn bộ thư mục Mods/ và Content/ đã chuẩn chữ Hoa/Thường APFS 100%.";
+            ? [NSString stringWithFormat:SDVL(@"Fixed %lu APFS case issues (%lu JSON/i18n, %lu EntryDll, %lu Content).", @"Đã sửa %lu tệp lệch chữ Hoa/Thường (%lu JSON/i18n, %lu EntryDll, %lu Content)."), (unsigned long)tot, (unsigned long)fj, (unsigned long)fd, (unsigned long)fc]
+            : SDVL(@"Mods/ and Content/ already match APFS case 100%.", @"Toàn bộ Mods/ và Content/ đã chuẩn chữ Hoa/Thường APFS 100%.");
         self->_messageIsError = NO;
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         [self renderAll:NO];
@@ -4655,8 +4743,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     (void)sender;
     if (_veil || !_root.path.length) return;
     NSArray<NSDictionary *> *profiles = sdvListSavedModProfiles(_root.path);
-    UIAlertController *sh = [UIAlertController alertControllerWithTitle:@"Hồ sơ Bộ Mod & Chế độ An toàn"
-        message:@"Chuyển nhanh giữa các bộ Mod (Vanilla, SVE, Co-op…) hoặc bật Safe Mode tắt tạm toàn bộ Mod ngoài để kiểm tra lỗi mà không xóa tệp."
+    UIAlertController *sh = [UIAlertController alertControllerWithTitle:SDVL(@"Mod Profiles & Safe Mode", @"Hồ sơ Mod & Chế độ An toàn")
+        message:SDVL(@"Switch modpacks or disable external mods temporarily without deleting files.", @"Chuyển nhanh bộ Mod hoặc bật Safe Mode tắt tạm Mod ngoài không mất tệp.")
         preferredStyle:UIAlertControllerStyleActionSheet];
 
     __weak typeof(self) weakSelf = self;
@@ -4664,41 +4752,41 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         __strong typeof(weakSelf) s = weakSelf;
         if (!s) return;
         __block NSUInteger changed = 0;
-        [s work:@"Đang chuyển đổi Hồ sơ Mod…" action:^{
+        [s work:SDVL(@"Switching mod profile…", @"Đang chuyển Hồ sơ Mod…") action:^{
             [s access:YES block:^(NSURL *r) {
                 changed = sdvApplyModProfileMode(r.path, mode);
                 [s scan:r];
             }];
         } done:^{
-            s->_message = [NSString stringWithFormat:@"%@ (đã đổi trạng thái %lu mod). Mở lại game để áp dụng.", doneText, (unsigned long)changed];
+            s->_message = [NSString stringWithFormat:SDVL(@"%@ (%lu mods updated). Reopen app to apply.", @"%@ (đổi %lu mod). Mở lại app để áp dụng."), doneText, (unsigned long)changed];
             s->_messageIsError = NO;
             [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
             [s renderAll:NO];
         }];
     };
 
-    [sh addAction:[UIAlertAction actionWithTitle:@"💾 Lưu bộ Mod đang bật thành Hồ sơ mới…" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sh addAction:[UIAlertAction actionWithTitle:SDVL(@"Save Current Mods as Profile…", @"Lưu bộ Mod hiện tại thành Hồ sơ…") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         (void)a;
         __strong typeof(weakSelf) s = weakSelf;
         if (!s) return;
-        UIAlertController *inp = [UIAlertController alertControllerWithTitle:@"Lưu Hồ sơ Mod mới"
-            message:@"Đặt tên cho bộ Mod đang bật hiện tại (VD: Nông trại SVE, Chơi Co-op, Gọn nhẹ 4GB…):"
+        UIAlertController *inp = [UIAlertController alertControllerWithTitle:SDVL(@"New Mod Profile", @"Lưu Hồ sơ Mod mới")
+            message:SDVL(@"Name this mod setup (e.g. SVE, Co-op, Vanilla):", @"Đặt tên bộ Mod hiện tại (VD: SVE, Co-op, Gọn nhẹ):")
             preferredStyle:UIAlertControllerStyleAlert];
         [inp addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-            tf.placeholder = @"Tên hồ sơ Mod";
+            tf.placeholder = SDVL(@"Profile name", @"Tên hồ sơ");
             tf.autocapitalizationType = UITextAutocapitalizationTypeWords;
         }];
-        [inp addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
-        [inp addAction:[UIAlertAction actionWithTitle:@"Lưu Hồ sơ" style:UIAlertActionStyleDefault handler:^(UIAlertAction *ac) {
+        [inp addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+        [inp addAction:[UIAlertAction actionWithTitle:SDVL(@"Save", @"Lưu") style:UIAlertActionStyleDefault handler:^(UIAlertAction *ac) {
             (void)ac;
             NSString *pName = [inp.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (!pName.length) return;
-            [s work:@"Đang lưu Hồ sơ Mod…" action:^{
+            [s work:SDVL(@"Saving profile…", @"Đang lưu Hồ sơ…") action:^{
                 [s access:YES block:^(NSURL *r) {
                     sdvSaveModProfileNamed(r.path, pName);
                 }];
             } done:^{
-                s->_message = [NSString stringWithFormat:@"Đã lưu hồ sơ Mod \"%@\" thành công!", pName];
+                s->_message = [NSString stringWithFormat:SDVL(@"Saved profile \"%@\".", @"Đã lưu hồ sơ \"%@\"."), pName];
                 s->_messageIsError = NO;
                 [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
                 [s renderAll:NO];
@@ -4708,48 +4796,48 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     }]];
 
     for (NSDictionary *pr in profiles) {
-        NSString *pName = pr[@"name"] ?: @"Hồ sơ";
+        NSString *pName = pr[@"name"] ?: @"Profile";
         NSInteger cnt = [pr[@"count"] integerValue];
-        NSString *title = [NSString stringWithFormat:@"📂 Nạp hồ sơ \"%@\" (%ld mod)", pName, (long)cnt];
+        NSString *title = [NSString stringWithFormat:SDVL(@"Load \"%@\" (%ld mods)", @"Nạp \"%@\" (%ld mod)"), pName, (long)cnt];
         [sh addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             (void)a;
-            applyMode([@"profile:" stringByAppendingString:pName], [NSString stringWithFormat:@"Đã nạp hồ sơ \"%@\"", pName]);
+            applyMode([@"profile:" stringByAppendingString:pName], [NSString stringWithFormat:SDVL(@"Loaded profile \"%@\"", @"Đã nạp hồ sơ \"%@\""), pName]);
         }]];
     }
 
-    [sh addAction:[UIAlertAction actionWithTitle:@"⚡ Bật tất cả Mod đã cài" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sh addAction:[UIAlertAction actionWithTitle:SDVL(@"Enable All Installed Mods", @"Bật tất cả Mod") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         (void)a;
-        applyMode(@"all_on", @"Đã bật tất cả Mod");
+        applyMode(@"all_on", SDVL(@"Enabled all mods", @"Đã bật tất cả Mod"));
     }]];
 
-    [sh addAction:[UIAlertAction actionWithTitle:@"🛡️ Chế độ An toàn (Safe Mode — tắt tạm Mod ngoài)" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+    [sh addAction:[UIAlertAction actionWithTitle:SDVL(@"Safe Mode (Disable External Mods)", @"Safe Mode (Tắt tạm Mod ngoài)") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
         (void)a;
-        applyMode(@"safe_mode", @"Đã bật Chế độ An toàn (chỉ giữ điều khiển hệ thống)");
+        applyMode(@"safe_mode", SDVL(@"Safe Mode enabled", @"Đã bật Safe Mode"));
     }]];
 
     if (profiles.count > 0) {
-        [sh addAction:[UIAlertAction actionWithTitle:@"🗑️ Xóa Hồ sơ đã lưu…" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        [sh addAction:[UIAlertAction actionWithTitle:SDVL(@"Delete Saved Profile…", @"Xóa Hồ sơ đã lưu…") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
             (void)a;
             __strong typeof(weakSelf) s = weakSelf;
             if (!s) return;
-            UIAlertController *delSh = [UIAlertController alertControllerWithTitle:@"Chọn Hồ sơ cần xóa" message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+            UIAlertController *delSh = [UIAlertController alertControllerWithTitle:SDVL(@"Delete Profile", @"Chọn Hồ sơ cần xóa") message:nil preferredStyle:UIAlertControllerStyleActionSheet];
             for (NSDictionary *pr in profiles) {
                 NSString *pName = pr[@"name"] ?: @"";
                 if (!pName.length) continue;
-                [delSh addAction:[UIAlertAction actionWithTitle:[@"Xóa \"" stringByAppendingFormat:@"%@\"", pName] style:UIAlertActionStyleDestructive handler:^(UIAlertAction *da) {
+                [delSh addAction:[UIAlertAction actionWithTitle:[NSString stringWithFormat:SDVL(@"Delete \"%@\"", @"Xóa \"%@\""), pName] style:UIAlertActionStyleDestructive handler:^(UIAlertAction *da) {
                     (void)da;
                     sdvDeleteModProfileNamed(s->_root.path, pName);
-                    s->_message = [NSString stringWithFormat:@"Đã xóa hồ sơ \"%@\".", pName];
+                    s->_message = [NSString stringWithFormat:SDVL(@"Deleted profile \"%@\".", @"Đã xóa hồ sơ \"%@\"."), pName];
                     s->_messageIsError = NO;
                     [s renderAll:NO];
                 }]];
             }
-            [delSh addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+            [delSh addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
             [s presentSafely:delSh];
         }]];
     }
 
-    [sh addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    [sh addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
     [self presentSafely:sh];
 }
 
@@ -4760,14 +4848,14 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSString *topFolder = m[@"topFolder"];
     NSString *modName = m[@"name"];
     BOOL targetOn = sw.isOn;
-    [self work:targetOn ? @"Đang bật mod…" : @"Đang tắt mod…" action:^{
+    [self work:targetOn ? SDVL(@"Enabling mod…", @"Đang bật mod…") : SDVL(@"Disabling mod…", @"Đang tắt mod…") action:^{
         [self access:YES block:^(NSURL *r) {
             toggleModEnabled(r.path, topFolder);
             [self scan:r];
         }];
     } done:^{
         self->_plan = nil;
-        self->_message = [NSString stringWithFormat:@"Đã %@ %@. Mở lại game để áp dụng.", targetOn ? @"bật" : @"tắt", modName];
+        self->_message = [NSString stringWithFormat:targetOn ? SDVL(@"Enabled %@. Reopen app to apply.", @"Đã bật %@. Mở lại app để áp dụng.") : SDVL(@"Disabled %@. Reopen app to apply.", @"Đã tắt %@. Mở lại app để áp dụng."), modName];
         self->_messageIsError = NO;
         [self renderAll:NO];
     }];
@@ -4779,10 +4867,11 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSDictionary *m = _catalog[idx];
     NSString *topFolder = m[@"topFolder"];
     NSString *modName = m[@"name"];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Xóa mod này?" message:[NSString stringWithFormat:@"Xóa sạch %@ khỏi Mods. Bạn có thể cài lại bất kỳ lúc nào.", modName] preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Giữ lại" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Xóa" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
-        [self work:@"Đang xóa mod…" action:^{
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Delete Mod?", @"Xóa mod này?") message:[NSString stringWithFormat:SDVL(@"Remove %@ from Mods?", @"Xóa sạch %@ khỏi Mods?"), modName] preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Keep", @"Giữ lại") style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Delete", @"Xóa") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
+        (void)ac;
+        [self work:SDVL(@"Deleting mod…", @"Đang xóa mod…") action:^{
             [self access:YES block:^(NSURL *r) {
                 deleteModFolder(r.path, topFolder);
                 [self scan:r];
@@ -4790,7 +4879,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         } done:^{
             self->_plan = nil;
             [self->_stagedFiles removeAllObjects];
-            self->_message = [NSString stringWithFormat:@"Đã xóa sạch %@.", modName];
+            self->_message = [NSString stringWithFormat:SDVL(@"Deleted %@.", @"Đã xóa sạch %@."), modName];
             self->_messageIsError = NO;
             [self renderAll:NO];
         }];
@@ -4801,7 +4890,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 // ---- Core Work / Storage / Multi-File Picker / Batch Install Engine ----
 -(void)alert:(NSString *)title text:(NSString *)s {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:s preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
     [self presentSafely:a];
 }
 
@@ -4832,7 +4921,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         @autoreleasepool {
             NSString *error = nil;
             @try { fn(); }
-            @catch (NSException *e) { error = e.reason ?: @"Không hoàn thành được thao tác."; }
+            @catch (NSException *e) { error = e.reason ?: SDVL(@"Operation could not be completed.", @"Không hoàn thành được thao tác."); }
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self->_veil removeFromSuperview];
                 self->_veil = nil;
@@ -4848,13 +4937,13 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 #ifdef GARDEN_IN_GAME
     NSURL *local = [fm() URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     if (![gameDataStatus(local.path)[@"hasContent"] boolValue] || !dir(join(local.path, @"Mods"))) {
-        fail(@"Game đang giải nén dữ liệu. Đợi đến màn hình chính rồi thử lại.");
+        fail(SDVL(@"Game data is still initializing. Wait until the title screen and try again.", @"Game đang giải nén dữ liệu. Đợi đến màn hình chính rồi thử lại."));
     }
     fn(local);
     return;
 #endif
     NSURL *u = _root;
-    if (!u) fail(@"Chọn lại thư mục game.");
+    if (!u) fail(SDVL(@"Select your game folder again.", @"Chọn lại thư mục game."));
     BOOL scoped = [u startAccessingSecurityScopedResource];
     @try {
         NSFileCoordinator *c = [[NSFileCoordinator alloc] initWithFilePresenter:nil];
@@ -4864,10 +4953,10 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
             @try {
                 NSDictionary *gst = gameDataStatus(r.path);
                 if (!childScope(r.path) && (![gst[@"ready"] boolValue] || !dir(inside(r.path, @"Mods")))) {
-                    fail(@"Hãy chọn thư mục chứa Mods, Content/ và đủ 4 tệp .dll lõi PC (Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll).");
+                    fail(SDVL(@"Select a folder containing Mods, Content/, and all 4 core PC DLLs (Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll).", @"Hãy chọn thư mục chứa Mods, Content/ và đủ 4 tệp .dll lõi PC (Stardew Valley.dll, StardewValley.GameData.dll, xTile.dll, BmFont.dll)."));
                 }
                 NSError *readError = nil;
-                if (![fm() contentsOfDirectoryAtPath:r.path error:&readError]) fail(readError.localizedDescription ?: @"iOS chưa cấp quyền đọc thư mục.");
+                if (![fm() contentsOfDirectoryAtPath:r.path error:&readError]) fail(readError.localizedDescription ?: SDVL(@"iOS denied read access to this folder.", @"iOS chưa cấp quyền đọc thư mục."));
                 fn(r);
             } @catch (NSException *ex) { problem = ex; }
         };
@@ -4902,19 +4991,20 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     if (btn.tag < 0 || (NSUInteger)btn.tag >= _modIssues.count) return;
     NSString *folder = _modIssues[(NSUInteger)btn.tag][@"orphanFolder"];
     if (!folder.length) return;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"Dọn thư mục lỗi %@?", folder]
-        message:[NSString stringWithFormat:@"Sẽ xóa thư mục Mods/%@ (thiếu manifest.json). Bản đã tắt .%@ nếu có sẽ được giữ nguyên.", folder, folder]
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:SDVL(@"Clean broken folder %@?", @"Dọn thư mục lỗi %@?"), folder]
+        message:[NSString stringWithFormat:SDVL(@"Deletes Mods/%@ (missing manifest.json). Any disabled .%@ copy is preserved.", @"Xóa thư mục Mods/%@ (thiếu manifest.json). Bản tắt tạm .%@ nếu có được giữ nguyên."), folder, folder]
         preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Xóa thư mục lỗi" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
-        [self work:@"Đang dọn thư mục lỗi…" action:^{
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Clean", @"Xóa thư mục lỗi") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
+        (void)ac;
+        [self work:SDVL(@"Cleaning broken folder…", @"Đang dọn thư mục lỗi…") action:^{
             [self access:YES block:^(NSURL *r) {
                 NSString *target = inside(gamePath(r.path, @"Mods"), folder);
                 if ([fm() fileExistsAtPath:target]) removeItem(target);
                 [self scan:r];
             }];
         } done:^{
-            self->_message = [NSString stringWithFormat:@"Đã dọn sạch thư mục lỗi Mods/%@.", folder];
+            self->_message = [NSString stringWithFormat:SDVL(@"Removed broken folder Mods/%@.", @"Đã dọn thư mục lỗi Mods/%@."), folder];
             self->_messageIsError = NO;
             [self renderAll:YES];
         }];
@@ -4923,7 +5013,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 }
 
 -(void)refresh {
-    [self work:@"Đang đọc dữ liệu game…" action:^{
+    [self work:SDVL(@"Scanning game & mods…", @"Đang đọc dữ liệu game…") action:^{
         [self access:NO block:^(NSURL *r) {
             [self scan:r];
 #ifndef GARDEN_IN_GAME
@@ -4959,7 +5049,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
     NSDictionary *st = gameDataStatus(_root.path);
     if ([st[@"ready"] boolValue]) {
         [self refresh];
-        _message = @"Đã tìm thấy đầy đủ dữ liệu game! Vuốt tắt hẳn app rồi mở lại để vào Stardew Valley.";
+        _message = SDVL(@"All required PC 1.6.15 files found! Close and reopen Garden Launcher to play.", @"Đã tìm thấy đầy đủ dữ liệu PC 1.6.15! Đóng và mở lại app để vào Stardew Valley.");
         _messageIsError = NO;
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
     } else {
@@ -4967,8 +5057,8 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         if (![st[@"hasSdvDll"] boolValue]) [miss addObject:@"Stardew Valley.dll"];
         NSArray<NSString *> *missComp = st[@"missingCompanionDlls"];
         if (missComp.count) [miss addObjectsFromArray:missComp];
-        if (![st[@"hasContent"] boolValue]) [miss addObject:@"thư mục Content/"];
-        _message = [NSString stringWithFormat:@"Vẫn còn thiếu: %@. Hãy nhập gói .ZIP đầy đủ hoặc chép bổ sung vào Tệp → Trên iPhone → %@ → StardewValley.", [miss componentsJoinedByString:@", "], sdvAppDisplayName()];
+        if (![st[@"hasContent"] boolValue]) [miss addObject:@"Content/"];
+        _message = [NSString stringWithFormat:SDVL(@"Still missing: %@. Import a complete archive or copy into Files → %@ → StardewValley.", @"Vẫn còn thiếu: %@. Nhập gói .ZIP đầy đủ hoặc chép vào Tệp → %@ → StardewValley."), [miss componentsJoinedByString:@", "], sdvAppDisplayName()];
         _messageIsError = YES;
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
         [self renderAll:NO];
@@ -4988,7 +5078,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
     NSArray<NSURL *> *picked = [urls copy];
     if (picker.presentingViewController && !picker.isBeingDismissed) {
         [picker dismissViewControllerAnimated:YES completion:^{ [self handlePickedURLs:picked]; }];
-    } else if (picker.isBeingDismissed && picker.transitionCoordinator && [picker.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) { [self handlePickedURLs:picked]; }]) {
+    } else if (picker.isBeingDismissed && picker.transitionCoordinator && [picker.transitionCoordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) { (void)ctx; [self handlePickedURLs:picked]; }]) {
         return;
     } else {
         [self handlePickedURLs:picked];
@@ -5004,7 +5094,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         _importingSave = NO;
         _tab = 2;
         __block NSDictionary *res = nil;
-        [self work:@"Đang giải nén & tự động cấu hình File Save đa nền tảng…" action:^{
+        [self work:SDVL(@"Importing & normalizing save…", @"Đang giải nén & chuẩn hóa File Save…") action:^{
             @try {
                 res = sdvImportSavesFromURLs(urls, self->_root.path);
             } @finally {
@@ -5016,7 +5106,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
             }
             self->_savesList = sdvListSaves(self->_root.path);
         } done:^{
-            self->_message = res[@"message"] ?: @"Đã nhập File Save thành công!";
+            self->_message = res[@"message"] ?: SDVL(@"Save imported successfully!", @"Đã nhập File Save thành công!");
             self->_messageIsError = NO;
             [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
             [self renderAll:YES];
@@ -5027,7 +5117,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         _importingGameData = NO;
         NSURL *zipUrl = urls.firstObject;
         __block NSUInteger extracted = 0;
-        [self work:@"Đang giải nén & cập nhật dữ liệu game / Content… (chờ 15–40 giây)" action:^{
+        [self work:SDVL(@"Extracting game data & Content… (15–40s)", @"Đang giải nén dữ liệu game / Content… (15–40 giây)") action:^{
             BOOL scoped = [zipUrl startAccessingSecurityScopedResource];
             @try {
                 extracted = importGameDataZip(zipUrl, self->_root.path);
@@ -5044,15 +5134,15 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
             NSDictionary *st = gameDataStatus(self->_root.path);
             BOOL ready = [st[@"ready"] boolValue];
             if (ready) {
-                self->_message = [NSString stringWithFormat:@"Đã nạp thành công %lu tệp dữ liệu game / Content! Khởi động lại game để áp dụng tài nguyên mới.", (unsigned long)extracted];
+                self->_message = [NSString stringWithFormat:SDVL(@"Imported %lu game files! Close and reopen the app to play.", @"Đã nạp thành công %lu tệp dữ liệu game! Đóng và mở lại app để vào game."), (unsigned long)extracted];
                 self->_messageIsError = NO;
             } else {
                 NSMutableArray *miss = [NSMutableArray array];
                 if (![st[@"hasSdvDll"] boolValue]) [miss addObject:@"Stardew Valley.dll"];
                 NSArray<NSString *> *mc = st[@"missingCompanionDlls"];
                 if (mc.count) [miss addObjectsFromArray:mc];
-                if (![st[@"hasContent"] boolValue]) [miss addObject:@"thư mục Content/"];
-                self->_message = [NSString stringWithFormat:@"Đã giải nén %lu tệp, nhưng vẫn còn thiếu: %@.", (unsigned long)extracted, [miss componentsJoinedByString:@", "]];
+                if (![st[@"hasContent"] boolValue]) [miss addObject:@"Content/"];
+                self->_message = [NSString stringWithFormat:SDVL(@"Extracted %lu files, still missing: %@.", @"Đã giải nén %lu tệp, vẫn còn thiếu: %@."), (unsigned long)extracted, [miss componentsJoinedByString:@", "]];
                 self->_messageIsError = YES;
             }
             [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:ready ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeWarning];
@@ -5070,8 +5160,8 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         _translations = [NSMutableDictionary dictionary];
     }
     NSString *msg = (urls.count > 1)
-        ? [NSString stringWithFormat:@"Đang giải nén %lu gói mod…", (unsigned long)urls.count]
-        : @"Đang giải nén & kiểm tra gói…";
+        ? [NSString stringWithFormat:SDVL(@"Extracting %lu mod packages…", @"Đang giải nén %lu gói mod…"), (unsigned long)urls.count]
+        : SDVL(@"Extracting & inspecting package…", @"Đang giải nén & kiểm tra gói…");
     [self work:msg action:^{
         if (!append) removeItem(self->_stage);
         mkdirs(self->_stage);
@@ -5096,7 +5186,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
 
 -(void)prepare {
     __block NSDictionary *p = nil;
-    [self work:@"Đang đối chiếu với game…" action:^{
+    [self work:SDVL(@"Analyzing mod contents…", @"Đang đối chiếu với game…") action:^{
         [self access:NO block:^(NSURL *r) {
             p = plan(r.path, self->_stage, self->_prefs, self->_translations, self->_stagedFiles);
         }];
@@ -5104,25 +5194,27 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         if (p[@"translationOwner"] != NSNull.null) {
             NSString *owner = p[@"translationOwner"];
             NSDictionary *combined = p[@"combinedLibrary"] ?: self->_library;
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Chọn mod nhận bản dịch" message:owner.length ? owner : @"Gói chỉ chứa i18n. Chọn đúng mod gốc cho bản dịch này." preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Select Target Mod for Translation", @"Chọn mod nhận bản dịch") message:owner.length ? owner : SDVL(@"This package contains i18n files only. Choose the base mod to merge into.", @"Gói chỉ chứa i18n. Chọn đúng mod gốc cho bản dịch này.") preferredStyle:UIAlertControllerStyleAlert];
             for (NSString *key in [combined.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
                 NSDictionary *m = combined[key][@"manifest"];
                 [a addAction:[UIAlertAction actionWithTitle:field(m, @"Name").length ? field(m, @"Name") : key style:UIAlertActionStyleDefault handler:^(UIAlertAction *ac) {
+                    (void)ac;
                     self->_translations[owner] = key;
                     [self prepare];
                 }]];
             }
-            [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+            [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
             [self presentSafely:a];
         } else if ([p[@"choices"] count]) {
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Chọn thư mục XNB" message:@"Có nhiều tệp trùng tên. Với ảnh hội thoại, chọn Portraits. Với nhân vật đi lại, chọn Characters." preferredStyle:UIAlertControllerStyleAlert];
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Choose XNB Destination", @"Chọn thư mục XNB") message:SDVL(@"Multiple targets match. Pick Portraits for dialogue art or Characters for sprites.", @"Có nhiều thư mục trùng tên. Chọn Portraits cho chân dung hoặc Characters cho nhân vật.") preferredStyle:UIAlertControllerStyleAlert];
             for (NSString *c in p[@"choices"]) {
                 [a addAction:[UIAlertAction actionWithTitle:c style:UIAlertActionStyleDefault handler:^(UIAlertAction *ac) {
+                    (void)ac;
                     self->_prefs = [@[c] arrayByAddingObjectsFromArray:self->_prefs];
                     [self prepare];
                 }]];
             }
-            [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+            [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
             [self presentSafely:a];
         } else {
             self->_plan = p;
@@ -5133,7 +5225,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
 
 -(void)paths {
     UIViewController *vc = [UIViewController new];
-    vc.title = @"Tệp sẽ cài";
+    vc.title = SDVL(@"Files to Install", @"Tệp sẽ cài");
     UITextView *text = [UITextView new];
     text.editable = NO;
     text.backgroundColor = kBgCanvas;
@@ -5144,38 +5236,13 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
     vc.view = text;
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:vc];
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
-    vc.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Đóng" style:UIBarButtonItemStyleDone target:self action:@selector(closeSheet)];
+    vc.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:SDVL(@"Close", @"Đóng") style:UIBarButtonItemStyleDone target:self action:@selector(closeSheet)];
     [self presentSafely:nav];
 }
 
 -(void)closeSheet { [self dismissViewControllerAnimated:YES completion:nil]; }
 
 #ifdef GARDEN_IN_GAME
--(void)restartGameTapped {
-    if (_veil) return;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Khởi động lại game?"
-        message:@"Nếu đang chơi trong nông trại, hãy lưu game (SAVE hoặc đi ngủ) trước để không mất tiến độ.\n\nỨng dụng sẽ lưu cấu hình, đóng sạch tiến trình rồi bạn chỉ cần mở lại Garden Launcher để nạp mod / cài đặt mới."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Đóng & Khởi động lại" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *act) {
-        (void)act;
-        @try {
-            [_uiCfg saveToDocuments:_root.path];
-            [_mobileCfg saveToDocuments:_root.path];
-            [NSUserDefaults.standardUserDefaults synchronize];
-            fflush(NULL);
-        } @catch (NSException *ex) { }
-        [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-        [UIView animateWithDuration:0.18 animations:^{
-            self.view.window.alpha = 0.0;
-        } completion:^(BOOL finished) {
-            (void)finished;
-            _exit(0);
-        }];
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
-}
-
 -(void)closeManager {
     if (_veil) return;
     [_uiCfg saveToDocuments:_root.path];
@@ -5198,10 +5265,11 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
     NSArray<NSString *> *mobileWarns = _plan[@"mobileWarnings"];
     if (mobileWarns.count) {
         NSString *detail = [mobileWarns componentsJoinedByString:@"\n• "];
-        NSString *msg = [NSString stringWithFormat:@"Mod này có dấu hiệu dành riêng cho Stardew Valley Mobile/Android nên có thể gặp lỗi hiển thị hoặc không tương thích trên bản PC 1.6.15 của Garden Launcher.\n\n• %@\n\nKhuyên bạn tải bản PC 1.6 nếu có. Bạn vẫn muốn tiếp tục cài đặt?", detail];
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"⚠️ Cảnh báo Mod bản Mobile" message:msg preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
-        [a addAction:[UIAlertAction actionWithTitle:@"Vẫn cài đặt" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
+        NSString *msg = [NSString stringWithFormat:SDVL(@"This mod appears to target Android/Mobile Stardew Valley and may not work properly on PC 1.6.15.\n\n• %@\n\nInstall anyway?", @"Mod này có dấu hiệu dành riêng cho bản Mobile/Android nên có thể lỗi trên PC 1.6.15.\n\n• %@\n\nVẫn cài đặt?"), detail];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Mobile Mod Warning", @"Cảnh báo Mod bản Mobile") message:msg preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+        [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Install Anyway", @"Vẫn cài đặt") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) {
+            (void)ac;
             [self performApply];
         }]];
         [self presentSafely:a];
@@ -5213,9 +5281,9 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
 -(void)performApply {
     NSString *batchLabel = (_stagedFiles.count == 1)
         ? _stagedFiles.firstObject
-        : [NSString stringWithFormat:@"%lu gói (%@…)", (unsigned long)_stagedFiles.count, _stagedFiles.firstObject ?: @"Mods"];
+        : [NSString stringWithFormat:SDVL(@"%lu packages (%@…)", @"%lu gói (%@…)"), (unsigned long)_stagedFiles.count, _stagedFiles.firstObject ?: @"Mods"];
     __block NSUInteger written = 0;
-    [self work:@"Đang sao lưu và cài các gói mod…" action:^{
+    [self work:SDVL(@"Backing up & installing mods…", @"Đang sao lưu và cài mod…") action:^{
         [self access:YES block:^(NSURL *r) {
             NSDictionary *p = plan(r.path, self->_stage, self->_prefs, self->_translations, self->_stagedFiles);
             written = installBatch(r, self->_stage, p[@"map"], p[@"obsoleteDisabled"], batchLabel);
@@ -5228,8 +5296,8 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         }];
     } done:^{
         self->_message = (written > 0)
-            ? [NSString stringWithFormat:@"Đã cài xong %@ (%lu tệp)! Mở lại %@ để nạp mod.", batchLabel, (unsigned long)written, sdvAppDisplayName()]
-            : [NSString stringWithFormat:@"%@ đã giống hệt bản hiện có trong game.", batchLabel];
+            ? [NSString stringWithFormat:SDVL(@"Installed %@ (%lu files)! Reopen %@ to load.", @"Đã cài xong %@ (%lu tệp)! Mở lại %@ để nạp mod."), batchLabel, (unsigned long)written, sdvAppDisplayName()]
+            : [NSString stringWithFormat:SDVL(@"%@ is already up to date.", @"%@ đã giống hệt bản hiện có."), batchLabel];
         self->_messageIsError = NO;
         [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
         [self renderAll:YES];
@@ -5237,15 +5305,15 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
 }
 
 -(void)askUndo {
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Hoàn tác lần cài gần nhất?" message:_last preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"Giữ nguyên" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"Hoàn tác" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) { [self runUndo]; }]];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Undo Last Install?", @"Hoàn tác lần cài gần nhất?") message:_last preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Keep", @"Giữ nguyên") style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:SDVL(@"Undo", @"Hoàn tác") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *ac) { (void)ac; [self runUndo]; }]];
     [self presentSafely:a];
 }
 
 -(void)runUndo {
     __block NSString *doneName = nil;
-    [self work:@"Đang khôi phục bản sao lưu…" action:^{
+    [self work:SDVL(@"Restoring backup…", @"Đang khôi phục bản sao lưu…") action:^{
         [self access:YES block:^(NSURL *r) {
             NSString *h = latest(r);
             if (h) {
@@ -5255,7 +5323,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
             [self scan:r];
         }];
     } done:^{
-        self->_message = [NSString stringWithFormat:@"Đã hoàn tác %@.", doneName ?: @"gói mod"];
+        self->_message = [NSString stringWithFormat:SDVL(@"Undid %@.", @"Đã hoàn tác %@."), doneName ?: @"mod"];
         self->_messageIsError = NO;
         [self renderAll:NO];
     }];

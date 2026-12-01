@@ -34,10 +34,10 @@ static NSString *sdvHardwareModelId(void) {
 
 static NSString *sdvControlModeDisplayName(NSInteger mode) {
     switch (mode) {
-        case 2: return @"2 Nút Pixel";
-        case 3: return @"Chạm đi (Tap-to-Move)";
-        case 4: return @"Kết hợp (Hybrid)";
-        default: return @"Vô hình + 2 thanh dọc";
+        case 2: return SDVL(@"2 Pixel Buttons", @"2 Nút Pixel");
+        case 3: return SDVL(@"Tap-to-Move", @"Chạm đi (Tap-to-Move)");
+        case 4: return SDVL(@"Hybrid", @"Kết hợp (Hybrid)");
+        default: return SDVL(@"Invisible Joystick", @"Vô hình + 2 thanh dọc");
     }
 }
 
@@ -182,7 +182,7 @@ static NSDictionary *sdvBuildBugReportBundle(NSString *docsPath) {
         sdvFmtMemMB(ram.availBytes), (double)ram.deviceBytes / (1024.0 * 1024.0 * 1024.0)];
 
     SDVMobileCtrlConfig *mc = [SDVMobileCtrlConfig loadFromDocuments:docsPath];
-    NSString *ctrlMode = mc.pureGamepadMode ? @"Tay cầm thuần (Pure Gamepad)" : sdvControlModeDisplayName(mc.mode);
+    NSString *ctrlMode = mc.pureGamepadMode ? @"Pure Gamepad" : sdvControlModeDisplayName(mc.mode);
 
     NSArray<NSDictionary *> *catalog = docsPath.length ? (modCatalog(docsPath) ?: @[]) : @[];
     NSArray<NSDictionary *> *issues = docsPath.length ? (sdvDiagnoseMods(docsPath) ?: @[]) : @[];
@@ -199,7 +199,7 @@ static NSDictionary *sdvBuildBugReportBundle(NSString *docsPath) {
         [allModLines addObject:[NSString stringWithFormat:@"[%@] %@ | ID=%@ | Folder=%@",
             en ? @"ON " : @"OFF", line, uid, m[@"topFolder"] ?: @""]];
     }
-    NSString *modsShort = enabledLines.count ? [enabledLines componentsJoinedByString:@"\n"] : @"Không có mod nào đang bật";
+    NSString *modsShort = enabledLines.count ? [enabledLines componentsJoinedByString:@"\n"] : @"No enabled mods";
     if (modsShort.length > 900) modsShort = [sdvSafeTruncateUtf16(modsShort, 896) stringByAppendingString:@"\n..."];
 
     NSMutableArray<NSString *> *issueLines = [NSMutableArray array];
@@ -347,6 +347,7 @@ static NSData *sdvBuildMultipartBody(
 @property(nonatomic, copy) NSString *docsPath;
 @property(nonatomic, assign) BOOL embeddedInTab;
 -(void)refreshBundleIfNeeded;
+-(void)applyCurrentLanguage;
 @end
 
 @implementation SDVBugReportViewController {
@@ -373,6 +374,7 @@ static NSData *sdvBuildMultipartBody(
     NSDictionary *_bundle;
     CFTimeInterval _bundleBuiltAt;
     BOOL _sending;
+    BOOL _observersAdded;
 }
 
 -(UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscape; }
@@ -383,6 +385,53 @@ static NSData *sdvBuildMultipartBody(
 
 -(void)viewDidLoad {
     [super viewDidLoad];
+    _selectedCat = 0;
+    _catBtns = [NSMutableArray array];
+    _mediaItems = [NSMutableArray array];
+    [self buildBugReportUI];
+    if (!_observersAdded) {
+        _observersAdded = YES;
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(kbWillShow:) name:UIKeyboardWillShowNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(kbWillHide:) name:UIKeyboardWillHideNotification object:nil];
+    }
+    [self refreshBundleIfNeeded];
+}
+
+-(void)applyCurrentLanguage {
+    if (!self.isViewLoaded) return;
+    NSString *savedDesc = _descView.text ?: @"";
+    NSString *savedContact = _contactField.text ?: @"";
+    BOOL savedAttach = _attachSwitch ? _attachSwitch.isOn : YES;
+    [self buildBugReportUI];
+    _descView.text = savedDesc;
+    [self textViewDidChange:_descView];
+    _contactField.text = savedContact;
+    _attachSwitch.on = savedAttach;
+    [self rebuildMediaListUI];
+    [self updateBundleStatusLabels];
+}
+
+-(void)updateBundleStatusLabels {
+    if (!_bundle) {
+        _zipStatusLbl.text = SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp nhật ký lỗi…");
+        _sysInfoLbl.text = SDVL(@"Collecting device info…", @"Đang thu thập thông tin thiết bị…");
+        return;
+    }
+    unsigned long long bytes = [_bundle[@"bytes"] unsignedLongLongValue];
+    NSUInteger cnt = [_bundle[@"fileCount"] unsignedIntegerValue];
+    _zipStatusLbl.text = (bytes > 0)
+        ? [NSString stringWithFormat:SDVL(@"Ready · %lu logs · %@", @"Sẵn sàng · %lu tệp log · %@"), (unsigned long)cnt, formatBytes(bytes)]
+        : SDVL(@"No error logs yet (device & mod list will be sent)", @"Chưa có tệp log lỗi (sẽ gửi thông tin máy & danh sách mod)");
+    _sysInfoLbl.text = [NSString stringWithFormat:@"%@ · iOS %@ · v%@ · Mods: %@ · %@",
+        _bundle[@"device"], _bundle[@"iosVersion"], _bundle[@"appVersion"], _bundle[@"modCount"], _bundle[@"controlMode"]];
+}
+
+-(void)buildBugReportUI {
+    for (UIView *sub in [self.view.subviews copy]) {
+        [sub removeFromSuperview];
+    }
+    [_catBtns removeAllObjects];
+
     if (self.embeddedInTab) {
         self.view.backgroundColor = UIColor.clearColor;
     } else {
@@ -392,26 +441,23 @@ static NSData *sdvBuildMultipartBody(
         pinAll(aurora, self.view, 0);
     }
     _categories = @[
-        @"Văng game (Crash)",
-        @"Lỗi Mod / Xung đột",
-        @"Điều khiển / Cảm ứng",
-        @"Đồ họa / Shader",
-        @"Âm thanh",
-        @"Save / Co-op / Khác"
+        SDVL(@"Game Crash", @"Văng game (Crash)"),
+        SDVL(@"Mod Conflict", @"Lỗi Mod / Xung đột"),
+        SDVL(@"Touch / Controls", @"Điều khiển / Cảm ứng"),
+        SDVL(@"Graphics / Shader", @"Đồ họa / Shader"),
+        SDVL(@"Audio", @"Âm thanh"),
+        SDVL(@"Save / Co-op / Other", @"Save / Co-op / Khác")
     ];
-    _selectedCat = 0;
-    _catBtns = [NSMutableArray array];
-    _mediaItems = [NSMutableArray array];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
 
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     _spinner.hidesWhenStopped = YES;
     _spinner.translatesAutoresizingMaskIntoConstraints = NO;
+    if (_sending || _pendingMediaLoads > 0) [_spinner startAnimating];
 
     UIVisualEffectView *bar = nil;
     if (!self.embeddedInTab) {
-        // Translucent Apple Top Bar (modal presentation only)
         bar = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
         bar.translatesAutoresizingMaskIntoConstraints = NO;
         [self.view addSubview:bar];
@@ -425,12 +471,12 @@ static NSData *sdvBuildMultipartBody(
         ]];
 
         UIButton *cancelBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-        [cancelBtn setTitle:@"Đóng" forState:UIControlStateNormal];
+        [cancelBtn setTitle:SDVL(@"Close", @"Đóng") forState:UIControlStateNormal];
         cancelBtn.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
         [cancelBtn addTarget:self action:@selector(dismissSelf) forControlEvents:UIControlEventTouchUpInside];
         cancelBtn.translatesAutoresizingMaskIntoConstraints = NO;
 
-        UILabel *titleLbl = mkLabel(@"Báo lỗi cho Admin", 16.5, UIFontWeightSemibold, kInkPrimary);
+        UILabel *titleLbl = mkLabel(SDVL(@"Bug Report", @"Báo lỗi"), 16.5, UIFontWeightSemibold, kInkPrimary);
         titleLbl.textAlignment = NSTextAlignmentCenter;
 
         UIStackView *barRow = mkHStack(8);
@@ -479,11 +525,14 @@ static NSData *sdvBuildMultipartBody(
         ]];
 
         UIStackView *hdrRow = mkHStack(10);
-        [hdrRow addArrangedSubview:mkSettingsIconBadge(@"ladybug.fill", kTintRed, 34)];
-        UIStackView *hdrTxt = mkVStack(1.5);
-        [hdrTxt addArrangedSubview:mkLabel(@"Gửi báo lỗi trực tuyến cho Admin", 15, UIFontWeightSemibold, kInkPrimary)];
-        [hdrTxt addArrangedSubview:mkLabel(@"Chọn loại lỗi, đính kèm ảnh/video & tệp nén ErrorLogs.zip (đã tự ẩn mã máy & IP LAN).", 12, UIFontWeightRegular, kInkSecondary)];
-        [hdrRow addArrangedSubview:hdrTxt];
+        [hdrRow addArrangedSubview:mkAnimatedIconBadge(@"ladybug.fill", kTintRed, 34, SDVIconAnimWiggle)];
+        [hdrRow addArrangedSubview:mkLabel(SDVL(@"Online Bug Report", @"Báo lỗi trực tuyến"), 15, UIFontWeightSemibold, kInkPrimary)];
+        [hdrRow addArrangedSubview:mkFeatureInfoButton(
+            SDVL(@"Privacy & Diagnostics", @"Quyền riêng tư & Chẩn đoán"),
+            SDVL(@"Attach screenshots/clips and ErrorLogs.zip directly to the support team. Your iOS container UUID and private LAN IP addresses are automatically masked before upload.",
+                 @"Đính kèm ảnh/video & tệp nén ErrorLogs.zip gửi trực tiếp cho đội ngũ hỗ trợ. Mã thư mục ứng dụng iOS và địa chỉ IP mạng LAN được tự động ẩn danh trước khi gửi."),
+            @"ladybug.fill", kTintRed)];
+        [hdrRow addArrangedSubview:[UIView new]];
         [hdrRow addArrangedSubview:_spinner];
         [pane addArrangedSubview:mkGroupedCard(hdrRow, UIEdgeInsetsMake(11, 14, 11, 14))];
     }
@@ -497,7 +546,7 @@ static NSData *sdvBuildMultipartBody(
     ]];
 
     // 1. Category Grid (2 rows x 3 cols)
-    [pane addArrangedSubview:mkSectionTitle(@"1. Chọn loại lỗi bạn gặp")];
+    [pane addArrangedSubview:mkSectionTitle(SDVL(@"1. Issue Category", @"1. Loại lỗi gặp phải"))];
     UIStackView *catCard = mkVStack(8);
     for (NSInteger row = 0; row < 2; row++) {
         UIStackView *r = mkHStack(8);
@@ -519,7 +568,7 @@ static NSData *sdvBuildMultipartBody(
     [self refreshCategoryStyles];
 
     // 2. Description Card
-    [pane addArrangedSubview:mkSectionTitle(@"2. Mô tả chi tiết vấn đề")];
+    [pane addArrangedSubview:mkSectionTitle(SDVL(@"2. Description", @"2. Mô tả chi tiết"))];
     UIStackView *descCard = mkVStack(6);
     UIView *tvWrap = [UIView new];
     tvWrap.backgroundColor = kBgCardSubtle;
@@ -539,7 +588,7 @@ static NSData *sdvBuildMultipartBody(
     [tvWrap addSubview:_descView];
     pinAll(_descView, tvWrap, 0);
 
-    _descPlaceholder = mkLabel(@"Ghi rõ lỗi xảy ra lúc nào, bạn đang làm gì hoặc cài mod nào (tối thiểu 8 ký tự)…", 13, UIFontWeightRegular, kInkTertiary);
+    _descPlaceholder = mkLabel(SDVL(@"Describe when the issue happens, steps to reproduce, or installed mods (min 8 chars)…", @"Ghi rõ lỗi xảy ra lúc nào, bước tái hiện hoặc mod đang dùng (tối thiểu 8 ký tự)…"), 13, UIFontWeightRegular, kInkTertiary);
     _descPlaceholder.userInteractionEnabled = NO;
     [tvWrap addSubview:_descPlaceholder];
     [NSLayoutConstraint activateConstraints:@[
@@ -549,7 +598,6 @@ static NSData *sdvBuildMultipartBody(
     ]];
 
     UIStackView *descFoot = mkHStack(6);
-    [descFoot addArrangedSubview:mkLabel(@"Mô tả càng rõ, admin càng dễ tìm đúng nguyên nhân.", 11.5, UIFontWeightRegular, kInkSecondary)];
     [descFoot addArrangedSubview:[UIView new]];
     _charCountLbl = mkLabel(@"0 / 2000", 11.5, UIFontWeightMedium, kInkTertiary);
     _charCountLbl.font = iosMonoDigits(11.5, UIFontWeightMedium);
@@ -559,16 +607,24 @@ static NSData *sdvBuildMultipartBody(
     [descCard addArrangedSubview:descFoot];
     [pane addArrangedSubview:mkGroupedCard(descCard, UIEdgeInsetsMake(11, 12, 10, 12))];
 
-    // 3. Optional Images / Video Attachments (up to 3 items, auto-compressed for Discord!)
-    [pane addArrangedSubview:mkSectionTitle(@"3. Ảnh chụp màn hình / Video minh họa (tùy chọn)")];
+    // 3. Optional Images / Video Attachments (up to 3 items)
+    [pane addArrangedSubview:mkSectionTitle(SDVL(@"3. Screenshots / Video (Optional)", @"3. Ảnh / Video minh họa (tùy chọn)"))];
     UIStackView *mediaCard = mkVStack(8);
     UIStackView *mediaHdr = mkHStack(10);
-    [mediaHdr addArrangedSubview:mkSettingsIconBadge(@"photo.on.rectangle.angled", kTintPurple, 30)];
+    [mediaHdr addArrangedSubview:mkAnimatedIconBadge(@"photo.on.rectangle.angled", kTintPurple, 30, SDVIconAnimSparkle)];
     UIStackView *mediaTxt = mkVStack(1.5);
-    [mediaTxt addArrangedSubview:mkLabel(@"Đính kèm Ảnh hoặc Video ngắn", 13.5, UIFontWeightSemibold, kInkPrimary)];
-    _mediaHintLbl = mkLabel(@"Tối đa 3 tệp · Ảnh tự nén gọn · Video ngắn ≤ 7.5 MB (tối đa ~25 giây)", 11.5, UIFontWeightRegular, kInkSecondary);
+    UIStackView *mTitleRow = mkHStack(5);
+    [mTitleRow addArrangedSubview:mkLabel(SDVL(@"Attach Photos or Video", @"Đính kèm Ảnh / Video"), 13.5, UIFontWeightSemibold, kInkPrimary)];
+    [mTitleRow addArrangedSubview:mkFeatureInfoButton(
+        SDVL(@"Media Attachments", @"Tệp đính kèm"),
+        SDVL(@"Attach up to 3 items. Screenshots are auto-compressed; short videos up to ~25s (≤ 7.5 MB) are automatically transcoded to MP4.",
+             @"Tối đa 3 tệp. Ảnh được tự động nén gọn; video ngắn đến ~25 giây (≤ 7.5 MB) tự chuyển đổi sang MP4 để gửi nhanh."),
+        @"photo.on.rectangle.angled", kTintPurple)];
+    [mTitleRow addArrangedSubview:[UIView new]];
+    [mediaTxt addArrangedSubview:mTitleRow];
+    _mediaHintLbl = mkLabel(SDVL(@"Up to 3 files · Max 7.5 MB per clip", @"Tối đa 3 tệp · Video ≤ 7.5 MB"), 11.5, UIFontWeightRegular, kInkSecondary);
     [mediaTxt addArrangedSubview:_mediaHintLbl];
-    _addMediaBtn = mkIOSButton(@"Thêm Ảnh/Video", @"plus.circle.fill", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12.5, UIEdgeInsetsMake(8, 11, 8, 11));
+    _addMediaBtn = mkIOSButton(SDVL(@"Add Media", @"Thêm Ảnh/Video"), @"plus.circle.fill", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12.5, UIEdgeInsetsMake(8, 11, 8, 11));
     [_addMediaBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_addMediaBtn addTarget:self action:@selector(addMediaTapped:) forControlEvents:UIControlEventTouchUpInside];
     [mediaHdr addArrangedSubview:mediaTxt];
@@ -581,7 +637,7 @@ static NSData *sdvBuildMultipartBody(
     [pane addArrangedSubview:mkGroupedCard(mediaCard, UIEdgeInsetsMake(11, 12, 11, 12))];
 
     // 4. Optional Contact Field
-    [pane addArrangedSubview:mkSectionTitle(@"4. Liên hệ lại (không bắt buộc)")];
+    [pane addArrangedSubview:mkSectionTitle(SDVL(@"4. Contact (Optional)", @"4. Liên hệ lại (tùy chọn)"))];
     UIView *cfWrap = [UIView new];
     cfWrap.backgroundColor = kBgCard;
     cfWrap.layer.cornerRadius = 13;
@@ -590,7 +646,7 @@ static NSData *sdvBuildMultipartBody(
     _contactField = [UITextField new];
     _contactField.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
     _contactField.textColor = kInkPrimary;
-    _contactField.placeholder = @"Tên Facebook / Discord / Zalo nếu muốn admin phản hồi";
+    _contactField.placeholder = SDVL(@"Discord / GitHub / Facebook handle for follow-up", @"Tên Discord / Facebook / Zalo nếu muốn nhận phản hồi");
     _contactField.clearButtonMode = UITextFieldViewModeWhileEditing;
     _contactField.returnKeyType = UIReturnKeyDone;
     _contactField.delegate = self;
@@ -600,12 +656,12 @@ static NSData *sdvBuildMultipartBody(
     [pane addArrangedSubview:cfWrap];
 
     // 5. ErrorLogs.zip Attachment & Privacy Info
-    [pane addArrangedSubview:mkSectionTitle(@"5. Tệp nhật ký lỗi (ErrorLogs.zip) & Thông tin máy")];
+    [pane addArrangedSubview:mkSectionTitle(SDVL(@"5. Diagnostics & ErrorLogs.zip", @"5. Nhật ký lỗi & Thông tin máy"))];
     UIStackView *logRow = mkHStack(10);
-    [logRow addArrangedSubview:mkSettingsIconBadge(@"doc.zipper", kTintOrange, 30)];
+    [logRow addArrangedSubview:mkAnimatedIconBadge(@"doc.zipper", kTintOrange, 30, SDVIconAnimBreathe)];
     UIStackView *logTxt = mkVStack(1.5);
-    [logTxt addArrangedSubview:mkLabel(@"Đính kèm ErrorLogs.zip (khuyên bật)", 13.5, UIFontWeightSemibold, kInkPrimary)];
-    _zipStatusLbl = mkLabel(@"Đang nén nhật ký lỗi & ẩn thông tin riêng tư…", 11.5, UIFontWeightRegular, kInkSecondary);
+    [logTxt addArrangedSubview:mkLabel(SDVL(@"Attach ErrorLogs.zip", @"Đính kèm ErrorLogs.zip"), 13.5, UIFontWeightSemibold, kInkPrimary)];
+    _zipStatusLbl = mkLabel(SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp nhật ký lỗi…"), 11.5, UIFontWeightRegular, kInkSecondary);
     [logTxt addArrangedSubview:_zipStatusLbl];
     _attachSwitch = [UISwitch new];
     _attachSwitch.on = YES;
@@ -615,10 +671,10 @@ static NSData *sdvBuildMultipartBody(
     [logRow addArrangedSubview:_attachSwitch];
 
     UIStackView *sysRow = mkHStack(10);
-    [sysRow addArrangedSubview:mkSettingsIconBadge(@"iphone", kTintBlue, 30)];
+    [sysRow addArrangedSubview:mkAnimatedIconBadge(@"iphone", kTintBlue, 30, SDVIconAnimBreathe)];
     UIStackView *sysTxt = mkVStack(1.5);
-    [sysTxt addArrangedSubview:mkLabel(@"Thông tin kỹ thuật gửi kèm (ẩn IP & mã định danh)", 12.5, UIFontWeightSemibold, kInkPrimary)];
-    _sysInfoLbl = mkLabel(@"Đang thu thập thông tin thiết bị…", 11.5, UIFontWeightRegular, kInkSecondary);
+    [sysTxt addArrangedSubview:mkLabel(SDVL(@"Device Diagnostics (Privacy Masked)", @"Thông tin thiết bị (đã ẩn IP & mã máy)"), 12.5, UIFontWeightSemibold, kInkPrimary)];
+    _sysInfoLbl = mkLabel(SDVL(@"Collecting device info…", @"Đang thu thập thông tin thiết bị…"), 11.5, UIFontWeightRegular, kInkSecondary);
     [sysTxt addArrangedSubview:_sysInfoLbl];
     [sysRow addArrangedSubview:sysTxt];
 
@@ -626,23 +682,18 @@ static NSData *sdvBuildMultipartBody(
 
     // 6. Action Buttons
     UIStackView *actRow = mkHStack(10);
-    _sendBtn = mkIOSButton(@"Gửi báo lỗi online", @"paperplane.fill", kTintBlue, UIColor.whiteColor, 14.5, UIEdgeInsetsMake(12, 14, 12, 14));
+    _sendBtn = mkIOSButton(SDVL(@"Send Bug Report", @"Gửi báo lỗi online"), @"paperplane.fill", kTintBlue, UIColor.whiteColor, 14.5, UIEdgeInsetsMake(12, 14, 12, 14));
     [_sendBtn addTarget:self action:@selector(sendReportTapped) forControlEvents:UIControlEventTouchUpInside];
-    _shareBtn = mkIOSButton(@"Xuất ErrorLogs.zip", @"square.and.arrow.up", kBgCard, kInkPrimary, 13.5, UIEdgeInsetsMake(12, 14, 12, 14));
+    _shareBtn = mkIOSButton(SDVL(@"Export ErrorLogs.zip", @"Xuất ErrorLogs.zip"), @"square.and.arrow.up", kBgCard, kInkPrimary, 13.5, UIEdgeInsetsMake(12, 14, 12, 14));
     [_shareBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_shareBtn addTarget:self action:@selector(shareZipTapped:) forControlEvents:UIControlEventTouchUpInside];
     [actRow addArrangedSubview:_sendBtn];
     [actRow addArrangedSubview:_shareBtn];
     [pane addArrangedSubview:actRow];
 
-    SDVAppleButton *discordHelpBtn = mkIOSButton(@"Cần hỗ trợ trực tiếp? Tham gia Server Discord Garden Launcher", @"bubble.left.and.bubble.right.fill", rgba(0x5865F2, 0.14), rgb(0x5865F2), 13.0, UIEdgeInsetsMake(10, 14, 10, 14));
+    SDVAppleButton *discordHelpBtn = mkIOSButton(SDVL(@"Need live help? Join Garden Launcher Discord", @"Cần hỗ trợ trực tiếp? Tham gia Discord Garden Launcher"), @"bubble.left.and.bubble.right.fill", rgba(0x5865F2, 0.14), rgb(0x5865F2), 13.0, UIEdgeInsetsMake(10, 14, 10, 14));
     [discordHelpBtn addTarget:self action:@selector(openDiscordSupportTapped) forControlEvents:UIControlEventTouchUpInside];
     [pane addArrangedSubview:discordHelpBtn];
-
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(kbWillShow:) name:UIKeyboardWillShowNotification object:nil];
-    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(kbWillHide:) name:UIKeyboardWillHideNotification object:nil];
-
-    [self refreshBundleIfNeeded];
 }
 
 -(void)refreshBundleIfNeeded {
@@ -650,22 +701,17 @@ static NSData *sdvBuildMultipartBody(
     if (!self.isViewLoaded) return;
     CFTimeInterval now = CACurrentMediaTime();
     if (_bundle != nil && _bundleBuiltAt > 0 && (now - _bundleBuiltAt) < 15.0) {
+        [self updateBundleStatusLabels];
         return;
     }
     NSString *docs = self.docsPath ?: @"";
-    _zipStatusLbl.text = @"Đang gom & ẩn danh thông tin nhạy cảm…";
+    _zipStatusLbl.text = SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp nhật ký lỗi…");
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSDictionary *b = sdvBuildBugReportBundle(docs);
         dispatch_async(dispatch_get_main_queue(), ^{
             self->_bundle = b;
             self->_bundleBuiltAt = CACurrentMediaTime();
-            unsigned long long bytes = [b[@"bytes"] unsignedLongLongValue];
-            NSUInteger cnt = [b[@"fileCount"] unsignedIntegerValue];
-            self->_zipStatusLbl.text = (bytes > 0)
-                ? [NSString stringWithFormat:@"Sẵn sàng · %lu tệp log · %@ (đã tự ẩn mã máy & IP LAN)", (unsigned long)cnt, formatBytes(bytes)]
-                : @"Chưa có tệp log lỗi (sẽ gửi thông tin máy & danh sách mod)";
-            self->_sysInfoLbl.text = [NSString stringWithFormat:@"%@ · iOS %@ · v%@ · Mod: %@ · %@",
-                b[@"device"], b[@"iosVersion"], b[@"appVersion"], b[@"modCount"], b[@"controlMode"]];
+            [self updateBundleStatusLabels];
         });
     });
 }
@@ -739,9 +785,9 @@ static NSData *sdvBuildMultipartBody(
     _addMediaBtn.alpha = _addMediaBtn.enabled ? 1.0 : 0.45;
 
     if (_mediaItems.count == 0) {
-        _mediaHintLbl.text = @"Tối đa 3 tệp · Ảnh tự nén gọn · Video ngắn ≤ 7.5 MB (tối đa ~25 giây)";
+        _mediaHintLbl.text = SDVL(@"Up to 3 files · Max 7.5 MB per clip", @"Tối đa 3 tệp · Video ≤ 7.5 MB");
     } else {
-        _mediaHintLbl.text = [NSString stringWithFormat:@"Đã đính kèm %lu/%lu tệp · Tổng %@",
+        _mediaHintLbl.text = [NSString stringWithFormat:SDVL(@"Attached %lu/%lu · Total %@", @"Đã đính kèm %lu/%lu tệp · Tổng %@"),
             (unsigned long)_mediaItems.count, (unsigned long)kSDVBugReportMaxMediaCount, formatBytes([self totalMediaBytes])];
     }
 
@@ -771,11 +817,11 @@ static NSData *sdvBuildMultipartBody(
         UIStackView *txt = mkVStack(1);
         [txt addArrangedSubview:mkLabel(it[@"name"] ?: @"media", 12.5, UIFontWeightSemibold, kInkPrimary)];
         NSData *d = it[@"data"];
-        NSString *kind = [it[@"isVideo"] boolValue] ? @"Video" : @"Hình ảnh";
+        NSString *kind = [it[@"isVideo"] boolValue] ? @"Video" : SDVL(@"Image", @"Hình ảnh");
         [txt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ · %@", kind, formatBytes(d.length)], 11.5, UIFontWeightRegular, kInkSecondary)];
         [row addArrangedSubview:txt];
 
-        SDVAppleButton *rmBtn = mkIOSButton(@"Xóa", @"xmark", [kTintRed colorWithAlphaComponent:0.12], kTintRed, 11.5, UIEdgeInsetsMake(6, 9, 6, 9));
+        SDVAppleButton *rmBtn = mkIOSButton(SDVL(@"Remove", @"Xóa"), @"xmark", [kTintRed colorWithAlphaComponent:0.12], kTintRed, 11.5, UIEdgeInsetsMake(6, 9, 6, 9));
         rmBtn.tag = (NSInteger)i;
         rmBtn.layer.cornerRadius = 7.5;
         [rmBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -815,11 +861,11 @@ static NSData *sdvBuildMultipartBody(
         dispatch_async(dispatch_get_main_queue(), ^{
             [self endMediaLoad];
             if (rawBytes > 200ULL * 1024ULL * 1024ULL) {
-                [self showAlertTitle:@"Video quá lớn (> 200 MB)"
-                    msg:@"Để tránh tràn RAM văng game trên iOS, vui lòng cắt ngắn đoạn video quay lỗi dưới ~25 giây trước khi đính kèm."
+                [self showAlertTitle:SDVL(@"Video Too Large (> 200 MB)", @"Video quá lớn (> 200 MB)")
+                    msg:SDVL(@"To prevent iOS out-of-memory crashes, please trim your clip to under ~25 seconds before attaching.", @"Để tránh tràn RAM văng game trên iOS, vui lòng cắt ngắn đoạn video quay lỗi dưới ~25 giây trước khi đính kèm.")
                     closeAfter:NO];
             } else {
-                [self showAlertTitle:@"Không đọc được video" msg:@"Tệp video trống hoặc không truy cập được." closeAfter:NO];
+                [self showAlertTitle:SDVL(@"Unable to Read Video", @"Không đọc được video") msg:SDVL(@"The video file is empty or inaccessible.", @"Tệp video trống hoặc không truy cập được.") closeAfter:NO];
             }
         });
         return;
@@ -836,19 +882,19 @@ static NSData *sdvBuildMultipartBody(
             [self endMediaLoad];
             if (!finalData.length) {
                 if (!isAppleContainer) {
-                    [self showAlertTitle:@"Định dạng video chưa hỗ trợ"
-                        msg:@"iOS chỉ hỗ trợ chuyển đổi và đính kèm video MP4 hoặc MOV. Vui lòng đổi sang định dạng MP4/MOV rồi thử lại."
+                    [self showAlertTitle:SDVL(@"Unsupported Video Format", @"Định dạng video chưa hỗ trợ")
+                        msg:SDVL(@"iOS only supports MP4 or MOV video attachments. Please convert to MP4/MOV and try again.", @"iOS chỉ hỗ trợ chuyển đổi và đính kèm video MP4 hoặc MOV. Vui lòng đổi sang định dạng MP4/MOV rồi thử lại.")
                         closeAfter:NO];
                 } else {
-                    [self showAlertTitle:@"Video vượt giới hạn 7.5 MB"
-                        msg:@"Sau khi nén tối đa, video vẫn lớn hơn 7.5 MB hoặc không thể nén. Vui lòng cắt ngắn đoạn video (khoảng 10–20 giây) rồi thử lại."
+                    [self showAlertTitle:SDVL(@"Video Exceeds 7.5 MB", @"Video vượt giới hạn 7.5 MB")
+                        msg:SDVL(@"Even after compression, the video exceeds 7.5 MB. Please trim it to ~10–20 seconds and try again.", @"Sau khi nén tối đa, video vẫn lớn hơn 7.5 MB hoặc không thể nén. Vui lòng cắt ngắn đoạn video (khoảng 10–20 giây) rồi thử lại.")
                         closeAfter:NO];
                 }
                 return;
             }
             if (finalData.length > kSDVBugReportMaxSingleMediaBytes) {
-                [self showAlertTitle:@"Video vượt giới hạn 7.5 MB"
-                    msg:@"Sau khi nén tối đa, video vẫn lớn hơn 7.5 MB. Vui lòng cắt ngắn đoạn video (khoảng 10–20 giây) rồi thử lại."
+                [self showAlertTitle:SDVL(@"Video Exceeds 7.5 MB", @"Video vượt giới hạn 7.5 MB")
+                    msg:SDVL(@"Even after compression, the video exceeds 7.5 MB. Please trim it to ~10–20 seconds and try again.", @"Sau khi nén tối đa, video vẫn lớn hơn 7.5 MB. Vui lòng cắt ngắn đoạn video (khoảng 10–20 giây) rồi thử lại.")
                     closeAfter:NO];
                 return;
             }
@@ -887,14 +933,14 @@ static NSData *sdvBuildMultipartBody(
 -(void)addMediaTapped:(UIButton *)sender {
     [self endEditingNow];
     if (_mediaItems.count >= kSDVBugReportMaxMediaCount) {
-        [self showAlertTitle:@"Đã đủ 3 tệp" msg:@"Mỗi báo lỗi đính kèm tối đa 3 ảnh/video. Hãy xóa bớt nếu muốn thay tệp khác." closeAfter:NO];
+        [self showAlertTitle:SDVL(@"Maximum 3 Files", @"Đã đủ 3 tệp") msg:SDVL(@"Each report supports up to 3 photos or videos. Remove one to attach another.", @"Mỗi báo lỗi đính kèm tối đa 3 ảnh/video. Hãy xóa bớt nếu muốn thay tệp khác.") closeAfter:NO];
         return;
     }
     NSInteger remaining = (NSInteger)kSDVBugReportMaxMediaCount - (NSInteger)_mediaItems.count;
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Thêm Ảnh hoặc Video minh họa"
-        message:@"Chọn từ Thư viện Ảnh iPhone (hỗ trợ xoay ngang & chọn nhiều tệp) hoặc chọn tệp từ ứng dụng Tệp."
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:SDVL(@"Attach Photos or Video", @"Thêm Ảnh hoặc Video minh họa")
+        message:SDVL(@"Pick from Photos Library or browse in the Files app.", @"Chọn từ Thư viện Ảnh hoặc từ ứng dụng Tệp.")
         preferredStyle:UIAlertControllerStyleActionSheet];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Thư viện Ảnh & Video" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Photos & Videos Library", @"Thư viện Ảnh & Video") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         (void)a;
         PHPickerConfiguration *cfg = [[PHPickerConfiguration alloc] init];
         cfg.selectionLimit = MAX(1, remaining);
@@ -905,7 +951,7 @@ static NSData *sdvBuildMultipartBody(
         pk.modalPresentationStyle = UIModalPresentationFormSheet;
         [self presentViewController:pk animated:YES completion:nil];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Chọn từ ứng dụng Tệp (Files)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Choose from Files App", @"Chọn từ ứng dụng Tệp (Files)") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         (void)a;
         NSArray<UTType *> *types = @[UTTypeImage, UTTypeMovie, UTTypeMPEG4Movie, UTTypeQuickTimeMovie];
         UIDocumentPickerViewController *dp = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
@@ -914,7 +960,7 @@ static NSData *sdvBuildMultipartBody(
         dp.modalPresentationStyle = UIModalPresentationFormSheet;
         [self presentViewController:dp animated:YES completion:nil];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Hủy" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
     if (sheet.popoverPresentationController) {
         sheet.popoverPresentationController.sourceView = sender ?: self.view;
         sheet.popoverPresentationController.sourceRect = sender ? sender.bounds : CGRectMake(self.view.bounds.size.width * 0.5, self.view.bounds.size.height * 0.5, 1, 1);
@@ -927,19 +973,19 @@ static NSData *sdvBuildMultipartBody(
         return;
     }
     if (!data.length) {
-        [self showAlertTitle:@"Không đọc được tệp" msg:@"Tệp ảnh/video trống hoặc định dạng không hỗ trợ." closeAfter:NO];
+        [self showAlertTitle:SDVL(@"Unable to Read File", @"Không đọc được tệp") msg:SDVL(@"The image/video file is empty or unsupported.", @"Tệp ảnh/video trống hoặc định dạng không hỗ trợ.") closeAfter:NO];
         return;
     }
     if (data.length > kSDVBugReportMaxSingleMediaBytes) {
-        [self showAlertTitle:@"Tệp quá lớn (> 7.5 MB)"
-            msg:[NSString stringWithFormat:@"Tệp '%@' nặng %@ (sau nén vẫn vượt 7.5 MB của Discord). Hãy cắt ngắn video dưới ~20 giây hoặc dùng ảnh chụp màn hình.", name, formatBytes(data.length)]
+        [self showAlertTitle:SDVL(@"File Too Large (> 7.5 MB)", @"Tệp quá lớn (> 7.5 MB)")
+            msg:[NSString stringWithFormat:SDVL(@"'%@' is %@ (exceeds the 7.5 MB Discord limit). Trim the clip under ~20s or attach a screenshot.", @"Tệp '%@' nặng %@ (sau nén vẫn vượt 7.5 MB của Discord). Hãy cắt ngắn video dưới ~20 giây hoặc dùng ảnh chụp màn hình."), name, formatBytes(data.length)]
             closeAfter:NO];
         return;
     }
     unsigned long long zipSz = _attachSwitch.isOn ? [_bundle[@"bytes"] unsignedLongLongValue] : 0;
     if ([self totalMediaBytes] + data.length + zipSz > kSDVBugReportMaxTotalUploadBytes) {
-        [self showAlertTitle:@"Tổng dung lượng vượt 8.5 MB"
-            msg:@"Tổng dung lượng ảnh/video + ErrorLogs.zip vượt giới hạn gửi của Discord. Hãy xóa bớt tệp hoặc chọn video ngắn hơn."
+        [self showAlertTitle:SDVL(@"Total Size Exceeds 8.5 MB", @"Tổng dung lượng vượt 8.5 MB")
+            msg:SDVL(@"Combined media + ErrorLogs.zip exceeds the upload limit. Remove a file or choose a shorter clip.", @"Tổng dung lượng ảnh/video + ErrorLogs.zip vượt giới hạn gửi của Discord. Hãy xóa bớt tệp hoặc chọn video ngắn hơn.")
             closeAfter:NO];
         return;
     }
@@ -966,7 +1012,7 @@ static NSData *sdvBuildMultipartBody(
                     if (!url || err) {
                         dispatch_async(dispatch_get_main_queue(), ^{
                             [self endMediaLoad];
-                            [self showAlertTitle:@"Không đọc được video" msg:err.localizedDescription ?: @"Không thể đọc tệp video đã chọn." closeAfter:NO];
+                            [self showAlertTitle:SDVL(@"Unable to Read Video", @"Không đọc được video") msg:err.localizedDescription ?: SDVL(@"Could not read the selected video file.", @"Không thể đọc tệp video đã chọn.") closeAfter:NO];
                         });
                         return;
                     }
@@ -986,7 +1032,7 @@ static NSData *sdvBuildMultipartBody(
                     if (!copied) {
                         dispatch_async(dispatch_get_main_queue(), ^{
                             [self endMediaLoad];
-                            [self showAlertTitle:@"Không đọc được video" msg:cpErr.localizedDescription ?: @"Không thể sao chép tệp video tạm." closeAfter:NO];
+                            [self showAlertTitle:SDVL(@"Unable to Read Video", @"Không đọc được video") msg:cpErr.localizedDescription ?: SDVL(@"Could not copy temporary video file.", @"Không thể sao chép tệp video tạm.") closeAfter:NO];
                         });
                         return;
                     }
@@ -1001,7 +1047,7 @@ static NSData *sdvBuildMultipartBody(
                     if (!rawData.length || err) {
                         dispatch_async(dispatch_get_main_queue(), ^{
                             [self endMediaLoad];
-                            [self showAlertTitle:@"Không đọc được ảnh" msg:err.localizedDescription ?: @"Không thể đọc ảnh đã chọn." closeAfter:NO];
+                            [self showAlertTitle:SDVL(@"Unable to Read Image", @"Không đọc được ảnh") msg:err.localizedDescription ?: SDVL(@"Could not read the selected image.", @"Không thể đọc ảnh đã chọn.") closeAfter:NO];
                         });
                         return;
                     }
@@ -1045,7 +1091,7 @@ static NSData *sdvBuildMultipartBody(
             if (shouldClean) [fm() removeItemAtURL:u error:nil];
             dispatch_async(dispatch_get_main_queue(), ^{
                 [self endMediaLoad];
-                [self showAlertTitle:@"Tệp quá lớn" msg:@"Ảnh đính kèm vượt quá 40 MB hoặc không đọc được. Vui lòng chọn ảnh nhẹ hơn (JPG/PNG/HEIC)." closeAfter:NO];
+                [self showAlertTitle:SDVL(@"File Too Large", @"Tệp quá lớn") msg:SDVL(@"Image exceeds 40 MB or cannot be read. Please select a smaller JPG/PNG/HEIC file.", @"Ảnh đính kèm vượt quá 40 MB hoặc không đọc được. Vui lòng chọn ảnh nhẹ hơn (JPG/PNG/HEIC).") closeAfter:NO];
             });
             return;
         }
@@ -1091,7 +1137,7 @@ static NSData *sdvBuildMultipartBody(
 -(void)showAlertTitle:(NSString *)title msg:(NSString *)msg closeAfter:(BOOL)closeAfter {
     if (self.presentedViewController) return;
     UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
-    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
         (void)a;
         if (closeAfter) [self dismissSelf];
     }]];
@@ -1103,7 +1149,7 @@ static NSData *sdvBuildMultipartBody(
     if (!_bundle) _bundle = sdvBuildBugReportBundle(self.docsPath ?: @"");
     id urlObj = _bundle[@"url"];
     if (![urlObj isKindOfClass:NSURL.class]) {
-        [self showAlertTitle:@"Chưa có ErrorLogs.zip" msg:@"Không tạo được tệp nén nhật ký lỗi." closeAfter:NO];
+        [self showAlertTitle:SDVL(@"No ErrorLogs.zip", @"Chưa có ErrorLogs.zip") msg:SDVL(@"Could not generate the error log archive.", @"Không tạo được tệp nén nhật ký lỗi.") closeAfter:NO];
         return;
     }
     UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[urlObj] applicationActivities:nil];
@@ -1120,25 +1166,25 @@ static NSData *sdvBuildMultipartBody(
 
     NSString *desc = [(_descView.text ?: @"") stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     if (desc.length < 8) {
-        [self showAlertTitle:@"Thiếu mô tả lỗi" msg:@"Vui lòng ghi rõ vấn đề bạn gặp (ít nhất 8 ký tự) để admin kiểm tra chính xác." closeAfter:NO];
+        [self showAlertTitle:SDVL(@"Description Too Short", @"Thiếu mô tả lỗi") msg:SDVL(@"Please describe what happened (at least 8 characters) so we can diagnose the issue.", @"Vui lòng ghi rõ vấn đề bạn gặp (ít nhất 8 ký tự) để admin kiểm tra chính xác.") closeAfter:NO];
         return;
     }
 
     if (!kSDVBugReportEndpoint.length) {
-        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Chưa gắn máy chủ Báo lỗi"
-            message:@"Bản test này chưa cấu hình đường link Cloudflare Worker nhận báo lỗi. Bạn có thể bấm Xuất ErrorLogs.zip để chia sẻ thủ công ngay bây giờ."
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:SDVL(@"Bug Report Server Not Configured", @"Chưa gắn máy chủ Báo lỗi")
+            message:SDVL(@"This build does not have a bug report relay endpoint configured. You can export ErrorLogs.zip and share it manually.", @"Bản build này chưa cấu hình đường link Cloudflare Worker nhận báo lỗi. Bạn có thể bấm Xuất ErrorLogs.zip để chia sẻ thủ công ngay bây giờ.")
             preferredStyle:UIAlertControllerStyleAlert];
-        [ac addAction:[UIAlertAction actionWithTitle:@"Xuất ErrorLogs.zip" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Export ErrorLogs.zip", @"Xuất ErrorLogs.zip") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             (void)a;
             [self shareZipTapped:self->_shareBtn];
         }]];
-        [ac addAction:[UIAlertAction actionWithTitle:@"Để sau" style:UIAlertActionStyleCancel handler:nil]];
+        [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Later", @"Để sau") style:UIAlertActionStyleCancel handler:nil]];
         [self presentViewController:ac animated:YES completion:nil];
         return;
     }
 
     if (_pendingMediaLoads > 0) {
-        [self showAlertTitle:@"Đang xử lý ảnh/video" msg:@"Vui lòng đợi vài giây để nén xong ảnh/video đính kèm rồi bấm Gửi lại." closeAfter:NO];
+        [self showAlertTitle:SDVL(@"Processing Media", @"Đang xử lý ảnh/video") msg:SDVL(@"Please wait a moment while attachments finish compressing, then tap Send again.", @"Vui lòng đợi vài giây để nén xong ảnh/video đính kèm rồi bấm Gửi lại.") closeAfter:NO];
         return;
     }
 
@@ -1147,14 +1193,14 @@ static NSData *sdvBuildMultipartBody(
     }
     unsigned long long preZipSz = _attachSwitch.isOn ? [_bundle[@"bytes"] unsignedLongLongValue] : 0;
     if (_attachSwitch.isOn && preZipSz > kSDVBugReportMaxZipBytes) {
-        [self showAlertTitle:@"Tệp ErrorLogs.zip vượt giới hạn"
-            msg:@"Tệp nhật ký ErrorLogs.zip quá lớn so với giới hạn máy chủ nhận lỗi. Bạn có thể bấm Xuất ErrorLogs.zip để chia sẻ trực tiếp hoặc tắt công tắc đính kèm tệp log."
+        [self showAlertTitle:SDVL(@"ErrorLogs.zip Too Large", @"Tệp ErrorLogs.zip vượt giới hạn")
+            msg:SDVL(@"ErrorLogs.zip exceeds the server limit. Export ErrorLogs.zip to share manually or toggle off the log attachment.", @"Tệp nhật ký ErrorLogs.zip quá lớn so với giới hạn máy chủ nhận lỗi. Bạn có thể bấm Xuất ErrorLogs.zip để chia sẻ trực tiếp hoặc tắt công tắc đính kèm tệp log.")
             closeAfter:NO];
         return;
     }
     if ([self totalMediaBytes] + preZipSz > kSDVBugReportMaxTotalUploadBytes) {
-        [self showAlertTitle:@"Tổng dung lượng vượt 8.5 MB"
-            msg:@"Tổng dung lượng ảnh/video + ErrorLogs.zip vượt giới hạn gửi của Discord. Hãy xóa bớt tệp đính kèm hoặc tắt đính kèm tệp log."
+        [self showAlertTitle:SDVL(@"Total Size Exceeds 8.5 MB", @"Tổng dung lượng vượt 8.5 MB")
+            msg:SDVL(@"Combined attachments exceed the 8.5 MB upload limit. Remove a media file or disable ErrorLogs.zip.", @"Tổng dung lượng ảnh/video + ErrorLogs.zip vượt giới hạn gửi của Discord. Hãy xóa bớt tệp đính kèm hoặc tắt đính kèm tệp log.")
             closeAfter:NO];
         return;
     }
@@ -1163,7 +1209,7 @@ static NSData *sdvBuildMultipartBody(
     double last = [NSUserDefaults.standardUserDefaults doubleForKey:kSDVBugReportLastSentKey];
     if (last > 0 && (now - last) < kSDVBugReportCooldownSec) {
         NSInteger wait = (NSInteger)ceil(kSDVBugReportCooldownSec - (now - last));
-        [self showAlertTitle:@"Vui lòng đợi một chút" msg:[NSString stringWithFormat:@"Bạn vừa gửi báo lỗi. Vui lòng đợi %ld giây nữa trước khi gửi tiếp.", (long)wait] closeAfter:NO];
+        [self showAlertTitle:SDVL(@"Please Wait", @"Vui lòng đợi một chút") msg:[NSString stringWithFormat:SDVL(@"You recently sent a report. Please wait %ld seconds before sending another.", @"Bạn vừa gửi báo lỗi. Vui lòng đợi %ld giây nữa trước khi gửi tiếp."), (long)wait] closeAfter:NO];
         return;
     }
 
@@ -1227,22 +1273,22 @@ static NSData *sdvBuildMultipartBody(
                     [NSUserDefaults.standardUserDefaults setDouble:NSDate.date.timeIntervalSince1970 forKey:kSDVBugReportLastSentKey];
                     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
                     NSString *rid = [j[@"reportId"] isKindOfClass:NSString.class] ? j[@"reportId"] : @"OK";
-                    [self showAlertTitle:@"Đã gửi báo lỗi thành công!"
-                                     msg:[NSString stringWithFormat:@"Mã báo lỗi: #%@\n\nCảm ơn bạn đã gửi phản hồi kèm nhật ký lỗi & ảnh/video cho Admin!", rid]
+                    [self showAlertTitle:SDVL(@"Bug Report Sent!", @"Đã gửi báo lỗi thành công!")
+                                     msg:[NSString stringWithFormat:SDVL(@"Report ID: #%@\n\nThank you for sending your diagnostics and feedback!", @"Mã báo lỗi: #%@\n\nCảm ơn bạn đã gửi phản hồi kèm nhật ký lỗi & ảnh/video cho Admin!"), rid]
                               closeAfter:YES];
                 } else {
                     [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeError];
                     NSString *reason = ([j isKindOfClass:NSDictionary.class] && [j[@"error"] isKindOfClass:NSString.class])
                         ? j[@"error"]
-                        : (err.localizedDescription ?: [NSString stringWithFormat:@"Máy chủ trả về mã lỗi HTTP %ld.", (long)code]);
-                    UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"Gửi báo lỗi chưa thành công"
-                        message:[NSString stringWithFormat:@"%@\n\nBạn có thể thử lại hoặc bấm Xuất ErrorLogs.zip để gửi thủ công.", reason]
+                        : (err.localizedDescription ?: [NSString stringWithFormat:SDVL(@"Server returned HTTP %ld.", @"Máy chủ trả về mã lỗi HTTP %ld."), (long)code]);
+                    UIAlertController *ac = [UIAlertController alertControllerWithTitle:SDVL(@"Failed to Send Report", @"Gửi báo lỗi chưa thành công")
+                        message:[NSString stringWithFormat:SDVL(@"%@\n\nPlease try again or export ErrorLogs.zip to share manually.", @"%@\n\nBạn có thể thử lại hoặc bấm Xuất ErrorLogs.zip để gửi thủ công."), reason]
                         preferredStyle:UIAlertControllerStyleAlert];
-                    [ac addAction:[UIAlertAction actionWithTitle:@"Xuất ErrorLogs.zip" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+                    [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Export ErrorLogs.zip", @"Xuất ErrorLogs.zip") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
                         (void)a;
                         [self shareZipTapped:self->_shareBtn];
                     }]];
-                    [ac addAction:[UIAlertAction actionWithTitle:@"Đóng" style:UIAlertActionStyleCancel handler:nil]];
+                    [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Close", @"Đóng") style:UIAlertActionStyleCancel handler:nil]];
                     [self presentViewController:ac animated:YES completion:nil];
                 }
             });

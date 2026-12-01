@@ -116,7 +116,7 @@ def validate_macho(data, label, is_dylib=False, require_chained=True):
     assert data[sig_off:sig_off+4] == bytes.fromhex("fade0cc0"), f"{label}: missing CSMAGIC_EMBEDDED_SIGNATURE at LC_CODE_SIGNATURE offset {hex(sig_off)}"
 
 
-def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_dll=None, launcher_only=False, use_scene=True, min_ios="14.0", smapi_from=None):
+def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_dll=None, launcher_only=False, use_scene=True, min_ios="16.0", smapi_from=None):
     script = Path(__file__).resolve().parent
     mod_root = script if (script / "SDVMobileControls").is_dir() else (script.parent / "ModGarden")
     with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(base) as original:
@@ -188,7 +188,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         prepare_binary(fw/FRAMEWORK, sig_capacity=48*1024)
         (fw/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable=FRAMEWORK,
             CFBundleName=FRAMEWORK,CFBundleIdentifier="dev.stardewmobile.gardenkit",
-            CFBundlePackageType="FMWK",CFBundleVersion="115",CFBundleShortVersionString="1.1.5",
+            CFBundlePackageType="FMWK",CFBundleVersion="200",CFBundleShortVersionString="2.0.0",
             MinimumOSVersion=min_ios,CFBundleSupportedPlatforms=["iPhoneOS"])))
         # Remove stale debug get-task-allow archived-expanded-entitlements.xcent (can conflict with Enterprise/TXM signers on iOS 26/27)
         stale_xcent = app / "archived-expanded-entitlements.xcent"
@@ -238,42 +238,39 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         ls_env["MONO_GC_PARAMS"] = "nursery-size=4m,evacuation-threshold=66"
         info.update(
             MinimumOSVersion=min_ios,
-            CFBundleShortVersionString="1.1.5",
-            CFBundleVersion="1.1.5",
+            CFBundleShortVersionString="2.0.0",
+            CFBundleVersion="2.0.0",
             UIFileSharingEnabled=True,
             LSSupportsOpeningDocumentsInPlace=True,
             UIApplicationSupportsIndirectInputEvents=True,
-            NSPhotoLibraryUsageDescription="Garden Launcher cần truy cập Thư viện Ảnh/Video khi bạn đính kèm ảnh chụp màn hình hoặc video minh họa vào báo lỗi.",
+            NSPhotoLibraryUsageDescription="Garden Launcher uses Photos access only when you attach screenshots or clips to a Bug Report.",
             LSEnvironment=ls_env,
-            NSLocalNetworkUsageDescription="Stardew Mobile cần quyền mạng cục bộ để tạo phòng (Host) và kết nối chơi chung Co-op qua LAN / IP trực tiếp.",
+            NSLocalNetworkUsageDescription="Garden Launcher uses Local Network access to host and join Stardew Valley Co-op sessions over LAN or direct IP.",
             NSBonjourServices=["_stardew._udp", "_lidgren._udp"],
             NSAppTransportSecurity={
                 "NSAllowsArbitraryLoads": True,
                 "NSAllowsLocalNetworking": True,
             },
         )
-        if use_scene:
-            info["UIApplicationSceneManifest"] = {
-                "UIApplicationSupportsMultipleScenes": False,
-                "UISceneConfigurations": {
-                    "UIWindowSceneSessionRoleApplication": [
-                        {
-                            "UISceneConfigurationName": "Default Configuration",
-                            "UISceneDelegateClassName": "SDVSceneDelegate",
-                        }
-                    ]
-                },
-            }
-            info["UIDesignRequiresCompatibility"] = True
-        else:
-            info.pop("UIApplicationSceneManifest", None)
-            info.pop("UIDesignRequiresCompatibility", None)
+        # Official iOS 16–27+ single build always uses the unified UIWindowScene lifecycle (SDVSceneDelegate).
+        info["UIApplicationSceneManifest"] = {
+            "UIApplicationSupportsMultipleScenes": False,
+            "UISceneConfigurations": {
+                "UIWindowSceneSessionRoleApplication": [
+                    {
+                        "UISceneConfigurationName": "Default Configuration",
+                        "UISceneDelegateClassName": "SDVSceneDelegate",
+                    }
+                ]
+            },
+        }
+        info["UIDesignRequiresCompatibility"] = True
         if launcher_only:
             info.update(
                 CFBundleDisplayName="Garden Launcher",
                 CFBundleName="Garden Launcher",
                 CFBundleIdentifier="com.gardenlauncher.sdvios",
-                NSLocalNetworkUsageDescription="Garden Launcher cần quyền mạng cục bộ để tạo phòng (Host) và kết nối chơi chung Co-op qua LAN / IP trực tiếp.",
+                NSLocalNetworkUsageDescription="Garden Launcher uses Local Network access to host and join Stardew Valley Co-op sessions over LAN or direct IP.",
                 CFBundleIcons={
                     "CFBundlePrimaryIcon": {
                         "CFBundleIconFiles": ["AppIcon20x20", "AppIcon29x29", "AppIcon40x40", "AppIcon60x60"],
@@ -371,10 +368,8 @@ if __name__=="__main__":
     launcher = "--launcher" in args
     if launcher:
         args.remove("--launcher")
-    use_scene = "--no-scene" not in args
-    if not use_scene:
-        args.remove("--no-scene")
-    min_ios = "14.0"
+    use_scene = True
+    min_ios = "16.0"
     smapi_from = None
     for a in list(args):
         if a.startswith("--min-ios="):

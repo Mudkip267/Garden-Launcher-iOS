@@ -1,0 +1,127 @@
+<div align="center">
+
+<p>
+  <a href="README.md">🇬🇧 English</a> &nbsp;·&nbsp;
+  <strong>🇻🇳 Tiếng Việt</strong> &nbsp;·&nbsp;
+  <a href="https://hanprm9-dot.github.io/Garden-Launcher-iOS/">🌐 Trang web chính thức</a> &nbsp;·&nbsp;
+  <a href="https://discord.gg/tuTKv9xQ2Z">💬 Cộng đồng Discord</a>
+</p>
+
+<br />
+
+<img src="assets/Garden-Launcher-Icon.png" alt="Logo Garden Launcher" width="112" height="112" style="border-radius: 26px;" />
+
+<h1>Garden Launcher</h1>
+
+<p>
+  <strong>Trình khởi chạy Stardew Valley PC 1.6.15 &amp; SMAPI 4.5.2 hiện đại cho iOS &amp; iPadOS — không cần JIT.</strong>
+</p>
+
+<p>
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest">
+    <img src="https://img.shields.io/github/v/release/hanprm9-dot/Garden-Launcher-iOS?style=for-the-badge&color=2ea44f&label=Phiên%20bản" alt="Phiên bản mới nhất" />
+  </a>
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases">
+    <img src="https://img.shields.io/github/downloads/hanprm9-dot/Garden-Launcher-iOS/total?style=for-the-badge&color=0969da&label=Lượt%20tải" alt="Lượt tải" />
+  </a>
+  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-16%20–%2027+-111827?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 16-27+" />
+  <img src="https://img.shields.io/badge/SMAPI-4.5.2%20%C2%B7%200%25%20JIT-8957e5?style=for-the-badge" alt="SMAPI 4.5.2" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/Giấy%20phép-MIT-f59e0b?style=for-the-badge" alt="Giấy phép MIT" />
+  </a>
+  <a href="https://discord.gg/tuTKv9xQ2Z">
+    <img src="https://img.shields.io/badge/Discord-Tham%20gia-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" />
+  </a>
+</p>
+
+<br />
+
+<a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa">
+  <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20Chính%20Thức%20(v2.0.0)-iOS%20%2F%20iPadOS%2016–27+-22c55e?style=for-the-badge" alt="Tải IPA Chính Thức" />
+</a>
+
+<sub>Duy nhất 1 bản IPA chính thức · Hỗ trợ iOS / iPadOS 16.0 trở lên · <a href="CHANGELOG.md">Xem lịch sử thay đổi</a></sub>
+
+</div>
+
+<br />
+
+> [!IMPORTANT]
+> **Launcher mã nguồn mở sạch 100% (0% tệp bản quyền game)**
+> Garden Launcher **không** chứa bất kỳ tệp tài nguyên hay tệp nhị phân bản quyền nào của ConcernedApe LLC. Để chơi, bạn cần nạp dữ liệu từ bản **Stardew Valley PC 1.6.15** hợp pháp của chính mình (Steam / GOG).
+
+---
+
+## ✨ Tính năng nổi bật
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧬 SMAPI 4.5.2 · Lõi 0% JIT gốc</h3>
+      Chạy <strong>Stardew Valley PC 1.6.15</strong> và các bản Mod SMAPI trên iPhone/iPad nguyên bản qua Mono Interpreter — không cần Jailbreak, không cần SideJITServer hay AltJIT. Tích hợp sẵn lớp bảo vệ 0Harmony 0% JIT &amp; vá tương thích ARM64.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🪴 Trình quản lý Mod Garden tích hợp</h3>
+      Chạm <strong>3 ngón tay × 2 lần</strong> bất kỳ lúc nào để cài trực tiếp <code>.zip</code>, <code>.rar</code>, <code>.7z</code>, <code>.xnb</code> hoặc thư mục Mod — tích hợp Chẩn đoán xung đột, sửa <code>config.json</code> trực quan, Hồ sơ Mod, sửa lỗi chữ hoa/thường APFS và Hoàn tác 1 chạm.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎮 Cảm ứng Mobile, Tay cầm &amp; Bàn phím</h3>
+      4 chế độ cảm ứng (<em>Vô hình</em>, <em>2 Nút Pixel</em>, <em>Chạm đi A*</em>, <em>Kết hợp Hybrid</em> cho iPad) có Tự chọn công cụ, Tự đánh quái, thanh đồ dọc, chỉnh nút trực tiếp trên màn hình game — cộng thêm hỗ trợ Tay cầm MFi / Xbox / PS5 / Backbone &amp; Bàn phím/Chuột Bluetooth.
+    </td>
+    <td width="50%" valign="top">
+      <h3>💾 Quản lý Save đa nền tảng &amp; 20 Ô lưu nhanh</h3>
+      Nhập &amp; xuất file Save qua lại giữa <strong>PC, Android và iOS</strong> với tự động chuẩn hóa UTF-8 BOM, chữ hoa/thường APFS và tạo <code>SaveGameInfo</code> — kèm tới <strong>20 ô QuickSave</strong> lưu mọi lúc trong game.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🌐 Chơi chung Co-op LAN &amp; VPN</h3>
+      Lõi mạng Lidgren đã vá chuẩn iOS, hiển thị tức thì IP Wi-Fi LAN / Tailscale / ZeroTier và mã đồng bộ <code>#COOP</code> giúp bạn bè đối chiếu danh sách Mod trong 1 giây.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛡️ Khiên RAM, Song ngữ EN/VI &amp; Báo lỗi</h3>
+      HUD RAM/FPS trực tiếp, tiết kiệm pin 60/45/30 FPS, tự động dọn RAM chống tràn Jetsam, xem Console Log SMAPI trực tiếp, gửi Báo lỗi ẩn danh kèm <code>ErrorLogs.zip</code> và chuyển nhanh <strong>English / Tiếng Việt</strong> không cần mở lại app.
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Bắt đầu nhanh trong 3 bước
+
+| Bước | Thao tác | Chi tiết |
+| :--- | :--- | :--- |
+| **1. Cài IPA** | Tải [`Garden-Launcher-2.0.0-iOS.ipa`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa) | Ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. *(iOS / iPadOS 16.0 – 27+)* |
+| **2. Nạp dữ liệu PC** | Chuẩn bị dữ liệu **Stardew Valley PC 1.6.15** bản quyền của bạn | Mở Garden Launcher → chọn ngôn ngữ (`English` / `Tiếng Việt`) → bấm **Nhập dữ liệu game** rồi chọn file `.zip`/`.rar`/`.7z` hoặc thư mục game PC (`Content/` + 4 DLL lõi PC). |
+| **3. Cài Mod &amp; Chơi** | Đóng rồi mở lại app, sau đó **chạm 3 ngón × 2** trong game | Mở **Mod Garden** bất kỳ lúc nào để cài Mod, đổi Hồ sơ, tinh chỉnh điều khiển, quản lý Save hoặc xem Nhật ký SMAPI. |
+
+> [!TIP]
+> **Nâng cấp từ bản v1.x cũ?** Chỉ cần **cài đè trực tiếp IPA mới** với cùng Bundle ID (`com.gardenlauncher.sdvios`) — **KHÔNG** xóa app cũ trước khi cài. 100% Save, Mod và Cài đặt được giữ nguyên!
+
+---
+
+## 📚 Tài liệu hướng dẫn
+
+- 📥 **[Hướng dẫn cài đặt (EN)](docs/installation.md)** — Cài IPA, nạp dữ liệu PC 1.6.15 và nâng cấp an toàn
+- 🧩 **[Hướng dẫn cài Mod (EN)](docs/modding.md)** — Mod SMAPI, Content Patcher, Việt hóa `.XNB`, Hồ sơ & Chẩn đoán lỗi
+- 🤝 **[Hướng dẫn chơi chung Co-op (EN)](docs/coop.md)** — Tạo phòng và kết nối qua Wi-Fi LAN, Tailscale, ZeroTier
+- ❓ **[Câu hỏi thường gặp & Sửa lỗi (EN)](docs/faq.md)** — Khắc phục lỗi phổ biến, tối ưu RAM cho máy 4GB/6GB
+- 📋 **[Lịch sử phiên bản](CHANGELOG.md)** — Toàn bộ thay đổi từ `v1.0.0` đến `v2.0.0`
+
+---
+
+## 💙 Ghi nhận & Mã nguồn mở
+
+- **ConcernedApe (Eric Barone)** — Tác giả *Stardew Valley*. Mọi bản quyền trò chơi thuộc về ConcernedApe LLC.
+- **[DeadAKJ/SDViosport](https://github.com/DeadAKJ/SDViosport)** — Nền tảng chạy .NET 8 / MonoGame trên iOS (MIT).
+- **[SMAPI (Pathoschild)](https://smapi.io/)** — Stardew Modding API 4.5.2 (LGPL-3.0).
+- **Nguyễn Ngọc Nguyên ([@Mudkip267](https://github.com/Mudkip267/Garden-Launcher-iOS))** — Nền tảng mã nguồn mở và định hướng Garden Launcher iOS.
+- **[miniz](https://github.com/richgel999/miniz)**, **MonoGame** & **.NET 8** — Các thư viện giải nén và runtime mã nguồn mở.
+
+---
+
+<div align="center">
+  <sub>Phát hành theo <a href="LICENSE">Giấy phép MIT</a> · Dự án cộng đồng, không liên kết trực tiếp với ConcernedApe LLC.</sub>
+</div>

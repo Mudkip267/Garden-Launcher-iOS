@@ -1,0 +1,35 @@
+name: Feature Request
+description: Suggest a new launcher feature, touch control improvement, or localization
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What frustration or workflow gap would this feature solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working inside Garden Launcher.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Mod Garden UI / UX
+        - Touch Controls / Gamepad / Keyboard
+        - Mod Diagnostics / Profiles
+        - Save Manager
+        - Co-op / Networking
+        - Localization / Language
+        - Performance / RAM
+    validations:
+      required: false

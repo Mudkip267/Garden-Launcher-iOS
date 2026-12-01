@@ -34,12 +34,12 @@ static NSString *sdvFmtMemMB(uint64_t bytes) {
 
 static NSString *sdvThermalLabel(NSProcessInfoThermalState st) {
     switch (st) {
-        case NSProcessInfoThermalStateNominal:  return @"Mát";
-        case NSProcessInfoThermalStateFair:     return @"Ấm nhẹ";
-        case NSProcessInfoThermalStateSerious:  return @"Nóng";
-        case NSProcessInfoThermalStateCritical: return @"Rất nóng!";
+        case NSProcessInfoThermalStateNominal:  return SDVL(@"Cool", @"Mát");
+        case NSProcessInfoThermalStateFair:     return SDVL(@"Warm", @"Ấm nhẹ");
+        case NSProcessInfoThermalStateSerious:  return SDVL(@"Hot", @"Nóng");
+        case NSProcessInfoThermalStateCritical: return SDVL(@"Critical!", @"Rất nóng!");
     }
-    return @"Mát";
+    return SDVL(@"Cool", @"Mát");
 }
 
 @interface SDVRamMonitor : NSObject
@@ -310,7 +310,7 @@ static NSString *sdvThermalLabel(NSProcessInfoThermalState st) {
                 _lastCrit90Time = now;
                 _lastWarn85Time = now;
                 if (_docsPath.length) {
-                    NSString *inGameMsg = [NSString stringWithFormat:@"CRIT|NGUY HIEM RAM %.0f%% (Du %@)! BAM SAVE LUU GAME NGAY LAP TUC!",
+                    NSString *inGameMsg = [NSString stringWithFormat:SDVL(@"CRIT|CRITICAL RAM %.0f%% (Free %@)! TAP SAVE NOW!", @"CRIT|NGUY HIEM RAM %.0f%% (Du %@)! BAM SAVE LUU GAME NGAY LAP TUC!"),
                         s.usagePct, sdvFmtMemCompact(s.availBytes)];
                     NSString *docsCopy = [_docsPath copy];
                     dispatch_async([self ioQueue], ^{
@@ -318,7 +318,7 @@ static NSString *sdvThermalLabel(NSProcessInfoThermalState st) {
                         [inGameMsg writeToFile:alertFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
                     });
                 }
-                NSString *bannerMsg = [NSString stringWithFormat:@"🚨 CẢNH BÁO MẠNH: RAM ĐẠT %.0f%% (%@ / %@ · Dư %@)\nSẮP TRÀN RAM VĂNG GAME! HÃY BẤM SAVE LƯU GAME NGAY LẬP TỨC!",
+                NSString *bannerMsg = [NSString stringWithFormat:SDVL(@"CRITICAL RAM: %.0f%% (%@ / %@ · Free %@)\nLow memory — tap SAVE immediately to prevent a crash!", @"CẢNH BÁO MẠNH: RAM ĐẠT %.0f%% (%@ / %@ · Dư %@)\nSẮP TRÀN RAM VĂNG GAME! HÃY BẤM SAVE LƯU GAME NGAY LẬP TỨC!"),
                     s.usagePct, sdvFmtMemCompact(s.usedBytes), sdvFmtMemCompact(s.budgetBytes), sdvFmtMemCompact(s.availBytes)];
                 [NSNotificationCenter.defaultCenter postNotificationName:kSDVRamHighWarningNotification
                                                                   object:nil
@@ -328,7 +328,7 @@ static NSString *sdvThermalLabel(NSProcessInfoThermalState st) {
             else if (isWarn85 && [self ramAlertEnabled] && (now - _lastWarn85Time >= 45.0)) {
                 _lastWarn85Time = now;
                 if (_docsPath.length) {
-                    NSString *inGameMsg = [NSString stringWithFormat:@"WARN|CANH BAO RAM CAO %.0f%% (Du %@)! Hay bam SAVE luu game!",
+                    NSString *inGameMsg = [NSString stringWithFormat:SDVL(@"WARN|HIGH RAM %.0f%% (Free %@)! Consider tapping SAVE.", @"WARN|CANH BAO RAM CAO %.0f%% (Du %@)! Hay bam SAVE luu game!"),
                         s.usagePct, sdvFmtMemCompact(s.availBytes)];
                     NSString *docsCopy = [_docsPath copy];
                     dispatch_async([self ioQueue], ^{
@@ -336,7 +336,7 @@ static NSString *sdvThermalLabel(NSProcessInfoThermalState st) {
                         [inGameMsg writeToFile:alertFile atomically:YES encoding:NSUTF8StringEncoding error:nil];
                     });
                 }
-                NSString *bannerMsg = [NSString stringWithFormat:@"⚠️ CẢNH BÁO RAM CAO: %.0f%% (%@ / %@ · Dư %@)\nĐã tự dọn RAM — Hãy bấm SAVE để lưu game tránh văng!",
+                NSString *bannerMsg = [NSString stringWithFormat:SDVL(@"HIGH RAM WARNING: %.0f%% (%@ / %@ · Free %@)\nAuto-pruned cache — tap SAVE soon to protect progress.", @"CẢNH BÁO RAM CAO: %.0f%% (%@ / %@ · Dư %@)\nĐã tự dọn RAM — Hãy bấm SAVE để lưu game tránh văng!"),
                     s.usagePct, sdvFmtMemCompact(s.usedBytes), sdvFmtMemCompact(s.budgetBytes), sdvFmtMemCompact(s.availBytes)];
                 [NSNotificationCenter.defaultCenter postNotificationName:kSDVRamHighWarningNotification
                                                                   object:nil

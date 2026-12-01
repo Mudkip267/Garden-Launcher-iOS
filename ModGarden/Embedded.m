@@ -447,7 +447,7 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
     [resetBtn addTarget:self action:@selector(resetCurrentTarget) forControlEvents:UIControlEventTouchUpInside];
     [row1 addArrangedSubview:resetBtn];
 
-    SDVAppleButton *doneBtn = mkIOSButton(@"Xong", @"checkmark", kTintBlue, UIColor.whiteColor, 13, UIEdgeInsetsMake(6, 12, 6, 12));
+    SDVAppleButton *doneBtn = mkIOSButton(SDVL(@"Done", @"Xong"), @"checkmark", kTintBlue, UIColor.whiteColor, 13, UIEdgeInsetsMake(6, 12, 6, 12));
     doneBtn.layer.cornerRadius = 9;
     [doneBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [doneBtn addTarget:self action:@selector(doneTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -456,7 +456,7 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
 
     // Row 2: Two side-by-side native sliders
     UIStackView *row2 = mkHStack(8);
-    _lbl1 = mkLabel(@"Cỡ", 12, UIFontWeightSemibold, UIColor.whiteColor);
+    _lbl1 = mkLabel(SDVL(@"Size", @"Cỡ"), 12, UIFontWeightSemibold, UIColor.whiteColor);
     _lbl1.numberOfLines = 1;
     [_lbl1 setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     _sl1 = [self makeHudSliderWithTag:1 tint:kTintBlue];
@@ -469,7 +469,7 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
     [sep.widthAnchor constraintEqualToConstant:0.5].active = YES;
     [sep.heightAnchor constraintEqualToConstant:18].active = YES;
 
-    _lbl2 = mkLabel(@"Rõ", 12, UIFontWeightSemibold, UIColor.whiteColor);
+    _lbl2 = mkLabel(SDVL(@"Alpha", @"Rõ"), 12, UIFontWeightSemibold, UIColor.whiteColor);
     _lbl2.numberOfLines = 1;
     [_lbl2 setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     _sl2 = [self makeHudSliderWithTag:2 tint:kTintGreen];
@@ -516,7 +516,7 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
 
     // Row 3B (XYAB extra): Spacing slider + opacity presets
     _abxyRow = mkHStack(6);
-    UILabel *spLbl = mkLabel(@"Giãn", 12, UIFontWeightSemibold, UIColor.whiteColor);
+    UILabel *spLbl = mkLabel(SDVL(@"Gap", @"Giãn"), 12, UIFontWeightSemibold, UIColor.whiteColor);
     spLbl.numberOfLines = 1;
     [spLbl setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     _slSpacing = [self makeHudSliderWithTag:3 tint:kTintOrange];
@@ -548,28 +548,28 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
 
     switch (_target) {
         case 0:
-            _lbl1.text = @"Cỡ";
+            _lbl1.text = SDVL(@"Size", @"Cỡ");
             _sl1.minimumValue = 0.55f; _sl1.maximumValue = 2.20f; _sl1.value = _cfg.menuBarScale;
-            _lbl2.text = @"Rõ";
+            _lbl2.text = SDVL(@"Alpha", @"Rõ");
             _sl2.minimumValue = 0.10f; _sl2.maximumValue = 1.00f; _sl2.value = _cfg.menuBarOpacity;
             break;
         case 1:
-            _lbl1.text = @"Cỡ";
+            _lbl1.text = SDVL(@"Size", @"Cỡ");
             _sl1.minimumValue = 0.50f; _sl1.maximumValue = 2.20f; _sl1.value = _cfg.abxyScale;
-            _lbl2.text = @"Rõ";
+            _lbl2.text = SDVL(@"Alpha", @"Rõ");
             _sl2.minimumValue = 0.05f; _sl2.maximumValue = 1.00f; _sl2.value = _cfg.abxyOpacity;
             _slSpacing.value = _cfg.abxySpacing;
             break;
         case 2:
-            _lbl1.text = @"Cỡ";
+            _lbl1.text = SDVL(@"Size", @"Cỡ");
             _sl1.minimumValue = 0.50f; _sl1.maximumValue = 2.20f; _sl1.value = _cfg.trigScale;
-            _lbl2.text = @"Rõ";
+            _lbl2.text = SDVL(@"Alpha", @"Rõ");
             _sl2.minimumValue = 0.05f; _sl2.maximumValue = 1.00f; _sl2.value = _cfg.trigOpacity;
             break;
         case 3:
-            _lbl1.text = @"Cỡ";
+            _lbl1.text = SDVL(@"Size", @"Cỡ");
             _sl1.minimumValue = 0.50f; _sl1.maximumValue = 2.20f; _sl1.value = _cfg.joyScale;
-            _lbl2.text = @"Rõ";
+            _lbl2.text = SDVL(@"Alpha", @"Rõ");
             _sl2.minimumValue = 0.05f; _sl2.maximumValue = 1.00f; _sl2.value = _cfg.joyOpacity;
             break;
         case 4:
@@ -776,7 +776,7 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
     [_led.widthAnchor constraintEqualToConstant:7].active = YES;
     [_led.heightAnchor constraintEqualToConstant:7].active = YES;
 
-    _lbl = mkLabel(@"RAM --M · Dư --G · --FPS", 11, UIFontWeightSemibold, UIColor.whiteColor);
+    _lbl = mkLabel(SDVL(@"RAM --M · Free --G · --FPS", @"RAM --M · Dư --G · --FPS"), 11, UIFontWeightSemibold, UIColor.whiteColor);
     _lbl.font = iosMonoDigits(11, UIFontWeightSemibold);
     _lbl.numberOfLines = 1;
     [row addArrangedSubview:_led];
@@ -866,14 +866,14 @@ static void sdvApplyAutoHideHomeIndicator(UIViewController *vc) {
     _lbl.textColor = (s.usagePct >= 90.0) ? rgb(0xFF8A80) : ((s.usagePct >= 85.0) ? rgb(0xFFD180) : UIColor.whiteColor);
     if (_ecoFpsMode == 1) {
         NSInteger dispFps = (_fps >= 40) ? (_fps / 2) : _fps;
-        _lbl.text = [NSString stringWithFormat:@"RAM %@ · Dư %@ · %ldFPS Eco",
+        _lbl.text = [NSString stringWithFormat:SDVL(@"RAM %@ · Free %@ · %ldFPS Eco", @"RAM %@ · Dư %@ · %ldFPS Eco"),
             sdvFmtMemCompact(s.usedBytes), sdvFmtMemCompact(s.availBytes), (long)dispFps];
     } else if (_ecoFpsMode == 2) {
         NSInteger dispFps = (_fps >= 50) ? ((_fps * 3) / 4) : _fps;
-        _lbl.text = [NSString stringWithFormat:@"RAM %@ · Dư %@ · %ldFPS Eco",
+        _lbl.text = [NSString stringWithFormat:SDVL(@"RAM %@ · Free %@ · %ldFPS Eco", @"RAM %@ · Dư %@ · %ldFPS Eco"),
             sdvFmtMemCompact(s.usedBytes), sdvFmtMemCompact(s.availBytes), (long)dispFps];
     } else {
-        _lbl.text = [NSString stringWithFormat:@"RAM %@ · Dư %@ · %ldFPS",
+        _lbl.text = [NSString stringWithFormat:SDVL(@"RAM %@ · Free %@ · %ldFPS", @"RAM %@ · Dư %@ · %ldFPS"),
             sdvFmtMemCompact(s.usedBytes), sdvFmtMemCompact(s.availBytes), (long)_fps];
     }
 }
@@ -1289,7 +1289,7 @@ static UIImage *sdvMakePixelCloudImage(NSInteger variant) {
         self.userInteractionEnabled = NO;
         self.contentMode = UIViewContentModeRedraw;
 
-        NSArray<NSString *> *titles = @[@".NET", @"SMAPI", @"Mods", @"Nội dung", @"Vào Game"];
+        NSArray<NSString *> *titles = @[@".NET", @"SMAPI", @"Mods", SDVL(@"Assets", @"Nội dung"), SDVL(@"Ready", @"Vào Game")];
         NSMutableArray<UILabel *> *lbls = [NSMutableArray arrayWithCapacity:titles.count];
         for (NSString *t in titles) {
             UILabel *l = [UILabel new];
@@ -1855,7 +1855,7 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
     [statusRow addArrangedSubview:starBadge];
 
     _stageLabel = [UILabel new];
-    _stageLabel.text = @"Đang khởi động lõi .NET & SMAPI 4.5.2…";
+    _stageLabel.text = SDVL(@"Starting .NET & SMAPI 4.5.2…", @"Đang khởi động lõi .NET & SMAPI 4.5.2…");
     _stageLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
     _stageLabel.textColor = rgb(0xFFF6E2);
     _stageLabel.numberOfLines = 1;
@@ -1963,7 +1963,7 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
 
     // Row D: Live SMAPI Detail & Rotating Helpful Micro-Tip Ticker
     _detailLabel = [UILabel new];
-    _detailLabel.text = @"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Tự động tối ưu RAM & Shader";
+    _detailLabel.text = SDVL(@"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Auto RAM & Shader Optimizer", @"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Tự động tối ưu RAM & Shader");
     _detailLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
     _detailLabel.textColor = [rgb(0xE8D4B2) colorWithAlphaComponent:0.86];
     _detailLabel.textAlignment = NSTextAlignmentCenter;
@@ -1973,7 +1973,7 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
 
     // 8. Subtle Bottom Gesture Hint
     UILabel *hintLbl = [UILabel new];
-    hintLbl.text = @"Chạm 3 ngón × 2 bất cứ lúc nào để mở Mod Garden";
+    hintLbl.text = SDVL(@"Tap 3 fingers × 2 anytime to open Mod Garden", @"Chạm 3 ngón × 2 bất cứ lúc nào để mở Mod Garden");
     hintLbl.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
     hintLbl.textColor = [rgb(0xFFF4D9) colorWithAlphaComponent:0.84];
     hintLbl.textAlignment = NSTextAlignmentCenter;
@@ -2416,10 +2416,10 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
     } else if (now - _lastTipSwitchSec >= 4.2) {
         _lastTipSwitchSec = now;
         NSArray<NSString *> *tips = @[
-            @"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Tương thích iOS 14–27+",
-            @"Mẹo: Hỗ trợ Tay cầm, Bàn phím & Chuột rời — chạm màn hình để về cảm ứng",
-            @"Mẹo: Bấm SAVE trong game để tạo tối đa 20 mốc lưu nhanh bất kỳ lúc nào",
-            @"Mẹo: Gặp lỗi mod? Vào tab Báo lỗi trong Mod Garden để gửi ảnh/video & log"
+            SDVL(@"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Built for iOS 16–27+", @"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Tương thích iOS 16–27+"),
+            SDVL(@"Tip: Gamepads, Keyboards & Mice supported — tap the screen anytime to return to touch", @"Mẹo: Hỗ trợ Tay cầm, Bàn phím & Chuột rời — chạm màn hình để về cảm ứng"),
+            SDVL(@"Tip: Tap SAVE in-game to keep up to 20 instant quick-save slots anytime", @"Mẹo: Bấm SAVE trong game để tạo tối đa 20 mốc lưu nhanh bất kỳ lúc nào"),
+            SDVL(@"Tip: Hit a mod issue? Open Bug Report in Mod Garden to send logs & screenshots", @"Mẹo: Gặp lỗi mod? Vào tab Báo lỗi trong Mod Garden để gửi ảnh/video & log")
         ];
         _detailLabel.text = tips[_tipIdx % tips.count];
         _tipIdx++;
@@ -2472,6 +2472,8 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
 @property(nonatomic, strong) SDVPassThroughWindow *liveHudWindow;
 @property(nonatomic, strong) SDVPassThroughWindow *ramHudWindow;
 @property(nonatomic, strong) SDVPassThroughWindow *toastWindow;
+@property(nonatomic, strong) SDVGardenOverlayWindow *langWelcomeWindow;
+@property(nonatomic, assign) BOOL shownLangWelcome;
 @property(nonatomic, assign) BOOL shownStartupToast;
 @property(nonatomic, assign) BOOL autoOpenedSetup;
 @property(nonatomic, assign) BOOL gameDataReadyCached;
@@ -3026,35 +3028,35 @@ static void sdvExtSetGardenOpen(BOOL open);
 
     if (strstr(buf, "Propagated ") != NULL || strstr(buf, "Invalidated ") != NULL) {
         *outPct = 0.89; *outCap = 0.96; *outStep = 4;
-        *outStage = @"Đang đồng bộ tài nguyên & giao diện…";
-        *outDetail = @"Content Patcher & kết xuất màn hình chính";
+        *outStage = SDVL(@"Syncing assets & UI…", @"Đang đồng bộ tài nguyên & giao diện…");
+        *outDetail = SDVL(@"Content Patcher & Title Screen rendering", @"Content Patcher & kết xuất màn hình chính");
     } else if (strstr(buf, "GameLaunched:") != NULL || strstr(buf, "GameLaunched") != NULL) {
         *outPct = 0.86; *outCap = 0.94; *outStep = 4;
-        *outStage = @"Kích hoạt sự kiện GameLaunched…";
-        *outDetail = @"Các Mod đang hoàn tất cấu hình sau khởi động";
+        *outStage = SDVL(@"Running GameLaunched event…", @"Kích hoạt sự kiện GameLaunched…");
+        *outDetail = SDVL(@"Mods finalizing startup configuration", @"Các Mod đang hoàn tất cấu hình sau khởi động");
     } else if (strstr(buf, "Instance_LoadContent() finished") != NULL) {
         *outPct = 0.78; *outCap = 0.88; *outStep = 3;
-        *outStage = @"Đã nạp nội dung game — đồng bộ Mod…";
-        *outDetail = @"Đang kích hoạt Content Patcher & bản đồ";
+        *outStage = SDVL(@"Game content loaded — syncing mods…", @"Đã nạp nội dung game — đồng bộ Mod…");
+        *outDetail = SDVL(@"Activating Content Patcher & maps", @"Đang kích hoạt Content Patcher & bản đồ");
     } else if (strstr(buf, "Mods loaded and ready!") != NULL || strstr(buf, "Launching mods...") != NULL) {
         *outPct = 0.62; *outCap = 0.78; *outStep = 3;
-        *outStage = @"Đang nạp bản đồ, âm thanh & font chữ…";
-        *outDetail = @"Stardew Valley đang nạp tài nguyên XNB";
+        *outStage = SDVL(@"Loading maps, audio & fonts…", @"Đang nạp bản đồ, âm thanh & font chữ…");
+        *outDetail = SDVL(@"Stardew Valley loading XNB assets", @"Stardew Valley đang nạp tài nguyên XNB");
     } else if (strstr(buf, "Loaded ") != NULL && strstr(buf, " content packs:") != NULL) {
         *outPct = 0.52; *outCap = 0.64; *outStep = 2;
-        *outStage = @"Đã nạp các gói Content Pack…";
+        *outStage = SDVL(@"Loaded content packs…", @"Đã nạp các gói Content Pack…");
     } else if (strstr(buf, "Loaded ") != NULL && strstr(buf, " mods:") != NULL) {
         *outPct = 0.42; *outCap = 0.54; *outStep = 2;
-        *outStage = @"Đã nạp các Mod C# — tiếp tục Content Pack…";
+        *outStage = SDVL(@"Loaded C# mods — loading content packs…", @"Đã nạp các Mod C# — tiếp tục Content Pack…");
     } else if (strstr(buf, "Loading mods...") != NULL) {
         *outPct = 0.29; *outCap = 0.44; *outStep = 2;
-        *outStage = @"SMAPI đang nạp & kiểm tra các Mod…";
+        *outStage = SDVL(@"SMAPI loading & verifying mods…", @"SMAPI đang nạp & kiểm tra các Mod…");
     } else if (strstr(buf, "Loading mod metadata") != NULL || strstr(buf, "Instance_Initialize") != NULL) {
         *outPct = 0.22; *outCap = 0.32; *outStep = 1;
-        *outStage = @"SMAPI đang quét thư mục Mod…";
+        *outStage = SDVL(@"SMAPI scanning Mods folder…", @"SMAPI đang quét thư mục Mod…");
     } else if (strstr(buf, "SMAPI ") != NULL) {
         *outPct = 0.16; *outCap = 0.25; *outStep = 1;
-        *outStage = @"Đang khởi động lõi SMAPI 4.5.2…";
+        *outStage = SDVL(@"Starting SMAPI 4.5.2 core…", @"Đang khởi động lõi SMAPI 4.5.2…");
     }
     free(buf);
 }
@@ -3079,7 +3081,7 @@ static void sdvExtSetGardenOpen(BOOL open);
     double milestonePct = 0.02;
     double stageCap = 0.14;
     NSInteger stepIdx = 0;
-    NSString *stageText = @"Khởi tạo lõi .NET & hệ thống tệp…";
+    NSString *stageText = SDVL(@"Initializing .NET & file system…", @"Khởi tạo lõi .NET & hệ thống tệp…");
     NSString *detailText = nil;
 
     // 0. Pull live in-memory telemetry pushed directly from SDViOS.dll / SMAPI / SDVMobileControls
@@ -3160,9 +3162,9 @@ static void sdvExtSetGardenOpen(BOOL open);
         gSdvBootDone = 1;
         self.bootDisplayPct = 1.0;
         NSString *doneDetail = (modsCnt > 0 || packsCnt > 0)
-            ? [NSString stringWithFormat:@"Hoàn tất %d Mod · %d Content Pack · Chúc bạn chơi vui!", modsCnt, packsCnt]
-            : @"Chào mừng trở lại Thung lũng Stardew!";
-        [self.loadingVC updateProgress:1.0 stage:@"Sẵn sàng vào Stardew Valley!" detail:doneDetail stepIdx:4 elapsed:elapsed];
+            ? [NSString stringWithFormat:SDVL(@"Loaded %d Mods · %d Content Packs · Have fun!", @"Hoàn tất %d Mod · %d Content Pack · Chúc bạn chơi vui!"), modsCnt, packsCnt]
+            : SDVL(@"Welcome back to Stardew Valley!", @"Chào mừng trở lại Thung lũng Stardew!");
+        [self.loadingVC updateProgress:1.0 stage:SDVL(@"Ready to enter Stardew Valley!", @"Sẵn sàng vào Stardew Valley!") detail:doneDetail stepIdx:4 elapsed:elapsed];
         [self.loadingVC flushToScreenNow];
         sdvBootLogFmt([NSString stringWithFormat:@"[BOOT 6b] Dismissing startup loading screen (ready=%d, elapsed=%.1fs, mods=%d, packs=%d)", ready ? 1 : 0, elapsed, modsCnt, packsCnt]);
         __weak typeof(self) weakSelf = self;
@@ -3201,11 +3203,15 @@ static void sdvExtSetGardenOpen(BOOL open);
     void (^cleanup)(void) = ^{
         lw.hidden = YES;
         lw.rootViewController = nil;
-        if (![self isGardenOpen] && !self.shownStartupToast) {
-            self.shownStartupToast = YES;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                [self showStartupHintToast];
-            });
+        if (![self isGardenOpen]) {
+            if (sdvNeedsFirstLaunchLanguagePicker() && !self.shownLangWelcome) {
+                [self showFirstLaunchLanguageSheetIfNeeded];
+            } else if (!self.shownStartupToast) {
+                self.shownStartupToast = YES;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.65 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                    [self showStartupHintToast];
+                });
+            }
         }
     };
     if (!animated) {
@@ -3235,7 +3241,61 @@ static void sdvExtSetGardenOpen(BOOL open);
     [self openGarden];
 }
 
+-(void)showFirstLaunchLanguageSheetIfNeeded {
+    if (self.shownLangWelcome || !sdvNeedsFirstLaunchLanguagePicker() || [self isGardenOpen] || self.langWelcomeWindow) return;
+    UIWindow *game = [self gameWindow];
+    UIWindowScene *ws = game.windowScene ?: [self primaryWindowScene];
+    if (!game && !ws) return;
+    self.shownLangWelcome = YES;
+
+    CGRect bounds = (game && !CGRectIsEmpty(game.frame)) ? game.frame : (ws ? ws.coordinateSpace.bounds : CGRectZero);
+    SDVGardenOverlayWindow *ww = ws
+        ? [[SDVGardenOverlayWindow alloc] initWithWindowScene:ws]
+        : [[SDVGardenOverlayWindow alloc] initWithFrame:bounds];
+    if (!CGRectIsEmpty(bounds)) ww.frame = bounds;
+    ww.backgroundColor = UIColor.clearColor;
+    ww.windowLevel = UIWindowLevelAlert + 1;
+
+    SDVLanguageWelcomeViewController *vc = [SDVLanguageWelcomeViewController new];
+    __weak typeof(self) weakSelf = self;
+    vc.onComplete = ^(NSString *langCode) {
+        (void)langCode;
+        __strong typeof(weakSelf) ss = weakSelf;
+        if (!ss) return;
+        UIWindow *win = ss.langWelcomeWindow;
+        ss.langWelcomeWindow = nil;
+        if (win) {
+            [UIView animateWithDuration:0.22 animations:^{ win.alpha = 0.0; } completion:^(BOOL fin) {
+                (void)fin;
+                win.hidden = YES;
+                win.rootViewController = nil;
+                UIWindow *gw = [ss gameWindow];
+                if (gw) [gw makeKeyAndVisible];
+                if (ss.ramHudWindow && [ss.ramHudWindow.rootViewController isKindOfClass:SDVRamHudController.class]) {
+                    [(SDVRamHudController *)ss.ramHudWindow.rootViewController refreshLabel];
+                }
+                if (!ss.shownStartupToast && ![ss isGardenOpen]) {
+                    ss.shownStartupToast = YES;
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        [ss showStartupHintToast];
+                    });
+                }
+            }];
+        }
+    };
+    ww.rootViewController = vc;
+    ww.alpha = 0.0;
+    self.langWelcomeWindow = ww;
+    [ww makeKeyAndVisible];
+    [UIView animateWithDuration:0.25 animations:^{ ww.alpha = 1.0; }];
+}
+
 -(void)showStartupHintToast {
+    if (sdvNeedsFirstLaunchLanguagePicker() && !self.shownLangWelcome && ![self isGardenOpen]) {
+        self.shownStartupToast = NO;
+        [self showFirstLaunchLanguageSheetIfNeeded];
+        return;
+    }
     UIWindow *game = [self gameWindow];
     if (!game || [self isGardenOpen]) return;
 
@@ -3262,8 +3322,8 @@ static void sdvExtSetGardenOpen(BOOL open);
         [ic setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
         UIStackView *col = mkVStack(1.5);
         NSString *toastTitle = isHpToast
-            ? [NSString stringWithFormat:@"⚡ Đã có bản cập nhật nhanh v%@ (Không cần ký lại IPA · Chạm 3 ngón × 2)", updToast[@"version"]]
-            : [NSString stringWithFormat:@"Đã có Garden Launcher v%@ mới! (Chạm 3 ngón × 2 để xem)", updToast[@"version"]];
+            ? [NSString stringWithFormat:SDVL(@"Hot-Patch v%@ available (No re-sign · 3-finger tap × 2)", @"Đã có bản cập nhật nhanh v%@ (Không cần ký lại IPA · Chạm 3 ngón × 2)"), updToast[@"version"]]
+            : [NSString stringWithFormat:SDVL(@"Garden Launcher v%@ is available! (3-finger tap × 2)", @"Đã có Garden Launcher v%@ mới! (Chạm 3 ngón × 2 để xem)"), updToast[@"version"]];
         UILabel *lbl1 = mkLabel(toastTitle, 12.5, UIFontWeightSemibold, UIColor.whiteColor);
         lbl1.numberOfLines = 1;
         [col addArrangedSubview:lbl1];
@@ -3281,7 +3341,7 @@ static void sdvExtSetGardenOpen(BOOL open);
         UIStackView *row = mkHStack(8);
         UIImageView *ic = [[UIImageView alloc] initWithImage:sfIcon(@"hand.tap.fill", 15, UIImageSymbolWeightSemibold)];
         ic.tintColor = kTintBlue;
-        UILabel *lbl = mkLabel(@"Chạm 3 ngón × 2 để mở Mod Garden", 13, UIFontWeightSemibold, UIColor.whiteColor);
+        UILabel *lbl = mkLabel(SDVL(@"Tap 3 fingers × 2 to open Mod Garden", @"Chạm 3 ngón × 2 để mở Mod Garden"), 13, UIFontWeightSemibold, UIColor.whiteColor);
         lbl.numberOfLines = 1;
         [row addArrangedSubview:ic];
         [row addArrangedSubview:lbl];
@@ -3554,7 +3614,7 @@ static void sdvBootPumpMainThreadNow(BOOL forceFlush) {
     }
     double elapsed = (gSdvBootStartTime > 0) ? (CFAbsoluteTimeGetCurrent() - gSdvBootStartTime) : 0.0;
     [host.loadingVC updateProgress:host.bootDisplayPct
-                             stage:(stage.length ? stage : @"Đang khởi động Stardew Valley…")
+                             stage:(stage.length ? stage : SDVL(@"Starting Stardew Valley…", @"Đang khởi động Stardew Valley…"))
                             detail:detail
                            stepIdx:step
                            elapsed:elapsed];
@@ -3631,48 +3691,48 @@ static void sdvBootParseSingleLine(const char *s, size_t len, BOOL *outMajor) {
     // 1. EngineLogger / GameHost Phase 0 (.NET + Runtime Patchers: 5%..16%)
     if (strstr(buf, "Found StardewModdingAPI") != NULL || strstr(buf, "InitializeFileSystem") != NULL) {
         newPct = 0.08; newStep = 0;
-        newStage = @"Khởi tạo lõi .NET & hệ thống tệp…";
-        newDetail = @"Tìm thấy StardewModdingAPI.dll · Đang chuẩn bị khởi chạy";
+        newStage = SDVL(@"Initializing .NET & file system…", @"Khởi tạo lõi .NET & hệ thống tệp…");
+        newDetail = SDVL(@"Found StardewModdingAPI.dll · Preparing launch", @"Tìm thấy StardewModdingAPI.dll · Đang chuẩn bị khởi chạy");
     } else if (strstr(buf, "smapi-internal") != NULL) {
         newPct = 0.10; newStep = 0;
-        newStage = @"Đồng bộ tài nguyên smapi-internal…";
-        newDetail = @"Chuẩn bị cấu hình SMAPI & danh sách tương thích";
+        newStage = SDVL(@"Syncing smapi-internal assets…", @"Đồng bộ tài nguyên smapi-internal…");
+        newDetail = SDVL(@"Preparing SMAPI config & compatibility metadata", @"Chuẩn bị cấu hình SMAPI & danh sách tương thích");
     } else if (strstr(buf, "Harmony") != NULL && (strstr(buf, "Patch") != NULL || strstr(buf, "DetourHelper") != NULL)) {
         newPct = 0.12; newStep = 0;
-        newStage = @"Áp dụng bản vá tương thích 0Harmony…";
-        newDetail = @"Chế độ Mono Interpreter 0% JIT an toàn cho iOS";
+        newStage = SDVL(@"Applying 0Harmony compatibility shim…", @"Áp dụng bản vá tương thích 0Harmony…");
+        newDetail = SDVL(@"Safe iOS Mono Interpreter 0% JIT mode", @"Chế độ Mono Interpreter 0% JIT an toàn cho iOS");
     } else if (strstr(buf, "EnsureGameRunnerPatched") != NULL || strstr(buf, "EnsureSmapiPatched") != NULL || strstr(buf, "EnsureModsPatched") != NULL) {
         newPct = 0.15; newStep = 0;
-        newStage = @"Kiểm tra & vá tương thích thư viện Mod…";
-        newDetail = @"Tối ưu hóa tương thích ARM64 cho toàn bộ Mod";
+        newStage = SDVL(@"Verifying & patching mod libraries…", @"Kiểm tra & vá tương thích thư viện Mod…");
+        newDetail = SDVL(@"Optimizing ARM64 compatibility across all mods", @"Tối ưu hóa tương thích ARM64 cho toàn bộ Mod");
     } else if (strstr(buf, "[RuntimeSmapiPatcher]") != NULL || strstr(buf, "Patched ") != NULL) {
         int32_t pi = __atomic_add_fetch(&gBootPatchItems, 1, __ATOMIC_RELAXED);
         double pp = 0.13 + MIN(0.04, pi * 0.004);
         newPct = pp; newStep = 0;
-        newStage = @"Kiểm tra tương thích thư viện Mod…";
-        newDetail = [NSString stringWithFormat:@"Đang tối ưu thư viện tương thích (%d)…", pi];
+        newStage = SDVL(@"Verifying mod compatibility…", @"Kiểm tra tương thích thư viện Mod…");
+        newDetail = [NSString stringWithFormat:SDVL(@"Optimizing compatibility library (%d)…", @"Đang tối ưu thư viện tương thích (%d)…"), pi];
     }
     // 2. SMAPI Startup Phase 1 (17%..29%)
     else if (strstr(buf, "Instantiating persistent SCore") != NULL || strstr(buf, "SMAPI 4.") != NULL) {
         __atomic_store_n(&gBootSmapiStarted, 1, __ATOMIC_RELAXED);
         newPct = 0.19; newStep = 1;
-        newStage = @"Đang khởi động lõi SMAPI 4.5.2…";
+        newStage = SDVL(@"Starting SMAPI 4.5.2 core…", @"Đang khởi động lõi SMAPI 4.5.2…");
         newDetail = @"Stardew Valley 1.6.15 · iOS Native 0% JIT";
     } else if (strstr(buf, "Mods go here:") != NULL || strstr(buf, "Waiting for game") != NULL) {
         __atomic_store_n(&gBootSmapiStarted, 1, __ATOMIC_RELAXED);
         newPct = 0.22; newStep = 1;
-        newStage = @"SMAPI sẵn sàng — kiểm tra môi trường…";
-        newDetail = @"Kết nối thư mục Mods & cấu hình người dùng";
+        newStage = SDVL(@"SMAPI ready — checking environment…", @"SMAPI sẵn sàng — kiểm tra môi trường…");
+        newDetail = SDVL(@"Connecting Mods folder & user configuration", @"Kết nối thư mục Mods & cấu hình người dùng");
     } else if (strstr(buf, "Loading mod metadata") != NULL) {
         __atomic_store_n(&gBootSmapiStarted, 1, __ATOMIC_RELAXED);
         newPct = 0.25; newStep = 1;
-        newStage = @"SMAPI đang quét danh sách & metadata Mod…";
-        newDetail = @"Đọc manifest.json và kiểm tra phụ thuộc giữa các Mod";
+        newStage = SDVL(@"SMAPI scanning mod metadata…", @"SMAPI đang quét danh sách & metadata Mod…");
+        newDetail = SDVL(@"Reading manifest.json and resolving dependencies", @"Đọc manifest.json và kiểm tra phụ thuộc giữa các Mod");
     } else if (strstr(buf, "Loading mods...") != NULL) {
         __atomic_store_n(&gBootSmapiStarted, 1, __ATOMIC_RELAXED);
         newPct = 0.29; newStep = 2;
-        newStage = @"Đang nạp các Mod C# & Content Pack…";
-        newDetail = @"Đang giải mã & tải các tệp DLL của Mod vào bộ nhớ";
+        newStage = SDVL(@"Loading C# mods & Content Packs…", @"Đang nạp các Mod C# & Content Pack…");
+        newDetail = SDVL(@"Loading mod assemblies into memory", @"Đang giải mã & tải các tệp DLL của Mod vào bộ nhớ");
     }
     // 3. SMAPI Mod & Content Pack Counts + Per-Mod Live Names (30%..62%)
     else if (strstr(buf, "Loaded ") != NULL && strstr(buf, " mods:") != NULL) {
@@ -3681,11 +3741,11 @@ static void sdvBootParseSingleLine(const char *s, size_t len, BOOL *outMajor) {
         if (n > 0) __atomic_store_n(&gBootModsCount, (int32_t)n, __ATOMIC_RELAXED);
         newPct = 0.42; newStep = 2;
         newStage = (n > 0)
-            ? [NSString stringWithFormat:@"Đã nạp %d Mod C# — kiểm tra Content Pack…", n]
-            : @"Đã nạp xong các Mod C#…";
+            ? [NSString stringWithFormat:SDVL(@"Loaded %d C# mods — scanning packs…", @"Đã nạp %d Mod C# — kiểm tra Content Pack…"), n]
+            : SDVL(@"Finished loading C# mods…", @"Đã nạp xong các Mod C#…");
         newDetail = (n > 0)
-            ? [NSString stringWithFormat:@"Tổng %d Mod C# đã được SMAPI nhận diện", n]
-            : @"Tiếp tục đọc các gói nội dung (Content Packs)";
+            ? [NSString stringWithFormat:SDVL(@"%d C# mods recognized by SMAPI", @"Tổng %d Mod C# đã được SMAPI nhận diện"), n]
+            : SDVL(@"Continuing with Content Packs", @"Tiếp tục đọc các gói nội dung (Content Packs)");
     } else if (strstr(buf, "Loaded ") != NULL && strstr(buf, " content packs:") != NULL) {
         const char *p = strstr(buf, "Loaded ");
         int m = p ? atoi(p + 7) : 0;
@@ -3693,51 +3753,51 @@ static void sdvBootParseSingleLine(const char *s, size_t len, BOOL *outMajor) {
         int32_t mc = __atomic_load_n(&gBootModsCount, __ATOMIC_RELAXED);
         newPct = 0.52; newStep = 2;
         newStage = (m > 0)
-            ? [NSString stringWithFormat:@"Đã nạp %d Mod & %d Content Pack…", mc, m]
-            : @"Đã nạp xong các Content Pack…";
-        newDetail = @"Đang khởi chạy & đăng ký sự kiện cho từng Mod";
+            ? [NSString stringWithFormat:SDVL(@"Loaded %d Mods & %d Content Packs…", @"Đã nạp %d Mod & %d Content Pack…"), mc, m]
+            : SDVL(@"Loaded Content Packs…", @"Đã nạp xong các Content Pack…");
+        newDetail = SDVL(@"Initializing and registering mod events", @"Đang khởi chạy & đăng ký sự kiện cho từng Mod");
     } else if (strstr(buf, "Mods loaded and ready!") != NULL || strstr(buf, "Launching mods...") != NULL || strstr(buf, "Invoked SCore.InitializeBeforeFirstAssetLoaded") != NULL) {
         int32_t mc = __atomic_load_n(&gBootModsCount, __ATOMIC_RELAXED);
         int32_t pc = __atomic_load_n(&gBootPacksCount, __ATOMIC_RELAXED);
         newPct = 0.62; newStep = 3;
-        newStage = @"Đã nạp toàn bộ Mod — vào nạp tài nguyên game…";
+        newStage = SDVL(@"All mods loaded — loading game assets…", @"Đã nạp toàn bộ Mod — vào nạp tài nguyên game…");
         newDetail = (mc > 0 || pc > 0)
-            ? [NSString stringWithFormat:@"%d Mod · %d Content Pack đã sẵn sàng · Đang tải XNB…", mc, pc]
-            : @"Stardew Valley đang nạp đồ họa, bản đồ & âm thanh";
+            ? [NSString stringWithFormat:SDVL(@"%d Mods · %d Content Packs ready · Loading XNB…", @"%d Mod · %d Content Pack đã sẵn sàng · Đang tải XNB…"), mc, pc]
+            : SDVL(@"Stardew Valley loading sprites, maps & audio", @"Stardew Valley đang nạp đồ họa, bản đồ & âm thanh");
     }
     // 4. Content & Game Launch Phase 3..4 (63%..99%)
     else if (strstr(buf, "Instance_LoadContent() finished") != NULL) {
         newPct = 0.83; newStep = 3;
-        newStage = @"Đã nạp tài nguyên game — đồng bộ Content Patcher…";
-        newDetail = @"Đang áp dụng bản đồ, chân dung & giao diện từ Mod";
+        newStage = SDVL(@"Game assets loaded — syncing Content Patcher…", @"Đã nạp tài nguyên game — đồng bộ Content Patcher…");
+        newDetail = SDVL(@"Applying modded maps, portraits & UI", @"Đang áp dụng bản đồ, chân dung & giao diện từ Mod");
     } else if (strstr(buf, "Propagated ") != NULL || strstr(buf, "Invalidated ") != NULL) {
         newPct = 0.87; newStep = 3;
-        newStage = @"Content Patcher đang đồng bộ gói dữ liệu…";
-        newDetail = @"Cập nhật texture, bản đồ & hội thoại đã chỉnh sửa";
+        newStage = SDVL(@"Content Patcher syncing asset packs…", @"Content Patcher đang đồng bộ gói dữ liệu…");
+        newDetail = SDVL(@"Updating textures, maps & dialogue overrides", @"Cập nhật texture, bản đồ & hội thoại đã chỉnh sửa");
     } else if (strstr(buf, "GameLaunched") != NULL) {
         newPct = 0.90; newStep = 4;
-        newStage = @"Kích hoạt GameLaunched — chuẩn bị vào game…";
-        newDetail = @"Hoàn tất cấu hình Mod & giao diện cảm ứng";
+        newStage = SDVL(@"Running GameLaunched — almost ready…", @"Kích hoạt GameLaunched — chuẩn bị vào game…");
+        newDetail = SDVL(@"Finalizing mod configs & touch HUD", @"Hoàn tất cấu hình Mod & giao diện cảm ứng");
     } else if (strstr(buf, "AttachTouchOverlay") != NULL) {
         os_unfair_lock_lock(&gBootTelLock);
         double curP = gBootLivePct;
         os_unfair_lock_unlock(&gBootTelLock);
         if (curP >= 0.85) {
             newPct = 0.93; newStep = 4;
-            newStage = @"Đang gắn cửa sổ đồ họa & điều khiển…";
-            newDetail = @"Thiết lập màn hình toàn cảnh & bộ cảm ứng";
+            newStage = SDVL(@"Attaching graphics window & controls…", @"Đang gắn cửa sổ đồ họa & điều khiển…");
+            newDetail = SDVL(@"Setting up fullscreen canvas & touch controls", @"Thiết lập màn hình toàn cảnh & bộ cảm ứng");
         }
     } else if (strstr(buf, "Frame #1:") != NULL && strstr(buf, "RunnerTick=True") != NULL && strstr(buf, "G1.ticks=0") == NULL) {
         newPct = 0.95; newStep = 4;
-        newStage = @"Đang dựng khung hình đầu tiên…";
-        newDetail = @"Khởi tạo GPU OpenGL ES & màn hình tiêu đề";
+        newStage = SDVL(@"Rendering first frame…", @"Đang dựng khung hình đầu tiên…");
+        newDetail = SDVL(@"Initializing OpenGL ES GPU & title screen", @"Khởi tạo GPU OpenGL ES & màn hình tiêu đề");
     } else if (strstr(buf, "Frame #2:") != NULL && strstr(buf, "RunnerTick=True") != NULL && strstr(buf, "G1.ticks=0") == NULL) {
         newPct = 0.97; newStep = 4;
-        newStage = @"Hoàn thiện hiển thị màn hình chính…";
-        newDetail = @"Sắp sẵn sàng vào Thung lũng Stardew!";
+        newStage = SDVL(@"Finalizing title screen…", @"Hoàn thiện hiển thị màn hình chính…");
+        newDetail = SDVL(@"Entering Stardew Valley!", @"Sắp sẵn sàng vào Thung lũng Stardew!");
     } else if (strstr(buf, "Frame #3:") != NULL && strstr(buf, "RunnerTick=True") != NULL && strstr(buf, "G1.ticks=0") == NULL) {
         newPct = 0.99; newStep = 4;
-        newStage = @"Sẵn sàng vào Stardew Valley!";
+        newStage = SDVL(@"Ready to enter Stardew Valley!", @"Sẵn sàng vào Stardew Valley!");
     } else {
         // Parse individual SMAPI mod / content-pack listing lines or per-mod Entry() logs!
         const char *smapiTag = strstr(buf, "SMAPI]");
@@ -3761,9 +3821,9 @@ static void sdvBootParseSingleLine(const char *s, size_t len, BOOL *outMajor) {
                     int32_t li = __atomic_add_fetch(&gBootListedItems, 1, __ATOMIC_RELAXED);
                     newPct = 0.29 + MIN(0.12, li * 0.004);
                     newStep = 2;
-                    newStage = [NSString stringWithFormat:@"Đang tải thư viện Mod (%d)…", li];
+                    newStage = [NSString stringWithFormat:SDVL(@"Loading mod assemblies (%d)…", @"Đang tải thư viện Mod (%d)…"), li];
                     NSString *mName = [NSString stringWithUTF8String:nameBuf];
-                    if (mName.length) newDetail = [NSString stringWithFormat:@"Đang tải: %@", mName];
+                    if (mName.length) newDetail = [NSString stringWithFormat:SDVL(@"Loading: %@", @"Đang tải: %@"), mName];
                 }
             } else if (after[0] == ' ' && after[1] == ' ' && after[2] == ' ') {
                 while (*after == ' ') after++;
@@ -3791,11 +3851,11 @@ static void sdvBootParseSingleLine(const char *s, size_t len, BOOL *outMajor) {
                         newPct = 0.34 + frac * 0.24; // Smoothly glides 34% -> 58% across every single mod & pack!
                         newStep = 2;
                         newStage = (totalEst > 0)
-                            ? [NSString stringWithFormat:@"Đang nạp Mod & Content Pack (%d/%d)…", MIN(li, totalEst), totalEst]
-                            : [NSString stringWithFormat:@"Đang nạp các Mod (%d)…", li];
+                            ? [NSString stringWithFormat:SDVL(@"Loading Mods & Content Packs (%d/%d)…", @"Đang nạp Mod & Content Pack (%d/%d)…"), MIN(li, totalEst), totalEst]
+                            : [NSString stringWithFormat:SDVL(@"Loading mods (%d)…", @"Đang nạp các Mod (%d)…"), li];
                         NSString *mName = [NSString stringWithUTF8String:nameBuf];
                         if (mName.length) {
-                            newDetail = [NSString stringWithFormat:@"Đang nạp: %@", mName];
+                            newDetail = [NSString stringWithFormat:SDVL(@"Loading: %@", @"Đang nạp: %@"), mName];
                         }
                     }
                 }
@@ -3828,19 +3888,19 @@ static void sdvBootParseSingleLine(const char *s, size_t len, BOOL *outMajor) {
                                 if (curP >= 0.75) {
                                     newPct = MIN(0.89, MAX(0.84, curP + 0.004));
                                     newStep = 3;
-                                    newStage = @"Content Patcher đang nạp gói tài nguyên…";
-                                    newDetail = @"Áp dụng bản vá dữ liệu, bản đồ & giao diện";
+                                    newStage = SDVL(@"Content Patcher loading asset packs…", @"Content Patcher đang nạp gói tài nguyên…");
+                                    newDetail = SDVL(@"Applying data, map & UI patches", @"Áp dụng bản vá dữ liệu, bản đồ & giao diện");
                                 } else {
                                     newPct = MIN(0.59, MAX(0.32, curP + 0.006));
                                     newStep = 2;
-                                    newStage = @"Content Patcher đang đọc cấu hình gói Mod…";
-                                    newDetail = @"Chuẩn bị dữ liệu Content Pack trước khi nạp game";
+                                    newStage = SDVL(@"Content Patcher reading pack configs…", @"Content Patcher đang đọc cấu hình gói Mod…");
+                                    newDetail = SDVL(@"Preparing Content Packs before asset load", @"Chuẩn bị dữ liệu Content Pack trước khi nạp game");
                                 }
                             } else {
                                 newPct = 0.54 + MIN(0.08, em * 0.004);
                                 newStep = 2;
-                                newStage = @"Đang khởi chạy & đăng ký các Mod…";
-                                newDetail = [NSString stringWithFormat:@"Khởi chạy Mod: %@", modName];
+                                newStage = SDVL(@"Starting & registering mods…", @"Đang khởi chạy & đăng ký các Mod…");
+                                newDetail = [NSString stringWithFormat:SDVL(@"Starting: %@", @"Khởi chạy Mod: %@"), modName];
                             }
                         }
                     }
@@ -4001,7 +4061,7 @@ int sdv_kb_show(const char *titleUtf8, const char *initialUtf8) {
     gSdvKbResult[0] = 0;
     os_unfair_lock_unlock(&gSdvKbLock);
 
-    NSString *title = (titleUtf8 && titleUtf8[0]) ? [NSString stringWithUTF8String:titleUtf8] : @"Nhập chữ";
+    NSString *title = (titleUtf8 && titleUtf8[0]) ? [NSString stringWithUTF8String:titleUtf8] : SDVL(@"Enter Text", @"Nhập chữ");
     NSString *initial = (initialUtf8 && initialUtf8[0]) ? [NSString stringWithUTF8String:initialUtf8] : @"";
 
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -4070,7 +4130,7 @@ int sdv_kb_show(const char *titleUtf8, const char *initialUtf8) {
                 (void)a;
                 doSubmit();
             }]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+            [alert addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Huỷ") style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
                 (void)a;
                 doCancel();
             }]];

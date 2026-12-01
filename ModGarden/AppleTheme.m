@@ -3,8 +3,8 @@
 
 // ============================================================================
 // NATIVE APPLE iOS DESIGN SYSTEM (Settings / Files / Control Center Aesthetic)
-// 100% UIKit Dynamic System Colors · SF Pro · SF Symbols · Continuous Squircles
-// Compatible with iOS 14.0 through iOS 26+ (Light & Dark Mode adaptive)
+// 100% UIKit Dynamic System Colors · SF Pro · Animated SF Symbols · Popovers
+// Designed for iOS / iPadOS 16.0 through 27+ (Light & Dark Mode adaptive)
 // ============================================================================
 
 static inline UIColor *rgb(uint32_t hex) {
@@ -119,14 +119,6 @@ static UIView *mkSectionTitle(NSString *title) {
     return box;
 }
 
-static UIView *mkSectionFooter(NSString *text) {
-    UIView *box = [UIView new];
-    UILabel *l = mkLabel(text, 12, UIFontWeightRegular, kInkSecondary);
-    [box addSubview:l];
-    pinInsets(l, box, UIEdgeInsetsMake(0, 12, 4, 12));
-    return box;
-}
-
 static UIView *mkHairline(void) {
     UIView *v = [UIView new];
     v.backgroundColor = kSepColor;
@@ -151,28 +143,235 @@ static UIView *mkInsetHairline(CGFloat leftInset) {
     return wrap;
 }
 
-// Apple Settings 28x28 rounded-square colored SF Symbol badge
-static UIView *mkSettingsIconBadge(NSString *symbolName, UIColor *bgColor, CGFloat boxSize) {
-    UIView *box = [UIView new];
-    box.backgroundColor = bgColor;
-    box.layer.cornerRadius = round(boxSize * 0.24);
-    box.layer.cornerCurve = kCACornerCurveContinuous;
-    box.translatesAutoresizingMaskIntoConstraints = NO;
-    [box.widthAnchor constraintEqualToConstant:boxSize].active = YES;
-    [box.heightAnchor constraintEqualToConstant:boxSize].active = YES;
-    [box setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [box setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+// ============================================================================
+// ANIMATED FEATURE ICON BADGES (GPU CoreAnimation · SF Symbols · ReduceMotion)
+// ============================================================================
+typedef NS_ENUM(NSInteger, SDVIconAnimStyle) {
+    SDVIconAnimNone    = 0,
+    SDVIconAnimPulse   = 1, // Rhythmic scale + glow pulse (RAM, Radar, Shield, Console)
+    SDVIconAnimBreathe = 2, // Soft vertical float / breathe (Aurora, Weather, Auto-Save, Touch)
+    SDVIconAnimWiggle  = 3, // Playful tilt rock (Gamepad, Auto-Tool, Auto-Attack, Emote)
+    SDVIconAnimSparkle = 4, // Shimmering twinkle pulse (Clean RAM, Hotkeys, Updates)
+    SDVIconAnimSweep   = 5  // Smooth pendulum sweep (FPS, Speedometer, Sync, Diagnostics)
+};
 
-    UIImageView *iv = [[UIImageView alloc] initWithImage:sfIcon(symbolName, boxSize * 0.54, UIImageSymbolWeightSemibold)];
-    iv.tintColor = UIColor.whiteColor;
-    iv.contentMode = UIViewContentModeScaleAspectFit;
-    iv.translatesAutoresizingMaskIntoConstraints = NO;
-    [box addSubview:iv];
-    [NSLayoutConstraint activateConstraints:@[
-        [iv.centerXAnchor constraintEqualToAnchor:box.centerXAnchor],
-        [iv.centerYAnchor constraintEqualToAnchor:box.centerYAnchor]
-    ]];
-    return box;
+static SDVIconAnimStyle sdvInferIconAnimStyle(NSString *symbolName) {
+    if (!symbolName.length) return SDVIconAnimPulse;
+    NSString *s = symbolName.lowercaseString;
+    if ([s containsString:@"sparkle"] || [s containsString:@"wand"] || [s containsString:@"star"] || [s containsString:@"bolt"]) {
+        return SDVIconAnimSparkle;
+    }
+    if ([s containsString:@"gamecontroller"] || [s containsString:@"hammer"] || [s containsString:@"hand"] ||
+        [s containsString:@"face"] || [s containsString:@"flame"] || [s containsString:@"wrench"] || [s containsString:@"bell"]) {
+        return SDVIconAnimWiggle;
+    }
+    if ([s containsString:@"speedometer"] || [s containsString:@"clock"] || [s containsString:@"arrow.clockwise"] ||
+        [s containsString:@"repeat"] || [s containsString:@"battery"] || [s containsString:@"gauge"] || [s containsString:@"gear"]) {
+        return SDVIconAnimSweep;
+    }
+    if ([s containsString:@"cloud"] || [s containsString:@"pause"] || [s containsString:@"keyboard"] ||
+        [s containsString:@"sidebar"] || [s containsString:@"rectangle"] || [s containsString:@"slider"] || [s containsString:@"text.bubble"]) {
+        return SDVIconAnimBreathe;
+    }
+    if ([s containsString:@"memorychip"] || [s containsString:@"wifi"] || [s containsString:@"shield"] ||
+        [s containsString:@"terminal"] || [s containsString:@"waveform"] || [s containsString:@"ladybug"] ||
+        [s containsString:@"heart"] || [s containsString:@"globe"] || [s containsString:@"externaldrive"]) {
+        return SDVIconAnimPulse;
+    }
+    return SDVIconAnimBreathe;
+}
+
+@interface SDVAnimatedIconBadge : UIView
+@property(nonatomic, assign) SDVIconAnimStyle animStyle;
+-(instancetype)initWithSymbol:(NSString *)symbolName color:(UIColor *)bgColor size:(CGFloat)boxSize anim:(SDVIconAnimStyle)anim;
+-(void)playTapBounce;
+@end
+
+@implementation SDVAnimatedIconBadge {
+    CAGradientLayer *_grad;
+    UIImageView *_iconView;
+    UIColor *_baseColor;
+    CGFloat _boxSize;
+    BOOL _symbolEffectApplied;
+}
+
+-(instancetype)initWithSymbol:(NSString *)symbolName color:(UIColor *)bgColor size:(CGFloat)boxSize anim:(SDVIconAnimStyle)anim {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        _baseColor = bgColor ?: kTintBlue;
+        _boxSize = boxSize;
+        _animStyle = anim;
+        self.backgroundColor = _baseColor;
+        self.layer.cornerRadius = round(boxSize * 0.26);
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+        self.layer.borderWidth = 0.6;
+        self.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.24].CGColor;
+        self.clipsToBounds = YES;
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.widthAnchor constraintEqualToConstant:boxSize].active = YES;
+        [self.heightAnchor constraintEqualToConstant:boxSize].active = YES;
+        [self setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [self setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+        // Subtle vertical specular highlight for modern Apple icon depth
+        _grad = [CAGradientLayer layer];
+        _grad.colors = @[
+            (id)[UIColor colorWithWhite:1.0 alpha:0.24].CGColor,
+            (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:0.0 alpha:0.10].CGColor
+        ];
+        _grad.locations = @[@(0.0), @(0.48), @(1.0)];
+        _grad.startPoint = CGPointMake(0.5, 0.0);
+        _grad.endPoint = CGPointMake(0.5, 1.0);
+        [self.layer addSublayer:_grad];
+
+        _iconView = [[UIImageView alloc] initWithImage:sfIcon(symbolName, boxSize * 0.53, UIImageSymbolWeightSemibold)];
+        _iconView.tintColor = UIColor.whiteColor;
+        _iconView.contentMode = UIViewContentModeScaleAspectFit;
+        _iconView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_iconView];
+        [NSLayoutConstraint activateConstraints:@[
+            [_iconView.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+            [_iconView.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]
+        ]];
+
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onPowerOrMotionChanged:) name:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(onPowerOrMotionChanged:) name:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil];
+    }
+    return self;
+}
+
+-(void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+-(void)layoutSubviews {
+    [super layoutSubviews];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _grad.frame = self.bounds;
+    [CATransaction commit];
+}
+
+-(void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) {
+        [self updateIconAnimation];
+    } else {
+        [_iconView.layer removeAllAnimations];
+    }
+}
+
+-(void)onPowerOrMotionChanged:(NSNotification *)n {
+    (void)n;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self updateIconAnimation];
+    });
+}
+
+-(void)updateIconAnimation {
+    if (!self.window || _animStyle == SDVIconAnimNone ||
+        UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) {
+        [_iconView.layer removeAnimationForKey:@"sdvIconLive"];
+        return;
+    }
+
+    // Use native Apple SF Symbols Pulse/VariableColor effect on iOS 17+ for Pulse/Sparkle icons
+    if (!_symbolEffectApplied && (_animStyle == SDVIconAnimPulse || _animStyle == SDVIconAnimSparkle)) {
+        SEL addSel = NSSelectorFromString(@"addSymbolEffect:");
+        Class fxCls = NSClassFromString(_animStyle == SDVIconAnimSparkle ? @"NSSymbolPulseEffect" : @"NSSymbolVariableColorEffect");
+        SEL effSel = NSSelectorFromString(@"effect");
+        if (fxCls && [_iconView respondsToSelector:addSel] && [fxCls respondsToSelector:effSel]) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+            id eff = [fxCls performSelector:effSel];
+            if (eff) {
+                [_iconView performSelector:addSel withObject:eff];
+                _symbolEffectApplied = YES;
+            }
+#pragma clang diagnostic pop
+        }
+    }
+
+    if ([_iconView.layer animationForKey:@"sdvIconLive"]) return;
+
+    // Lightweight GPU-only CoreAnimation (works smoothly across iOS 16–27+, 0% CPU!)
+    CFTimeInterval phase = (CFTimeInterval)(((uintptr_t)self >> 4) % 13) * 0.17;
+    if (_animStyle == SDVIconAnimPulse) {
+        CAKeyframeAnimation *sc = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+        sc.values = @[@(1.0), @(1.10), @(1.0), @(1.0)];
+        sc.keyTimes = @[@(0.0), @(0.30), @(0.62), @(1.0)];
+        sc.duration = 2.6;
+        sc.repeatCount = HUGE_VALF;
+        sc.beginTime = CACurrentMediaTime() - phase;
+        sc.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        sc.removedOnCompletion = NO;
+        [_iconView.layer addAnimation:sc forKey:@"sdvIconLive"];
+    } else if (_animStyle == SDVIconAnimBreathe) {
+        CABasicAnimation *ty = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+        ty.fromValue = @(-1.3);
+        ty.toValue = @(1.3);
+        ty.duration = 2.1;
+        ty.autoreverses = YES;
+        ty.repeatCount = HUGE_VALF;
+        ty.beginTime = CACurrentMediaTime() - phase;
+        ty.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        ty.removedOnCompletion = NO;
+        [_iconView.layer addAnimation:ty forKey:@"sdvIconLive"];
+    } else if (_animStyle == SDVIconAnimWiggle) {
+        CAKeyframeAnimation *rot = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
+        rot.values = @[@(0.0), @(-0.11), @(0.11), @(-0.06), @(0.0), @(0.0)];
+        rot.keyTimes = @[@(0.0), @(0.14), @(0.28), @(0.40), @(0.52), @(1.0)];
+        rot.duration = 3.2;
+        rot.repeatCount = HUGE_VALF;
+        rot.beginTime = CACurrentMediaTime() - phase;
+        rot.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        rot.removedOnCompletion = NO;
+        [_iconView.layer addAnimation:rot forKey:@"sdvIconLive"];
+    } else if (_animStyle == SDVIconAnimSparkle) {
+        CAKeyframeAnimation *sc = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+        sc.values = @[@(1.0), @(1.16), @(0.96), @(1.08), @(1.0), @(1.0)];
+        sc.keyTimes = @[@(0.0), @(0.18), @(0.34), @(0.48), @(0.62), @(1.0)];
+        CAKeyframeAnimation *op = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+        op.values = @[@(1.0), @(0.74), @(1.0), @(0.86), @(1.0), @(1.0)];
+        op.keyTimes = sc.keyTimes;
+        CAAnimationGroup *g = [CAAnimationGroup animation];
+        g.animations = @[sc, op];
+        g.duration = 2.8;
+        g.repeatCount = HUGE_VALF;
+        g.beginTime = CACurrentMediaTime() - phase;
+        g.removedOnCompletion = NO;
+        [_iconView.layer addAnimation:g forKey:@"sdvIconLive"];
+    } else if (_animStyle == SDVIconAnimSweep) {
+        CAKeyframeAnimation *rot = [CAKeyframeAnimation animationWithKeyPath:@"transform.rotation.z"];
+        rot.values = @[@(-0.16), @(0.16), @(-0.16)];
+        rot.keyTimes = @[@(0.0), @(0.5), @(1.0)];
+        rot.duration = 3.0;
+        rot.repeatCount = HUGE_VALF;
+        rot.beginTime = CACurrentMediaTime() - phase;
+        rot.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+        rot.removedOnCompletion = NO;
+        [_iconView.layer addAnimation:rot forKey:@"sdvIconLive"];
+    }
+}
+
+-(void)playTapBounce {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    CAKeyframeAnimation *pop = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];
+    pop.values = @[@(1.0), @(1.22), @(0.92), @(1.04), @(1.0)];
+    pop.duration = 0.34;
+    pop.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+    [_iconView.layer addAnimation:pop forKey:@"sdvTapBounce"];
+}
+@end
+
+static SDVAnimatedIconBadge *mkAnimatedIconBadge(NSString *symbolName, UIColor *bgColor, CGFloat boxSize, SDVIconAnimStyle anim) {
+    return [[SDVAnimatedIconBadge alloc] initWithSymbol:symbolName color:bgColor size:boxSize anim:anim];
+}
+
+// Apple Settings rounded-square colored SF Symbol badge (automatically animated!)
+static UIView *mkSettingsIconBadge(NSString *symbolName, UIColor *bgColor, CGFloat boxSize) {
+    return mkAnimatedIconBadge(symbolName, bgColor, boxSize, sdvInferIconAnimStyle(symbolName));
 }
 
 // Native Apple Inset Grouped Card Container (Aurora-frosted adaptive surface + luminous hairline)
@@ -565,5 +764,292 @@ static inline BOOL sdvShouldPauseAmbientEffects(void) {
         vg.removedOnCompletion = NO;
         [_veilWave addAnimation:vg forKey:@"sdvAurVeil"];
     }
+}
+@end
+
+// ============================================================================
+// FEATURE INFO POPOVER (Inline ⓘ button -> Native Floating Apple Popover)
+// Replaces verbose small notes with crisp on-demand EN/VI explanations!
+// ============================================================================
+static UIViewController *sdvNearestViewController(UIView *v) {
+    UIResponder *r = v.nextResponder;
+    while (r) {
+        if ([r isKindOfClass:UIViewController.class]) return (UIViewController *)r;
+        r = r.nextResponder;
+    }
+    return nil;
+}
+
+@interface SDVFeatureInfoPopoverController : UIViewController <UIPopoverPresentationControllerDelegate>
+@property(nonatomic, copy) NSString *infoTitle;
+@property(nonatomic, copy) NSString *infoBody;
+@property(nonatomic, copy) NSString *infoSymbol;
+@property(nonatomic, strong) UIColor *infoColor;
+@property(nonatomic, assign) SDVIconAnimStyle infoAnim;
+@end
+
+@implementation SDVFeatureInfoPopoverController
+-(void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.clearColor;
+
+    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
+    [self.view addSubview:blur];
+    pinAll(blur, self.view, 0);
+
+    UIStackView *root = mkVStack(10);
+    UIStackView *hdr = mkHStack(10);
+    SDVAnimatedIconBadge *badge = mkAnimatedIconBadge(_infoSymbol ?: @"info.circle.fill", _infoColor ?: kTintBlue, 34, _infoAnim);
+    UILabel *tLbl = mkLabel(_infoTitle ?: @"", 15, UIFontWeightSemibold, kInkPrimary);
+    tLbl.numberOfLines = 2;
+    [hdr addArrangedSubview:badge];
+    [hdr addArrangedSubview:tLbl];
+    [root addArrangedSubview:hdr];
+
+    UILabel *bLbl = mkLabel(_infoBody ?: @"", 13, UIFontWeightRegular, kInkSecondary);
+    bLbl.numberOfLines = 0;
+    [root addArrangedSubview:bLbl];
+
+    [blur.contentView addSubview:root];
+    pinInsets(root, blur.contentView, UIEdgeInsetsMake(14, 15, 14, 15));
+
+    CGFloat popW = 304.0;
+    CGSize fit = [root systemLayoutSizeFittingSize:CGSizeMake(popW - 30.0, UILayoutFittingCompressedSize.height)
+                     withHorizontalFittingPriority:UILayoutPriorityRequired
+                           verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+    self.preferredContentSize = CGSizeMake(popW, MIN(270.0, MAX(86.0, ceil(fit.height) + 28.0)));
+}
+
+-(UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller {
+    return UIModalPresentationNone;
+}
+
+-(UIModalPresentationStyle)adaptivePresentationStyleForPresentationController:(UIPresentationController *)controller traitCollection:(UITraitCollection *)traitCollection {
+    return UIModalPresentationNone;
+}
+@end
+
+@interface SDVFeatureInfoButton : UIButton
+@property(nonatomic, copy) NSString *infoTitle;
+@property(nonatomic, copy) NSString *infoBody;
+@property(nonatomic, copy) NSString *infoSymbol;
+@property(nonatomic, strong) UIColor *infoColor;
+@property(nonatomic, assign) SDVIconAnimStyle infoAnim;
+@end
+
+@implementation SDVFeatureInfoButton
+-(instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.tintColor = kInkTertiary;
+        [self setImage:sfIcon(@"info.circle", 15.5, UIImageSymbolWeightMedium) forState:UIControlStateNormal];
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.widthAnchor constraintEqualToConstant:28.0].active = YES;
+        [self.heightAnchor constraintEqualToConstant:28.0].active = YES;
+        [self setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [self setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [self addTarget:self action:@selector(showInfoTapped) forControlEvents:UIControlEventTouchUpInside];
+    }
+    return self;
+}
+
+-(void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.tintColor = highlighted ? kTintBlue : kInkTertiary;
+    self.transform = highlighted ? CGAffineTransformMakeScale(0.90, 0.90) : CGAffineTransformIdentity;
+}
+
+-(void)showInfoTapped {
+    if (!_infoBody.length) return;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    UIViewController *host = sdvNearestViewController(self);
+    if (!host || host.presentedViewController) return;
+    SDVFeatureInfoPopoverController *pop = [SDVFeatureInfoPopoverController new];
+    pop.infoTitle = _infoTitle;
+    pop.infoBody = _infoBody;
+    pop.infoSymbol = _infoSymbol;
+    pop.infoColor = _infoColor;
+    pop.infoAnim = _infoAnim;
+    pop.modalPresentationStyle = UIModalPresentationPopover;
+    UIPopoverPresentationController *ppc = pop.popoverPresentationController;
+    ppc.delegate = pop;
+    ppc.sourceView = self;
+    ppc.sourceRect = self.bounds;
+    ppc.permittedArrowDirections = UIPopoverArrowDirectionAny;
+    [host presentViewController:pop animated:YES completion:nil];
+}
+@end
+
+static SDVFeatureInfoButton *mkFeatureInfoButton(NSString *title, NSString *body, NSString *symbol, UIColor *color) {
+    SDVFeatureInfoButton *b = [SDVFeatureInfoButton buttonWithType:UIButtonTypeCustom];
+    b.infoTitle = title;
+    b.infoBody = body;
+    b.infoSymbol = symbol;
+    b.infoColor = color;
+    b.infoAnim = sdvInferIconAnimStyle(symbol);
+    return b;
+}
+
+// ============================================================================
+// FIRST-LAUNCH LANGUAGE PICKER SHEET (English Default · Tiếng Việt Optional)
+// ============================================================================
+@interface SDVLanguageWelcomeViewController : UIViewController
+@property(nonatomic, copy) void (^onComplete)(NSString *selectedLang);
+@end
+
+@implementation SDVLanguageWelcomeViewController {
+    NSString *_selectedLang;
+    UIButton *_enCard;
+    UIButton *_viCard;
+    UIImageView *_enCheck;
+    UIImageView *_viCheck;
+    SDVAppleButton *_continueBtn;
+    UILabel *_subLbl;
+    UIView *_modalCard;
+}
+
+-(void)viewDidLoad {
+    [super viewDidLoad];
+    _selectedLang = sdvCurrentLangCode();
+    self.view.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.35];
+
+    UIVisualEffectView *bgBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial]];
+    [self.view addSubview:bgBlur];
+    pinAll(bgBlur, self.view, 0);
+
+    SDVAuroraCanvasView *aur = [SDVAuroraCanvasView new];
+    aur.alpha = 0.55;
+    [bgBlur.contentView addSubview:aur];
+    pinAll(aur, bgBlur.contentView, 0);
+
+    _modalCard = [UIView new];
+    _modalCard.backgroundColor = sdvDynamicAuroraCardBg();
+    _modalCard.layer.cornerRadius = 22.0;
+    _modalCard.layer.cornerCurve = kCACornerCurveContinuous;
+    _modalCard.layer.borderWidth = 1.0;
+    _modalCard.layer.borderColor = sdvDynamicAuroraCardBorder().CGColor;
+    _modalCard.layer.shadowColor = UIColor.blackColor.CGColor;
+    _modalCard.layer.shadowOpacity = 0.24;
+    _modalCard.layer.shadowRadius = 24.0;
+    _modalCard.layer.shadowOffset = CGSizeMake(0, 10);
+    _modalCard.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_modalCard];
+
+    NSLayoutConstraint *maxW = [_modalCard.widthAnchor constraintEqualToConstant:430.0];
+    maxW.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [_modalCard.centerXAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerXAnchor],
+        [_modalCard.centerYAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerYAnchor],
+        maxW,
+        [_modalCard.widthAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor constant:-28.0]
+    ]];
+
+    UIStackView *st = mkVStack(14);
+    st.alignment = UIStackViewAlignmentFill;
+
+    // Header: Slime Icon + Title + Subtitle
+    UIStackView *hdr = mkHStack(12);
+    UIImage *appIcon = [UIImage imageNamed:@"AppIcon60x60"] ?: [UIImage imageNamed:@"orchard.png"];
+    UIImageView *iv = [[UIImageView alloc] initWithImage:appIcon];
+    iv.contentMode = UIViewContentModeScaleAspectFill;
+    iv.layer.cornerRadius = 12.0;
+    iv.layer.cornerCurve = kCACornerCurveContinuous;
+    iv.clipsToBounds = YES;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [iv.widthAnchor constraintEqualToConstant:48.0].active = YES;
+    [iv.heightAnchor constraintEqualToConstant:48.0].active = YES;
+
+    UIStackView *hdrTxt = mkVStack(2);
+    UILabel *titleLbl = mkLabel(@"Garden Launcher", 20, UIFontWeightBold, kInkPrimary);
+    _subLbl = mkLabel(@"Choose your language · Chọn ngôn ngữ", 13, UIFontWeightRegular, kInkSecondary);
+    [hdrTxt addArrangedSubview:titleLbl];
+    [hdrTxt addArrangedSubview:_subLbl];
+    [hdr addArrangedSubview:iv];
+    [hdr addArrangedSubview:hdrTxt];
+    [st addArrangedSubview:hdr];
+
+    // Two side-by-side selectable language cards
+    UIStackView *cardsRow = mkHStack(10);
+    cardsRow.distribution = UIStackViewDistributionFillEqually;
+    cardsRow.alignment = UIStackViewAlignmentFill;
+
+    _enCard = [self buildLangOptionCard:@"EN" title:@"English" subtitle:@"Default · Global" tint:kTintBlue tag:0 checkOut:&_enCheck];
+    _viCard = [self buildLangOptionCard:@"VI" title:@"Tiếng Việt" subtitle:@"Vietnamese" tint:kTintRed tag:1 checkOut:&_viCheck];
+    [cardsRow addArrangedSubview:_enCard];
+    [cardsRow addArrangedSubview:_viCard];
+    [st addArrangedSubview:cardsRow];
+
+    _continueBtn = mkIOSButton(@"Continue", @"arrow.right.circle.fill", kTintBlue, UIColor.whiteColor, 15, UIEdgeInsetsMake(12, 16, 12, 16));
+    [_continueBtn.heightAnchor constraintEqualToConstant:44.0].active = YES;
+    [_continueBtn addTarget:self action:@selector(continueTapped) forControlEvents:UIControlEventTouchUpInside];
+    [st addArrangedSubview:_continueBtn];
+
+    [_modalCard addSubview:st];
+    pinInsets(st, _modalCard, UIEdgeInsetsMake(20, 20, 20, 20));
+
+    [self refreshSelectionVisuals];
+}
+
+-(UIButton *)buildLangOptionCard:(NSString *)code title:(NSString *)title subtitle:(NSString *)sub tint:(UIColor *)tint tag:(NSInteger)tag checkOut:(UIImageView * __strong *)checkOut {
+    UIButton *card = [UIButton buttonWithType:UIButtonTypeCustom];
+    card.tag = tag;
+    card.backgroundColor = kBgCardSubtle;
+    card.layer.cornerRadius = 14.0;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 1.5;
+    card.layer.borderColor = UIColor.clearColor.CGColor;
+    [card addTarget:self action:@selector(langOptionTapped:) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *inner = mkVStack(6);
+    inner.userInteractionEnabled = NO;
+
+    UIStackView *top = mkHStack(6);
+    UILabel *codeBadge = mkBadgePill(code, [tint colorWithAlphaComponent:0.18], tint, 11.5);
+    UIImageView *chk = [[UIImageView alloc] initWithImage:sfIcon(@"checkmark.circle.fill", 18, UIImageSymbolWeightSemibold)];
+    chk.tintColor = tint;
+    chk.translatesAutoresizingMaskIntoConstraints = NO;
+    [top addArrangedSubview:codeBadge];
+    [top addArrangedSubview:[UIView new]];
+    [top addArrangedSubview:chk];
+    [inner addArrangedSubview:top];
+
+    [inner addArrangedSubview:mkLabel(title, 15.5, UIFontWeightSemibold, kInkPrimary)];
+    [inner addArrangedSubview:mkLabel(sub, 12, UIFontWeightRegular, kInkSecondary)];
+
+    [card addSubview:inner];
+    pinInsets(inner, card, UIEdgeInsetsMake(12, 12, 12, 12));
+    if (checkOut) *checkOut = chk;
+    return card;
+}
+
+-(void)langOptionTapped:(UIButton *)btn {
+    _selectedLang = (btn.tag == 1) ? @"vi" : @"en";
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [UIView animateWithDuration:0.18 animations:^{
+        [self refreshSelectionVisuals];
+    }];
+}
+
+-(void)refreshSelectionVisuals {
+    BOOL isVi = [_selectedLang isEqualToString:@"vi"];
+    _enCard.layer.borderColor = (!isVi ? kTintBlue : UIColor.clearColor).CGColor;
+    _enCard.backgroundColor = !isVi ? [kTintBlue colorWithAlphaComponent:0.11] : kBgCardSubtle;
+    _enCheck.alpha = !isVi ? 1.0 : 0.14;
+
+    _viCard.layer.borderColor = (isVi ? kTintRed : UIColor.clearColor).CGColor;
+    _viCard.backgroundColor = isVi ? [kTintRed colorWithAlphaComponent:0.11] : kBgCardSubtle;
+    _viCheck.alpha = isVi ? 1.0 : 0.14;
+
+    [_continueBtn setTitle:(isVi ? @"Tiếp tục" : @"Continue") forState:UIControlStateNormal];
+}
+
+-(void)continueTapped {
+    [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    NSString *chosen = _selectedLang ?: @"en";
+    sdvSetLauncherLanguage(chosen, YES);
+    void (^done)(NSString *) = _onComplete;
+    [self dismissViewControllerAnimated:YES completion:^{
+        if (done) done(chosen);
+    }];
 }
 @end

@@ -1,18 +1,32 @@
 {
-  "version": "1.1.5",
-  "build": 11500,
-  "min_ipa_build": 11500,
-  "date": "2026-11-30",
+  "version": "2.0.0",
+  "build": 20000,
+  "min_ipa_build": 20000,
+  "date": "2026-12-01",
   "discord_url": "https://discord.gg/tuTKv9xQ2Z",
-  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v1.1.5",
-  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.5/Garden-Launcher-1.1.5-iOS14-18.ipa",
-  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v1.1.5/Garden-Launcher-1.1.5-iOS26-27.ipa",
+  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.0",
+  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa",
+  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa",
+  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa",
   "hotpatch_url": "",
   "hotpatch_sha256": "",
   "hotpatch_size": 0,
   "summary": [
-    "Sửa triệt để lỗi Crash màn hình đỏ TypeLoadException (GameRunner:gamePtr) khi nạp thủ công chỉ có Content/ và Stardew Valley.dll mà thiếu 3 thư viện lõi PC (StardewValley.GameData.dll, xTile.dll, BmFont.dll).",
-    "Tích hợp sẵn 3 thư viện mã nguồn mở MIT phụ trợ NuGet (System.Data.HashFunction.Interfaces.dll, System.Data.HashFunction.xxHash.dll, TextCopy.dll — 0% tệp bản quyền ConcernedApe) ngay trong Launcher để Cách 2 chép thủ công (Content/ + 4 DLL lõi PC) vào game mượt 100% không thiếu dependency.",
-    "Cập nhật kiểm tra đủ 4 DLL lõi PC + Content/ đồng bộ cả ở Engine (GameHost.TryFindGameBinary) lẫn giao diện Thiết lập Mod Garden (liệt kê chính xác từng tệp còn thiếu), đồng thời tự chuẩn hóa chữ hoa/thường APFS, sửa lỗi gõ thiếu dấu cách (StardewValley.dll → Stardew Valley.dll) và tự giải lồng thư mục Stardew Valley/."
+    "Global Edition (English default + Tiếng Việt): First-launch language selector and instant 1-tap EN | VI live switcher across every screen, boot milestone, and alert.",
+    "Redesigned Mod Garden UI: Clean 8-tab grouped Apple Split-View sidebar, animated SF Symbol feature icons, and inline ⓘ info popovers replacing verbose clutter.",
+    "Removed all abrupt restart buttons & _exit(0) calls for safer iOS session lifecycle handling.",
+    "Unified Single Official IPA for iOS & iPadOS 16–27+ (dropped legacy iOS 14–15 builds) with a brand-new SMAPI/Geode-grade GitHub portal & docs site."
+  ],
+  "summary_en": [
+    "Global Edition (English default + Tiếng Việt): First-launch language selector and instant 1-tap EN | VI live switcher across every screen, boot milestone, and alert.",
+    "Redesigned Mod Garden UI: Clean 8-tab grouped Apple Split-View sidebar, animated SF Symbol feature icons, and inline ⓘ info popovers replacing verbose clutter.",
+    "Removed all abrupt restart buttons & _exit(0) calls for safer iOS session lifecycle handling.",
+    "Unified Single Official IPA for iOS & iPadOS 16–27+ (dropped legacy iOS 14–15 builds) with a brand-new SMAPI/Geode-grade GitHub portal & docs site."
+  ],
+  "summary_vi": [
+    "Phiên bản Quốc tế (mặc định Tiếng Anh + hỗ trợ Tiếng Việt): Chọn ngôn ngữ ngay lần đầu mở app & chuyển đổi tức thì EN | VI 1 chạm không cần khởi động lại.",
+    "Thiết kế lại toàn bộ giao diện Mod Garden: Thanh bên 8 mục chia nhóm gọn gàng, icon động cho từng tính năng và nút thông tin ⓘ thay thế hoàn toàn các đoạn ghi chú rườm rà.",
+    "Loại bỏ hoàn toàn các nút Khởi động lại đột ngột (_exit(0)) để bảo vệ phiên chơi iOS ổn định.",
+    "Hợp nhất duy nhất 1 bản IPA chính thức cho iOS & iPadOS 16–27+ (bỏ hoàn toàn bản iOS 14–15) cùng trang GitHub & Web tài liệu thiết kế chuẩn SMAPI/Geode."
   ]
 }

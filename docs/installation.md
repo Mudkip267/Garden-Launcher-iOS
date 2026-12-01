@@ -2,16 +2,18 @@
 
 [← Back to README](../README.md)
 
-Garden Launcher `v2.0.1` ships **one single official universal IPA** supporting all iPhones and iPads running **iOS / iPadOS 16.0 – 27+** with **0% JIT required**.
+Garden Launcher `v2.0.2` ships **two dedicated official IPAs** tailored to your device's iOS lifecycle — supporting every iPhone and iPad from **iOS / iPadOS 14.0 through 27+** with **0% JIT required**:
 
-> [!NOTE]
-> **Legacy iOS 14 & iOS 15 support has been retired in v2.0.0+.** Please ensure your device runs **iOS / iPadOS 16.0 or newer**.
+| Your iOS / iPadOS Version | Official IPA File | Lifecycle Architecture |
+| :--- | :--- | :--- |
+| **iOS / iPadOS 14.0 – 18.x** | `Garden-Launcher-2.0.2-iOS14-18.ipa` | Classic `UIApplicationDelegate` (maximum stability on iOS 14–18) |
+| **iOS / iPadOS 26.0 – 27+** | `Garden-Launcher-2.0.2-iOS26-27.ipa` | Modern `UIScene` (`SDVSceneDelegate`) + `UIDesignRequiresCompatibility` |
 
 ---
 
-## Step 1 — Download & Sideload the Official IPA
+## Step 1 — Download & Sideload the Matching IPA
 
-1. Download **`Garden-Launcher-2.0.1-iOS.ipa`** from the [Latest GitHub Release](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest).
+1. Download **`Garden-Launcher-2.0.2-iOS14-18.ipa`** (for iOS 14–18) or **`Garden-Launcher-2.0.2-iOS26-27.ipa`** (for iOS 26–27+) from the [Latest GitHub Release](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest).
 2. Sideload and sign the `.ipa` using any standard iOS signer:
    - **TrollStore** *(permanent signing on supported iOS versions)*
    - **SideStore / AltStore** *(free Apple ID, 7-day auto-refresh)*
@@ -44,7 +46,7 @@ If you prefer copying files manually in the Apple **Files** app, place the follo
 
 ---
 
-## Upgrading from an Older Version (`v1.x / v2.0.0` → `v2.0.1`)
+## Upgrading from an Older Version (`v1.x / v2.0.x` → `v2.0.2`)
 
 - **Install the new `.ipa` directly over the existing app** using the **same Bundle ID** (`com.gardenlauncher.sdvios`).
 - **Do NOT delete/uninstall** the old app first!

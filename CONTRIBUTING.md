@@ -21,7 +21,7 @@ Thank you for your interest in improving **Garden Launcher iOS**! Whether you're
    - Build & packaging scripts live in `scripts/`.
 3. Verify before opening a Pull Request:
    - `dotnet build ModGarden/SDVMobileControls/SDVMobileControls.csproj -c Release` compiles with **0 warnings / 0 errors**.
-   - Objective-C code compiles cleanly with `-Wall -Wextra` against iOS 16.0+.
+   - Objective-C code compiles cleanly with `-Wall -Wextra -Wunguarded-availability-new` against iOS 14.0+.
    - No `_exit(0)` calls or hardcoded private URLs/tokens are introduced.
 4. Open a Pull Request describing the motivation, behavior changes, and testing steps.
 

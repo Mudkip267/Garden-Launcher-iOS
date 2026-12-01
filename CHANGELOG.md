@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.0.2] — 2026-12-01
+
+### ✨ Added
+- **Restored Dedicated Dual-IPA Builds (`iOS 14–18` & `iOS 26–27+`)**:
+  - **`Garden-Launcher-2.0.2-iOS14-18.ipa`** (`MinimumOSVersion = 14.0`, `--no-scene` Classic `UIApplicationDelegate`, compiled cleanly with `-Wall -Wextra -Wunguarded-availability-new` at `0 warnings`) for rock-solid compatibility on **iOS & iPadOS 14.0 – 18.x**.
+  - **`Garden-Launcher-2.0.2-iOS26-27.ipa`** (`MinimumOSVersion = 16.0`, modern `UIApplicationSceneManifest` + `SDVSceneDelegate` + `UIDesignRequiresCompatibility`) for mandatory Apple Scene compliance on **iOS & iPadOS 26.0 – 27+**.
+  - Added an automatic **iOS 14 SF Symbols fallback map** inside `sfIcon(...)` (`ModGarden/AppleTheme.m`) covering all 16 modern iOS 15–17 symbols so every icon renders crisply on iOS 14 & iOS 15 with zero blank icons.
+
+### 🔄 Changed
+- Updated Mod Garden's built-in Update Checker (`ModGarden/Garden.m` & `ModGarden/main.m`) to automatically detect the device's iOS version (`< 26` vs `>= 26`) and recommend the exact matching IPA (`ios14_url` vs `ios26_url`).
+- Synchronized GitHub READMEs, Documentation Hub, GitHub Pages portal, `version.json`, and Discord community channels to clearly offer both official builds (`iOS 14–18` & `iOS 26–27+`).
+
+---
+
 ## [2.0.1] — 2026-12-01
 
 ### ✨ Added

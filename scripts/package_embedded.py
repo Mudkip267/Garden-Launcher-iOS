@@ -116,7 +116,7 @@ def validate_macho(data, label, is_dylib=False, require_chained=True):
     assert data[sig_off:sig_off+4] == bytes.fromhex("fade0cc0"), f"{label}: missing CSMAGIC_EMBEDDED_SIGNATURE at LC_CODE_SIGNATURE offset {hex(sig_off)}"
 
 
-def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_dll=None, launcher_only=False, use_scene=True, min_ios="16.0", smapi_from=None):
+def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_dll=None, launcher_only=False, use_scene=True, min_ios="14.0", smapi_from=None):
     script = Path(__file__).resolve().parent
     mod_root = script if (script / "SDVMobileControls").is_dir() else (script.parent / "ModGarden")
     with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(base) as original:
@@ -188,7 +188,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         prepare_binary(fw/FRAMEWORK, sig_capacity=48*1024)
         (fw/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable=FRAMEWORK,
             CFBundleName=FRAMEWORK,CFBundleIdentifier="dev.stardewmobile.gardenkit",
-            CFBundlePackageType="FMWK",CFBundleVersion="201",CFBundleShortVersionString="2.0.1",
+            CFBundlePackageType="FMWK",CFBundleVersion="202",CFBundleShortVersionString="2.0.2",
             MinimumOSVersion=min_ios,CFBundleSupportedPlatforms=["iPhoneOS"])))
         # Remove stale debug get-task-allow archived-expanded-entitlements.xcent (can conflict with Enterprise/TXM signers on iOS 26/27)
         stale_xcent = app / "archived-expanded-entitlements.xcent"
@@ -238,8 +238,8 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         ls_env["MONO_GC_PARAMS"] = "nursery-size=4m,evacuation-threshold=66"
         info.update(
             MinimumOSVersion=min_ios,
-            CFBundleShortVersionString="2.0.1",
-            CFBundleVersion="2.0.1",
+            CFBundleShortVersionString="2.0.2",
+            CFBundleVersion="2.0.2",
             UIFileSharingEnabled=True,
             LSSupportsOpeningDocumentsInPlace=True,
             UIApplicationSupportsIndirectInputEvents=True,
@@ -252,19 +252,24 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
                 "NSAllowsLocalNetworking": True,
             },
         )
-        # Official iOS 16–27+ single build always uses the unified UIWindowScene lifecycle (SDVSceneDelegate).
-        info["UIApplicationSceneManifest"] = {
-            "UIApplicationSupportsMultipleScenes": False,
-            "UISceneConfigurations": {
-                "UIWindowSceneSessionRoleApplication": [
-                    {
-                        "UISceneConfigurationName": "Default Configuration",
-                        "UISceneDelegateClassName": "SDVSceneDelegate",
-                    }
-                ]
-            },
-        }
-        info["UIDesignRequiresCompatibility"] = True
+        if use_scene:
+            # iOS 26–27+ build uses the modern UIWindowScene lifecycle (SDVSceneDelegate + UIDesignRequiresCompatibility).
+            info["UIApplicationSceneManifest"] = {
+                "UIApplicationSupportsMultipleScenes": False,
+                "UISceneConfigurations": {
+                    "UIWindowSceneSessionRoleApplication": [
+                        {
+                            "UISceneConfigurationName": "Default Configuration",
+                            "UISceneDelegateClassName": "SDVSceneDelegate",
+                        }
+                    ]
+                },
+            }
+            info["UIDesignRequiresCompatibility"] = True
+        else:
+            # iOS 14–18 build uses the classic UIApplicationDelegate lifecycle for maximum compatibility on iOS 14–18.
+            info.pop("UIApplicationSceneManifest", None)
+            info.pop("UIDesignRequiresCompatibility", None)
         if launcher_only:
             info.update(
                 CFBundleDisplayName="Garden Launcher",
@@ -368,8 +373,10 @@ if __name__=="__main__":
     launcher = "--launcher" in args
     if launcher:
         args.remove("--launcher")
-    use_scene = True
-    min_ios = "16.0"
+    use_scene = "--no-scene" not in args
+    if not use_scene:
+        args.remove("--no-scene")
+    min_ios = "14.0"
     smapi_from = None
     for a in list(args):
         if a.startswith("--min-ios="):

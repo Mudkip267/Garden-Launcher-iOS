@@ -24,7 +24,7 @@
   <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases">
     <img src="https://img.shields.io/github/downloads/hanprm9-dot/Garden-Launcher-iOS/total?style=for-the-badge&color=0969da&label=Downloads" alt="Downloads" />
   </a>
-  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-16%20–%2027+-111827?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 16-27+" />
+  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-14%20–%2027+-111827?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 14-27+" />
   <img src="https://img.shields.io/badge/SMAPI-4.5.2%20%C2%B7%200%25%20JIT-8957e5?style=for-the-badge" alt="SMAPI 4.5.2" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License" />
@@ -36,11 +36,17 @@
 
 <br />
 
-<a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa">
-  <img src="https://img.shields.io/badge/⬇%20Download%20Official%20IPA%20(v2.0.1)-iOS%20%2F%20iPadOS%2016–27+-22c55e?style=for-the-badge" alt="Download Official IPA" />
-</a>
+<p>
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–18-22c55e?style=for-the-badge" alt="Download iOS 14-18 IPA" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2026–27+-0ea5e9?style=for-the-badge" alt="Download iOS 26-27+ IPA" />
+  </a>
+</p>
 
-<sub>Single universal build · Requires iOS / iPadOS 16.0 or newer · <a href="CHANGELOG.md">View Changelog</a></sub>
+<sub>Choose the build matching your device's iOS version · <a href="CHANGELOG.md">View Changelog</a></sub>
 
 </div>
 
@@ -93,7 +99,7 @@
 
 | Step | Action | Details |
 | :--- | :--- | :--- |
-| **1. Install IPA** | Download [`Garden-Launcher-2.0.1-iOS.ipa`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa) | Sideload via **TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign**. *(iOS / iPadOS 16.0 – 27+)* |
+| **1. Install IPA** | Download [`iOS 14–18 IPA`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa) or [`iOS 26–27+ IPA`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa) | Pick **iOS 14–18** (Classic) or **iOS 26–27+** (Modern Scene) and sideload via **TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign**. |
 | **2. Import Game Data** | Supply your own legal **Stardew Valley PC 1.6.15** files | Open Garden Launcher → choose language (`English` / `Tiếng Việt`) → tap **Import Game Data** and pick your PC `.zip`/`.rar`/`.7z` or folder (`Content/` + core PC `.dll`s). |
 | **3. Mod & Play** | Close & reopen the app, then **3-finger double-tap** once loaded | Open **Mod Garden** after loading completes to install mods, switch profiles, customize controls & up to 200% Smart UI Scale, manage saves, or inspect live SMAPI logs. |
 
@@ -108,7 +114,7 @@
 - 🧩 **[Modding Guide](docs/modding.md)** — Installing SMAPI mods, Content Patcher packs, `.XNB` files, Profiles & Conflict Diagnostics
 - 🤝 **[Multiplayer & Co-op Guide](docs/coop.md)** — Hosting & joining over Wi-Fi LAN, Tailscale, and ZeroTier
 - ❓ **[FAQ & Troubleshooting](docs/faq.md)** — Common fixes, RAM tuning for 4GB/6GB devices, and bug reporting
-- 📋 **[Changelog](CHANGELOG.md)** — Full release history from `v1.0.0` to `v2.0.1`
+- 📋 **[Changelog](CHANGELOG.md)** — Full release history from `v1.0.0` to `v2.0.2`
 
 ---
 
@@ -118,7 +124,7 @@
 flowchart LR
     UI["iOS UIKit / Scene Layer\nSDVSceneDelegate · Mod Garden\nBilingual EN/VI · Animated HUD"]
     FW["SDVModGarden.framework\nNative ObjC · miniz · libarchive\nRAM Monitor · Save Manager"]
-    RT[".NET 8 Mono Interpreter\n0% JIT · iOS 16–27+\nRuntime IL Compatibility Patcher"]
+    RT[".NET 8 Mono Interpreter\n0% JIT · iOS 14–27+\nRuntime IL Compatibility Patcher"]
     SM["SMAPI 4.5.2 (LGPL-3.0)\nMod Loader · Content Patcher"]
     GM["Stardew Valley PC 1.6.15\nUser-Supplied Legal Game Data\n+ SDVMobileControls Mod"]
 
@@ -151,8 +157,14 @@ flowchart LR
 ### Packaging Command
 ```bash
 dotnet build ModGarden/SDVMobileControls/SDVMobileControls.csproj -c Release
+# Build iOS 14–18 (Classic UIApplicationDelegate)
+python scripts/package_embedded.py --launcher --no-scene --min-ios=14.0 \
+  <base.ipa> <SDVModGarden_ios14.dylib> <zsign> Garden-Launcher-2.0.2-iOS14-18.ipa \
+  <v7-host.dll> <v7-touch.dll> <Lidgren.Network.dll>
+
+# Build iOS 26–27+ (Modern UIScene / SDVSceneDelegate)
 python scripts/package_embedded.py --launcher --min-ios=16.0 \
-  <base.ipa> <SDVModGarden.dylib> <zsign> Garden-Launcher-2.0.0-iOS.ipa \
+  <base.ipa> <SDVModGarden_ios26.dylib> <zsign> Garden-Launcher-2.0.2-iOS26-27.ipa \
   <v7-host.dll> <v7-touch.dll> <Lidgren.Network.dll>
 ```
 

@@ -3307,8 +3307,8 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
 // ============================================================================
 // GARDEN LAUNCHER UPDATE CHECKER + OTA HOT-PATCH ENGINE (0% IPA Re-Signing!)
 // ============================================================================
-#define kSDVAppVersion @"2.0.1"
-#define kSDVAppBuild   20100
+#define kSDVAppVersion @"2.0.2"
+#define kSDVAppBuild   20200
 static NSString *const kSDVUpdateNotification = @"SDVLauncherUpdateDidChangeNotification";
 static NSString *const kSDVDismissedUpdatePrefKey = @"sdv_dismissed_update_id";
 static NSString *const kSDVDefaultDiscordURL = @"https://discord.gg/tuTKv9xQ2Z";
@@ -4104,8 +4104,10 @@ static void sdvDismissLauncherUpdate(NSString *updateId) {
 
 static NSString *sdvRecommendedUpdateDownloadURL(NSDictionary *info) {
     if (!info) return @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
-    NSString *pick = info[@"ipaUrl"];
-    if (!pick.length) pick = info[@"ios26Url"];
+    BOOL isIos26 = (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26);
+    NSString *pick = isIos26 ? info[@"ios26Url"] : info[@"ios14Url"];
+    if (!pick.length) pick = info[@"ipaUrl"];
+    if (!pick.length) pick = isIos26 ? info[@"ios14Url"] : info[@"ios26Url"];
     if (!pick.length) pick = info[@"releaseUrl"];
     return pick.length ? pick : @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
 }
@@ -4131,6 +4133,7 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
     NSString *dateStr = @"";
     NSString *summary = @"";
     NSString *ipaUrl = @"";
+    NSString *ios14Url = @"";
     NSString *ios26Url = @"";
     NSString *hotpatchUrl = @"";
     NSString *hotpatchSha256 = @"";
@@ -4147,8 +4150,10 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
         if ([json[@"date"] isKindOfClass:NSString.class]) dateStr = json[@"date"];
         if ([json[@"release_url"] isKindOfClass:NSString.class] && [json[@"release_url"] length]) relUrl = json[@"release_url"];
         if ([json[@"ipa_url"] isKindOfClass:NSString.class]) ipaUrl = json[@"ipa_url"];
+        if ([json[@"ios14_url"] isKindOfClass:NSString.class]) ios14Url = json[@"ios14_url"];
         if ([json[@"ios26_url"] isKindOfClass:NSString.class]) ios26Url = json[@"ios26_url"];
         if (!ipaUrl.length && ios26Url.length) ipaUrl = ios26Url;
+        if (!ipaUrl.length && ios14Url.length) ipaUrl = ios14Url;
         if ([json[@"hotpatch_url"] isKindOfClass:NSString.class]) hotpatchUrl = json[@"hotpatch_url"];
         if ([json[@"hotpatch_sha256"] isKindOfClass:NSString.class]) hotpatchSha256 = [json[@"hotpatch_sha256"] lowercaseString];
         if ([json[@"hotpatch_size"] respondsToSelector:@selector(longLongValue)]) hotpatchSize = [json[@"hotpatch_size"] longLongValue];
@@ -4180,8 +4185,9 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
             NSString *dl = [a[@"browser_download_url"] isKindOfClass:NSString.class] ? a[@"browser_download_url"] : @"";
             if (!dl.length) continue;
             if ([nm hasSuffix:@".ipa"]) {
-                if (!ipaUrl.length || (![nm containsString:@"ios14"])) ipaUrl = dl;
+                if ([nm containsString:@"ios14"]) ios14Url = dl;
                 if ([nm containsString:@"ios26"]) ios26Url = dl;
+                if (!ipaUrl.length || (![nm containsString:@"ios14"])) ipaUrl = dl;
             } else if ([nm containsString:@"hotpatch"] && [nm hasSuffix:@".zip"]) {
                 hotpatchUrl = dl;
                 if ([a[@"size"] respondsToSelector:@selector(longLongValue)]) hotpatchSize = [a[@"size"] longLongValue];
@@ -4212,8 +4218,14 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
     NSInteger curBuild = sdvEffectiveAppBuild();
     BOOL isNewer = (build > curBuild) || (build == 0 && sdvCompareSemver(ver, curVer) > 0);
     if (!isGithubReleaseApi && !hotpatchUrl.length) {
+        if (!ios14Url.length) {
+            ios14Url = [NSString stringWithFormat:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v%@/Garden-Launcher-%@-iOS14-18.ipa", ver, ver];
+        }
+        if (!ios26Url.length) {
+            ios26Url = [NSString stringWithFormat:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v%@/Garden-Launcher-%@-iOS26-27.ipa", ver, ver];
+        }
         if (!ipaUrl.length) {
-            ipaUrl = [NSString stringWithFormat:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v%@/Garden-Launcher-%@-iOS.ipa", ver, ver];
+            ipaUrl = ios26Url;
         }
     }
 
@@ -4231,6 +4243,7 @@ static void sdvParseAndStoreRemoteUpdateDict(NSDictionary *json, BOOL isGithubRe
         @"date": dateStr ?: @"",
         @"summary": summary ?: @"",
         @"ipaUrl": ipaUrl,
+        @"ios14Url": ios14Url.length ? ios14Url : ipaUrl,
         @"ios26Url": ios26Url.length ? ios26Url : ipaUrl,
         @"releaseUrl": relUrl,
         @"canHotPatch": @(canHotPatch),

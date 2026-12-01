@@ -2416,7 +2416,7 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
     } else if (now - _lastTipSwitchSec >= 4.2) {
         _lastTipSwitchSec = now;
         NSArray<NSString *> *tips = @[
-            SDVL(@"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Built for iOS 16–27+", @"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Tương thích iOS 16–27+"),
+            SDVL(@"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Built for iOS 14–27+", @"SMAPI 4.5.2 · Mono Interpreter 0% JIT · Tương thích iOS 14–27+"),
             SDVL(@"Tip: Gamepads, Keyboards & Mice supported — tap the screen anytime to return to touch", @"Mẹo: Hỗ trợ Tay cầm, Bàn phím & Chuột rời — chạm màn hình để về cảm ứng"),
             SDVL(@"Tip: Tap SAVE in-game to keep up to 20 instant quick-save slots anytime", @"Mẹo: Bấm SAVE trong game để tạo tối đa 20 mốc lưu nhanh bất kỳ lúc nào"),
             SDVL(@"Tip: Hit a mod issue? Open Bug Report in Mod Garden to send logs & screenshots", @"Mẹo: Gặp lỗi mod? Vào tab Báo lỗi trong Mod Garden để gửi ảnh/video & log")

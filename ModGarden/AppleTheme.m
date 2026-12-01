@@ -4,7 +4,7 @@
 // ============================================================================
 // NATIVE APPLE iOS DESIGN SYSTEM (Settings / Files / Control Center Aesthetic)
 // 100% UIKit Dynamic System Colors · SF Pro · Animated SF Symbols · Popovers
-// Designed for iOS / iPadOS 16.0 through 27+ (Light & Dark Mode adaptive)
+// Designed for iOS / iPadOS 14.0 through 27+ (Light & Dark Mode adaptive)
 // ============================================================================
 
 static inline UIColor *rgb(uint32_t hex) {
@@ -50,8 +50,38 @@ static inline UIFont *iosMonoDigits(CGFloat pt, UIFontWeight w) {
 }
 
 static inline UIImage *sfIcon(NSString *name, CGFloat pt, UIImageSymbolWeight w) {
+    if (!name.length) return nil;
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:w];
     UIImage *img = [UIImage systemImageNamed:name withConfiguration:cfg];
+    if (!img) {
+        // Guaranteed iOS 13/14 SF Symbols fallbacks for newer iOS 15–17 symbol names
+        static NSDictionary<NSString *, NSString *> *sFallbackMap = nil;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            sFallbackMap = @{
+                @"iphone.gen3": @"iphone",
+                @"hand.raised.fingers.spread.fill": @"hand.raised.fill",
+                @"bolt.badge.checkmark.fill": @"bolt.circle.fill",
+                @"bolt.shield.fill": @"shield.fill",
+                @"shield.lefthalf.filled": @"shield.lefthalf.fill",
+                @"circle.lefthalf.filled": @"circle.lefthalf.fill",
+                @"rectangle.lefthalf.inset.filled": @"rectangle.lefthalf.fill",
+                @"rectangle.topthird.inset.filled": @"rectangle.topthird.inset",
+                @"memorychip.fill": @"memorychip",
+                @"battery.75": @"battery.100",
+                @"repeat.circle.fill": @"repeat",
+                @"arrow.down.to.line.compact": @"arrow.down.to.line",
+                @"gauge.medium": @"gauge",
+                @"hand.tap.fill": @"hand.point.up.left.fill",
+                @"rectangle.resize": @"arrow.up.left.and.arrow.down.right",
+                @"folder.fill.badge.gearshape": @"folder.fill"
+            };
+        });
+        NSString *fb = sFallbackMap[name];
+        if (fb.length) {
+            img = [UIImage systemImageNamed:fb withConfiguration:cfg];
+        }
+    }
     return img ? [img imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate] : nil;
 }
 
@@ -295,7 +325,7 @@ static SDVIconAnimStyle sdvInferIconAnimStyle(NSString *symbolName) {
 
     if ([_iconView.layer animationForKey:@"sdvIconLive"]) return;
 
-    // Lightweight GPU-only CoreAnimation (works smoothly across iOS 16–27+, 0% CPU!)
+    // Lightweight GPU-only CoreAnimation (works smoothly across iOS 14–27+, 0% CPU!)
     CFTimeInterval phase = (CFTimeInterval)(((uintptr_t)self >> 4) % 13) * 0.17;
     if (_animStyle == SDVIconAnimPulse) {
         CAKeyframeAnimation *sc = [CAKeyframeAnimation animationWithKeyPath:@"transform.scale"];

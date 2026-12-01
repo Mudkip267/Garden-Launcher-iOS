@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-Only the latest official release targeting **iOS / iPadOS 16.0 – 27+** receives security updates and bug fixes.
+Only the latest official release targeting **iOS / iPadOS 14.0 – 27+** receives security updates and bug fixes.
 
 | Version | Supported |
 | :--- | :--- |
-| `2.0.x` (iOS 16 – 27+) | ✅ Supported |
+| `2.0.x` (iOS 14 – 27+) | ✅ Supported |
 | `1.x` (Legacy) | ❌ End of Life |
 
 ## Security Architecture

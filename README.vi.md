@@ -24,7 +24,7 @@
   <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases">
     <img src="https://img.shields.io/github/downloads/hanprm9-dot/Garden-Launcher-iOS/total?style=for-the-badge&color=0969da&label=Lượt%20tải" alt="Lượt tải" />
   </a>
-  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-16%20–%2027+-111827?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 16-27+" />
+  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-14%20–%2027+-111827?style=for-the-badge&logo=apple&logoColor=white" alt="iOS 14-27+" />
   <img src="https://img.shields.io/badge/SMAPI-4.5.2%20%C2%B7%200%25%20JIT-8957e5?style=for-the-badge" alt="SMAPI 4.5.2" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/Giấy%20phép-MIT-f59e0b?style=for-the-badge" alt="Giấy phép MIT" />
@@ -36,11 +36,17 @@
 
 <br />
 
-<a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa">
-  <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20Chính%20Thức%20(v2.0.1)-iOS%20%2F%20iPadOS%2016–27+-22c55e?style=for-the-badge" alt="Tải IPA Chính Thức" />
-</a>
+<p>
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–18-22c55e?style=for-the-badge" alt="Tải IPA iOS 14-18" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2026–27+-0ea5e9?style=for-the-badge" alt="Tải IPA iOS 26-27+" />
+  </a>
+</p>
 
-<sub>Duy nhất 1 bản IPA chính thức · Hỗ trợ iOS / iPadOS 16.0 trở lên · <a href="CHANGELOG.md">Xem lịch sử thay đổi</a></sub>
+<sub>Chọn đúng bản IPA theo phiên bản iOS của thiết bị · <a href="CHANGELOG.md">Xem lịch sử thay đổi</a></sub>
 
 </div>
 
@@ -93,7 +99,7 @@
 
 | Bước | Thao tác | Chi tiết |
 | :--- | :--- | :--- |
-| **1. Cài IPA** | Tải [`Garden-Launcher-2.0.1-iOS.ipa`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa) | Ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. *(iOS / iPadOS 16.0 – 27+)* |
+| **1. Cài IPA** | Tải [`IPA iOS 14–18`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-18.ipa) hoặc [`IPA iOS 26–27+`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS26-27.ipa) | Chọn **iOS 14–18** (Classic) hoặc **iOS 26–27+** (Scene mới) rồi ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. |
 | **2. Nạp dữ liệu PC** | Chuẩn bị dữ liệu **Stardew Valley PC 1.6.15** bản quyền của bạn | Mở Garden Launcher → chọn ngôn ngữ (`English` / `Tiếng Việt`) → bấm **Nhập dữ liệu game** rồi chọn file `.zip`/`.rar`/`.7z` hoặc thư mục game PC (`Content/` + 4 DLL lõi PC). |
 | **3. Cài Mod &amp; Chơi** | Đóng rồi mở lại app, sau đó **chạm 3 ngón × 2** sau khi tải xong | Mở **Mod Garden** sau khi vào game để cài Mod, đổi Hồ sơ, tinh chỉnh điều khiển & tỉ lệ UI thông minh tới 200%, quản lý Save hoặc xem Nhật ký SMAPI. |
 
@@ -108,7 +114,7 @@
 - 🧩 **[Hướng dẫn cài Mod (EN)](docs/modding.md)** — Mod SMAPI, Content Patcher, Việt hóa `.XNB`, Hồ sơ & Chẩn đoán lỗi
 - 🤝 **[Hướng dẫn chơi chung Co-op (EN)](docs/coop.md)** — Tạo phòng và kết nối qua Wi-Fi LAN, Tailscale, ZeroTier
 - ❓ **[Câu hỏi thường gặp & Sửa lỗi (EN)](docs/faq.md)** — Khắc phục lỗi phổ biến, tối ưu RAM cho máy 4GB/6GB
-- 📋 **[Lịch sử phiên bản](CHANGELOG.md)** — Toàn bộ thay đổi từ `v1.0.0` đến `v2.0.1`
+- 📋 **[Lịch sử phiên bản](CHANGELOG.md)** — Toàn bộ thay đổi từ `v1.0.0` đến `v2.0.2`
 
 ---
 

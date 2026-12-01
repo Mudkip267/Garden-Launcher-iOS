@@ -20,7 +20,7 @@ static NSString *sdvAppDisplayName(void) {
     return n.length ? n : @"Garden Launcher";
 }
 
-// ---- POSIX Network Helpers (iOS / iPadOS 16 - 27+) ----
+// ---- POSIX Network Helpers (iOS / iPadOS 14 - 27+) ----
 static NSArray<NSDictionary *> *sdvLocalIPv4Interfaces(void) {
     NSMutableArray *list = [NSMutableArray array];
     struct ifaddrs *addrs = NULL;
@@ -1624,7 +1624,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     [self.view insertSubview:auroraBg atIndex:0];
     pinAll(auroraBg, self.view, 0);
 
-    // Translucent Apple Split-View Sidebar (iOS 16–27+ adaptive material / Liquid Glass)
+    // Translucent Apple Split-View Sidebar (iOS 14–27+ adaptive material / Liquid Glass)
     _sidebar = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
     _sidebar.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_sidebar];
@@ -3940,7 +3940,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 }
 
 // ============================================================
-// TAB 4: CO-OP LAN / IP (iOS / iPadOS 16 - 27+)
+// TAB 4: CO-OP LAN / IP (iOS / iPadOS 14 - 27+)
 // ============================================================
 -(void)renderCoopTab {
     NSArray<NSDictionary *> *ifaces = sdvLocalIPv4Interfaces();
@@ -4342,7 +4342,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [topRow addArrangedSubview:mkAnimatedIconBadge(@"sparkles", kTintPink, 34, SDVIconAnimSparkle)];
     UIStackView *topTxt = mkVStack(1.5);
     [topTxt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ v%@", appNm, effVer], 15.5, UIFontWeightSemibold, kInkPrimary)];
-    [topTxt addArrangedSubview:mkLabel(@"iOS / iPadOS 16–27+ · SMAPI 4.5.2 · 0% JIT", 12, UIFontWeightRegular, kInkSecondary)];
+    [topTxt addArrangedSubview:mkLabel(@"iOS / iPadOS 14–27+ · SMAPI 4.5.2 · 0% JIT", 12, UIFontWeightRegular, kInkSecondary)];
     SDVAppleButton *chkUpdBtn = mkIOSButton(SDVL(@"Check Updates", @"Kiểm tra cập nhật"), @"arrow.triangle.2.circlepath", [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
     [chkUpdBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [chkUpdBtn addTarget:self action:@selector(manualCheckUpdateTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -4411,7 +4411,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [self mkCreditRow:SDVL(@"iOS PORT FOUNDATION (MIT)", @"NỀN TẢNG iOS PORT (MIT)") name:@"DeadAKJ — SDViosport" detail:SDVL(@".NET 8 iOS host, MonoGame & SMAPI runtime foundation.", @"Host .NET 8 iOS, MonoGame và nền tảng tích hợp SMAPI.") url:@"https://github.com/DeadAKJ/SDViosport" urlLabel:@"GitHub"],
         [self mkCreditRow:SDVL(@"MOD LOADER (LGPL-3.0)", @"TRÌNH NẠP MOD (LGPL-3.0)") name:@"SMAPI — Pathoschild" detail:SDVL(@"Stardew Modding API and the NexusMods community.", @"Stardew Modding API và cộng đồng modder toàn cầu.") url:@"https://smapi.io" urlLabel:@"smapi.io"],
         [self mkCreditRow:SDVL(@"CONTRIBUTOR · GAMEPAD & UX", @"ĐÓNG GÓP · TAY CẦM & UX") name:@"Nguyễn Ngọc Nguyên (Mudkip267)" detail:SDVL(@"CoreHaptics dual-motor rumble, UI Info Suite 2 & Seasonal Portrait fixes, cutscene SKIP, shop scroll & SoundBank audio.", @"Rung CoreHaptics 2 mô-tơ, tương thích UI Info Suite 2 & chân dung theo mùa, nút SKIP, cuộn Shop & âm thanh SoundBank.") url:@"https://github.com/Mudkip267/Garden-Launcher-iOS" urlLabel:@"GitHub"],
-        [self mkCreditRow:SDVL(@"LAUNCHER & MOD MANAGER (MIT)", @"LAUNCHER & MOD MANAGER (MIT)") name:@"Garden Launcher iOS (v" kSDVAppVersion @")" detail:SDVL(@"Global bilingual 0% JIT launcher for iOS / iPadOS 16–27+.", @"Launcher sạch 0% JIT song ngữ Anh/Việt cho iOS / iPadOS 16–27+.") url:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS" urlLabel:@"GitHub"]
+        [self mkCreditRow:SDVL(@"LAUNCHER & MOD MANAGER (MIT)", @"LAUNCHER & MOD MANAGER (MIT)") name:@"Garden Launcher iOS (v" kSDVAppVersion @")" detail:SDVL(@"Global bilingual 0% JIT launcher for iOS / iPadOS 14–27+.", @"Launcher sạch 0% JIT song ngữ Anh/Việt cho iOS / iPadOS 14–27+.") url:@"https://github.com/hanprm9-dot/Garden-Launcher-iOS" urlLabel:@"GitHub"]
     ], 14);
     [_pane addArrangedSubview:_creditCard];
 
@@ -4459,7 +4459,10 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     NSString *updateId = info[@"updateId"] ?: @"";
     BOOL canHotPatch = [info[@"canHotPatch"] boolValue];
     long long hpSize = [info[@"hotpatchSize"] respondsToSelector:@selector(longLongValue)] ? [info[@"hotpatchSize"] longLongValue] : 0;
-    NSString *ipaLabel = SDVL(@"Download IPA (iOS 16–27+)", @"Tải IPA (iOS 16–27+)");
+    BOOL isIos26 = (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26);
+    NSString *ipaLabel = isIos26
+        ? SDVL(@"Download IPA (iOS 26–27+)", @"Tải IPA (iOS 26–27+)")
+        : SDVL(@"Download IPA (iOS 14–18)", @"Tải IPA (iOS 14–18)");
     NSString *dlUrl = sdvRecommendedUpdateDownloadURL(info);
     NSString *relUrl = info[@"releaseUrl"] ?: @"https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest";
 

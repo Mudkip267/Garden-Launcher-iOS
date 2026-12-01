@@ -358,20 +358,20 @@ namespace SDVMobileControls
                     int mm = tod % 100;
                     return $"{hh:00}:{mm:00} @ {loc}";
                 }
-                return !string.IsNullOrEmpty(loc) ? loc : "CO BAN LUU NHANH";
+                return !string.IsNullOrEmpty(loc) ? loc : GardenLang.L("QUICKSAVE AVAILABLE", "CO BAN LUU NHANH");
             }
             catch { return null; }
         }
 
         public bool TryQuickSave(out string message)
         {
-            message = "KHONG THE LUU LUC NAY";
+            message = GardenLang.L("CANNOT SAVE RIGHT NOW", "KHONG THE LUU LUC NAY");
             try
             {
                 object inst = _qsmInstanceProp?.GetValue(null);
                 if (inst == null || _qsmQuickSave == null)
                 {
-                    message = "QUICKSAVE CHUA SAN SANG";
+                    message = GardenLang.L("QUICKSAVE NOT READY", "QUICKSAVE CHUA SAN SANG");
                     return false;
                 }
                 if (_qsmCanSaveNow != null)
@@ -381,36 +381,36 @@ namespace SDVMobileControls
                     if (!can)
                     {
                         string reason = args[0] as string;
-                        message = string.IsNullOrEmpty(reason) ? "KHONG THE LUU LUC NAY" : reason.ToUpperInvariant();
+                        message = string.IsNullOrEmpty(reason) ? GardenLang.L("CANNOT SAVE RIGHT NOW", "KHONG THE LUU LUC NAY") : reason.ToUpperInvariant();
                         return false;
                     }
                 }
                 bool ok = (bool)_qsmQuickSave.Invoke(inst, null);
-                message = ok ? "DA LUU NHANH!" : "LUU THAT BAI";
+                message = ok ? GardenLang.L("QUICKSAVE COMPLETE!", "DA LUU NHANH!") : GardenLang.L("SAVE FAILED", "LUU THAT BAI");
                 return ok;
             }
             catch (Exception ex)
             {
-                message = "LOI LUU: " + ex.Message;
+                message = GardenLang.L("SAVE ERROR: ", "LOI LUU: ") + ex.Message;
                 return false;
             }
         }
 
         public bool TryQuickLoad(out string message)
         {
-            message = "CHUA CO QUICK SAVE";
+            message = GardenLang.L("NO QUICKSAVE FOUND", "CHUA CO QUICK SAVE");
             try
             {
                 object inst = _qsmInstanceProp?.GetValue(null);
                 if (inst == null || _qsmQuickLoad == null) return false;
                 if (!HasQuickSave()) return false;
                 bool ok = (bool)_qsmQuickLoad.Invoke(inst, null);
-                message = ok ? "DANG TAI QUICK SAVE..." : "TAI THAT BAI";
+                message = ok ? GardenLang.L("LOADING QUICKSAVE...", "DANG TAI QUICK SAVE...") : GardenLang.L("LOAD FAILED", "TAI THAT BAI");
                 return ok;
             }
             catch (Exception ex)
             {
-                message = "LOI TAI: " + ex.Message;
+                message = GardenLang.L("LOAD ERROR: ", "LOI TAI: ") + ex.Message;
                 return false;
             }
         }

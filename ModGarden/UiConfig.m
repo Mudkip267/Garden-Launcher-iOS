@@ -390,7 +390,7 @@ static long long sdvNextRev(void) {
             c.reduceWeather = ([v isEqualToString:@"1"] || [v.lowercaseString isEqualToString:@"true"]);
         } else if ([k isEqualToString:@"uiscale"]) {
             float us = v.floatValue;
-            c.uiScaleOverride = (us >= 0.70f) ? sdvClampf(us, 0.75f, 1.50f) : 0.0f;
+            c.uiScaleOverride = (us >= 0.70f) ? sdvClampf(us, 0.75f, 2.00f) : 0.0f;
         } else if ([k isEqualToString:@"buttonscale"]) {
             c.buttonScale = sdvClampf(v.floatValue, 0.75f, 1.45f);
         } else if ([k isEqualToString:@"emotebtn"]) {

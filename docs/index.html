@@ -538,7 +538,7 @@
         <div>
           <span class="pill-badge">
             <span class="pill-dot"></span>
-            <span id="live-ver-badge">v2.0.0 · Global Edition · iOS / iPadOS 16–27+</span>
+            <span id="live-ver-badge">v2.0.1 · Global Edition · iOS / iPadOS 16–27+</span>
           </span>
         </div>
         <h1>Garden Launcher</h1>
@@ -547,7 +547,7 @@
         </p>
 
         <div class="cta-row">
-          <a id="dl-ipa-btn" class="btn btn-primary" href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa">
+          <a id="dl-ipa-btn" class="btn btn-primary" href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa">
             <span data-i18n="cta_download">⬇ Download Official IPA</span>
           </a>
           <a class="btn btn-secondary" href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/latest" target="_blank" rel="noopener">
@@ -560,13 +560,13 @@
 
         <p class="hero-meta">
           <span data-i18n="hero_meta">Single universal build:</span>
-          <code id="ipa-filename">Garden-Launcher-2.0.0-iOS.ipa</code>
+          <code id="ipa-filename">Garden-Launcher-2.0.1-iOS.ipa</code>
           · <span id="ipa-size">iOS / iPadOS 16–27+</span>
         </p>
 
         <div class="stats-strip">
           <div class="stat-card">
-            <div class="stat-val" id="stat-version">v2.0.0</div>
+            <div class="stat-val" id="stat-version">v2.0.1</div>
             <div class="stat-lbl" data-i18n="stat_ver">Latest Release</div>
           </div>
           <div class="stat-card">
@@ -658,8 +658,8 @@
           </div>
           <div class="step-card">
             <div class="step-num">3</div>
-            <h3 data-i18n="s3_t">Mod &amp; Play Anytime</h3>
-            <p data-i18n="s3_d">Reopen the app to boot into Stardew Valley. Double-tap with 3 fingers anytime to open Mod Garden and install PC 1.6 mods!</p>
+            <h3 data-i18n="s3_t">Mod &amp; Play</h3>
+            <p data-i18n="s3_d">Reopen the app to boot into Stardew Valley. Double-tap with 3 fingers after loading completes to open Mod Garden and install PC 1.6 mods!</p>
             <span class="code-chip">3-Finger Tap × 2 → Mod Garden</span>
           </div>
         </div>
@@ -772,8 +772,8 @@
         s1_d: "Download the single universal IPA and sideload with TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign.",
         s2_t: "Import PC 1.6.15 Game Files",
         s2_d: "Open Garden Launcher, pick English or Tiếng Việt, tap Import Game Data, and select your legal Steam/GOG PC 1.6.15 archive or folder.",
-        s3_t: "Mod & Play Anytime",
-        s3_d: "Reopen the app to boot into Stardew Valley. Double-tap with 3 fingers anytime to open Mod Garden and install PC 1.6 mods!",
+        s3_t: "Mod & Play",
+        s3_d: "Reopen the app to boot into Stardew Valley. Double-tap with 3 fingers after loading completes to open Mod Garden and install PC 1.6 mods!",
         upgrade_tip: "<strong>💡 Upgrading from v1.x?</strong> Install the new IPA directly over your existing app (same Bundle ID) — do <strong>not</strong> uninstall first. All Saves, Mods, and Settings stay 100% intact.",
         read_full_guide: "Full Guide →",
         faq_title: "Frequently Asked Questions",
@@ -829,8 +829,8 @@
         s1_d: "Tải bản IPA duy nhất rồi ký và cài qua TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign.",
         s2_t: "Nạp dữ liệu PC 1.6.15",
         s2_d: "Mở Garden Launcher, chọn English hoặc Tiếng Việt, bấm Nhập dữ liệu game rồi chọn file nén hoặc thư mục Stardew Valley PC 1.6.15 bản quyền.",
-        s3_t: "Cài Mod & Chơi mọi lúc",
-        s3_d: "Mở lại app để vào Stardew Valley. Chạm 3 ngón × 2 bất kỳ lúc nào để mở Mod Garden và cài Mod bản PC 1.6!",
+        s3_t: "Cài Mod & Chơi Game",
+        s3_d: "Mở lại app để vào Stardew Valley. Chạm 3 ngón × 2 sau khi tải xong để mở Mod Garden và cài Mod bản PC 1.6!",
         upgrade_tip: "<strong>💡 Đang nâng cấp từ bản v1.x?</strong> Hãy cài đè trực tiếp IPA mới lên app cũ (giữ nguyên Bundle ID) — <strong>KHÔNG</strong> xóa app cũ trước. 100% Save, Mod và Cài đặt được giữ nguyên.",
         read_full_guide: "Xem hướng dẫn đầy đủ →",
         faq_title: "Câu hỏi thường gặp",
@@ -873,7 +873,7 @@
         ]);
         if (relRes.ok) {
           const rel = await relRes.json();
-          const tag = rel.tag_name || "v2.0.0";
+          const tag = rel.tag_name || "v2.0.1";
           document.getElementById("stat-version").textContent = tag;
           document.getElementById("live-ver-badge").textContent = `${tag} · Global Edition · iOS / iPadOS 16–27+`;
           const ipa = (rel.assets || []).find((a) => a.name && a.name.toLowerCase().endsWith(".ipa"));

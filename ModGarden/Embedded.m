@@ -1973,7 +1973,7 @@ static UIImage *sdvLoadBootFrameworkImage(NSString *filename) {
 
     // 8. Subtle Bottom Gesture Hint
     UILabel *hintLbl = [UILabel new];
-    hintLbl.text = SDVL(@"Tap 3 fingers × 2 anytime to open Mod Garden", @"Chạm 3 ngón × 2 bất cứ lúc nào để mở Mod Garden");
+    hintLbl.text = SDVL(@"Tap 3 fingers × 2 after loading completes to open Mod Garden", @"Chạm 3 ngón × 2 sau khi tải xong để mở Mod Garden");
     hintLbl.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
     hintLbl.textColor = [rgb(0xFFF4D9) colorWithAlphaComponent:0.84];
     hintLbl.textAlignment = NSTextAlignmentCenter;
@@ -4194,7 +4194,9 @@ __attribute__((constructor)) static void startGardenControls(void) {
                         unlink(mp.fileSystemRepresentation);
                     }
                 }
-                const char *initStage = "2|Đang khởi tạo lõi .NET 8 & hệ thống tệp…";
+                const char *initStage = sdvIsVietnamese()
+                    ? "2|Đang khởi tạo lõi .NET 8 & hệ thống tệp…"
+                    : "2|Initializing .NET 8 core & file system…";
                 int sfd = open(gSdvBootStagePath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
                 if (sfd >= 0) {
                     (void)write(sfd, initStage, strlen(initStage));

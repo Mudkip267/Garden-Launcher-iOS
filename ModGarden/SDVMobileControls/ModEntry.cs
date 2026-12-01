@@ -278,32 +278,33 @@ namespace SDVMobileControls
         private static string ClassifyBootAssetStage(string assetName)
         {
             if (string.IsNullOrEmpty(assetName))
-                return "Đang nạp tài nguyên game…";
+                return GardenLang.L("Loading game assets…", "Đang nạp tài nguyên game…");
             if (assetName.StartsWith("Fonts/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp phông chữ & bảng mã…";
+                return GardenLang.L("Loading fonts & glyphs…", "Đang nạp phông chữ & bảng mã…");
             if (assetName.StartsWith("LooseSprites/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp giao diện & biểu tượng…";
+                return GardenLang.L("Loading UI sprites & icons…", "Đang nạp giao diện & biểu tượng…");
             if (assetName.StartsWith("TileSheets/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp TileSheets & vật phẩm…";
+                return GardenLang.L("Loading TileSheets & items…", "Đang nạp TileSheets & vật phẩm…");
             if (assetName.StartsWith("Maps/", StringComparison.OrdinalIgnoreCase) ||
                 assetName.StartsWith("Buildings/", StringComparison.OrdinalIgnoreCase) ||
                 assetName.StartsWith("TerrainFeatures/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp bản đồ & công trình…";
+                return GardenLang.L("Loading maps & buildings…", "Đang nạp bản đồ & công trình…");
             if (assetName.StartsWith("Characters/", StringComparison.OrdinalIgnoreCase) ||
                 assetName.StartsWith("Portraits/", StringComparison.OrdinalIgnoreCase) ||
                 assetName.StartsWith("Animals/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp nhân vật, chân dung & vật nuôi…";
+                return GardenLang.L("Loading characters, portraits & animals…", "Đang nạp nhân vật, chân dung & vật nuôi…");
             if (assetName.StartsWith("Data/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp dữ liệu nông trại & vật phẩm…";
+                return GardenLang.L("Loading farm & item data…", "Đang nạp dữ liệu nông trại & vật phẩm…");
             if (assetName.StartsWith("Strings/", StringComparison.OrdinalIgnoreCase))
-                return "Đang nạp ngôn ngữ & hội thoại…";
-            return "Đang nạp tài nguyên Stardew Valley…";
+                return GardenLang.L("Loading localization & dialogue…", "Đang nạp ngôn ngữ & hội thoại…");
+            return GardenLang.L("Loading Stardew Valley assets…", "Đang nạp tài nguyên Stardew Valley…");
         }
 
         public override void Entry(IModHelper helper)
         {
             _monitor = Monitor;
             _bootDocsDir = ResolveBootDocsDir(helper.DirectoryPath);
+            GardenLang.Refresh(_bootDocsDir);
             HealStuckSandboxDirectories(helper.DirectoryPath);
             try
             {
@@ -315,8 +316,9 @@ namespace SDVMobileControls
                 }
             }
             catch { }
-            WriteBootStage("58|Đang khởi chạy SDV Mobile Controls…");
-            ReportNativeBoot(58, "Đang khởi chạy SDV Mobile Controls…", "Khởi chạy Mod: SDV Mobile Controls · Cảm ứng & Thiết bị rời", 2);
+            string startStage = GardenLang.L("Starting SDV Mobile Controls…", "Đang khởi chạy SDV Mobile Controls…");
+            WriteBootStage("58|" + startStage);
+            ReportNativeBoot(58, startStage, GardenLang.L("Starting Mod: SDV Mobile Controls · Touch & External Input", "Khởi chạy Mod: SDV Mobile Controls · Cảm ứng & Thiết bị rời"), 2);
 
             var cfg = new MobileConfig();
             ExternalInput = new ExternalInputBridge(Monitor, cfg.PureGamepadMode);
@@ -416,7 +418,9 @@ namespace SDVMobileControls
             int f = ++_bootRenderedFrames;
             if (f == 1)
             {
-                ReportNativeBoot(96, "Đang dựng khung hình đầu tiên…", "Hoàn tất kết xuất màn hình tiêu đề", 4);
+                ReportNativeBoot(96,
+                    GardenLang.L("Rendering first frame…", "Đang dựng khung hình đầu tiên…"),
+                    GardenLang.L("Finishing title screen render", "Hoàn tất kết xuất màn hình tiêu đề"), 4);
             }
             else if (f >= 2)
             {
@@ -428,8 +432,10 @@ namespace SDVMobileControls
         private void OnGameLaunched(object sender, GameLaunchedEventArgs e)
         {
             _bootGameLaunched = true;
-            WriteBootStage("90|Kích hoạt GameLaunched — chuẩn bị vào game…");
-            ReportNativeBoot(90, "Kích hoạt GameLaunched — chuẩn bị vào game…", "Hoàn tất đồng bộ Content Patcher & cảm ứng", 4);
+            string launchedStage = GardenLang.L("Running GameLaunched — almost ready…", "Kích hoạt GameLaunched — chuẩn bị vào game…");
+            WriteBootStage("90|" + launchedStage);
+            ReportNativeBoot(90, launchedStage,
+                GardenLang.L("Finalizing Content Patcher & touch HUD", "Hoàn tất đồng bộ Content Patcher & cảm ứng"), 4);
             try { if (Game1.options != null) Game1.options.rumble = true; } catch { }
             BindAllLoadedTouchVirtualPads("GameLaunched");
             EnsureGardenModHooksInstalled("GameLaunched");
@@ -2694,7 +2700,7 @@ namespace SDVMobileControls
             string stage = ClassifyBootAssetStage(name);
             int pct = Math.Min(87, 63 + (int)(Math.Min(1.0, cnt / 260.0) * 24.0));
             string shortName = name.Length > 34 ? name.Substring(name.Length - 34) : name;
-            ReportNativeBoot(pct, stage, $"Tài nguyên #{cnt}: {shortName}", 3);
+            ReportNativeBoot(pct, stage, GardenLang.L($"Asset #{cnt}: {shortName}", $"Tài nguyên #{cnt}: {shortName}"), 3);
         }
 
         private static bool OnMobileUpdate(object pad, GameTime gameTime)

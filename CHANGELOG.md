@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.0.1] — 2026-12-01
+
+### ✨ Added
+- **Smart Game & Mod UI Scale up to `200%` with Auto-Fit**:
+  - Extended the `Game & Mod UI Scale` slider in **Mod Garden → Controls & HUD** from `75%–150%` up to **`75%–200%`**.
+  - In-game HUD, clock, energy/health bars, toolbar, and dialogue boxes scale cleanly all the way up to `200%`.
+  - Tall PC and Mod menus (`GameMenu`, `ShopMenu`, `ItemGrabMenu`, `CJB`, `GMCM`, etc.) automatically auto-fit to the device's physical BackBuffer height (`ComputeSafeMenuMaxUiScale()`) so close `(X)` buttons and bottom inventory rows never clip off-screen.
+
+### 🐛 Fixed
+- **100% English / Vietnamese Coverage During Boot Loading & In-Game C# UI**:
+  - Fixed the initial 2% native constructor stage (`Embedded.m`) and all 18 `SDVMobileControls` loading milestones/asset details (`ModEntry.cs`) that still displayed Vietnamese when the launcher was set to English.
+  - Added live `GardenLang` sync (`Documents/.garden/sdv_lang.cfg`, defaulting to English) across `MobileControlsEngine.cs`, `MobileInventoryShopHelper.cs`, `MobileSaveSlotManager.cs`, and `PadBridge.cs` so every QuickSave toast, Shop/Crafting popup, Layout Editor button, PC Key Picker, and control-mode banner matches the launcher language immediately without restarting.
+- **3-Finger Double-Tap Gesture Hint**:
+  - Updated the boot loading screen hint and Quick Start guide from *"anytime"* to **"after loading completes"** (*"sau khi tải xong"*).
+
+---
+
 ## [2.0.0] — 2026-12-01 (Global Edition)
 
 ### ✨ Added

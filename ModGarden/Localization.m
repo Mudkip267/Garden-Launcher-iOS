@@ -34,6 +34,14 @@ static void sdvEnsureLangLoaded(void) {
     int32_t isVi = ([saved.lowercaseString isEqualToString:@"vi"]) ? 1 : 0;
     __atomic_store_n(&gSdvLangIsVi, isVi, __ATOMIC_RELEASE);
     __atomic_store_n(&gSdvLangLoaded, 1, __ATOMIC_RELEASE);
+    if ([saved.lowercaseString isEqualToString:@"en"] || [saved.lowercaseString isEqualToString:@"vi"]) {
+        NSString *cfgPath = sdvLangConfigFilePath();
+        if (cfgPath.length && ![NSFileManager.defaultManager fileExistsAtPath:cfgPath]) {
+            NSString *dirPath = cfgPath.stringByDeletingLastPathComponent;
+            [NSFileManager.defaultManager createDirectoryAtPath:dirPath withIntermediateDirectories:YES attributes:nil error:nil];
+            [saved.lowercaseString writeToFile:cfgPath atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        }
+    }
 }
 
 static inline BOOL sdvIsVietnamese(void) {

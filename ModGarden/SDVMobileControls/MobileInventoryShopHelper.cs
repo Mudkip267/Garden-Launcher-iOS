@@ -2545,7 +2545,7 @@ namespace SDVMobileControls
 
             string title = _popupKind == PopupKind.Craft && _popupCraftRecipe != null
                 ? (_popupCraftRecipe.DisplayName ?? _popupCraftRecipe.name)
-                : (_popupSaleItem?.DisplayName ?? _popupItem?.DisplayName ?? "Vật phẩm");
+                : (_popupSaleItem?.DisplayName ?? _popupItem?.DisplayName ?? GardenLang.L("Item", "Vật phẩm"));
             if (_popupKind == PopupKind.Craft && _popupCraftRecipe != null && _popupCraftRecipe.numberProducedPerCraft > 1)
                 title += $" (×{_popupCraftRecipe.numberProducedPerCraft})";
 
@@ -2561,10 +2561,10 @@ namespace SDVMobileControls
                 {
                     string unitTag = _popupCurrency == 1 ? "★" : (_popupCurrency == 2 ? "QC" : (_popupCurrency == 4 ? "Qi" : "g"));
                     string priceSub = _popupUnitPrice <= 0
-                        ? $"Miễn phí · SL: {_popupQty * Math.Max(1, _popupBundlePerPurchase)}"
-                        : $"Giá: {_popupUnitPrice:N0}{unitTag} × {_popupQty} = {(_popupUnitPrice * (long)_popupQty):N0}{unitTag}";
+                        ? GardenLang.L($"Free · Qty: {_popupQty * Math.Max(1, _popupBundlePerPurchase)}", $"Miễn phí · SL: {_popupQty * Math.Max(1, _popupBundlePerPurchase)}")
+                        : GardenLang.L($"Price: {_popupUnitPrice:N0}{unitTag} × {_popupQty} = {(_popupUnitPrice * (long)_popupQty):N0}{unitTag}", $"Giá: {_popupUnitPrice:N0}{unitTag} × {_popupQty} = {(_popupUnitPrice * (long)_popupQty):N0}{unitTag}");
                     if (_popupStock != ShopMenu.infiniteStock && _popupStock > 0)
-                        priceSub += $"  (Còn {_popupStock})";
+                        priceSub += GardenLang.L($"  ({_popupStock} left)", $"  (Còn {_popupStock})");
                     DrawStardewText(sb, priceSub, new Vector2(textX, curY), subInk, fontScale * 0.88f);
                     curY += lineH;
 
@@ -2577,14 +2577,14 @@ namespace SDVMobileControls
                             : new Rectangle(193, 373, 9, 10);
                         try { sb.Draw(Game1.mouseCursors, new Rectangle((int)textX, (int)curY + 2, coinSz, coinSz), coinSrc, Color.White); } catch { }
                         Color haveCol = _popupCanAfford ? new Color(36, 118, 42) : new Color(180, 32, 24);
-                        DrawStardewText(sb, $"Hiện có: {have:N0}{unitTag}", new Vector2(textX + coinSz + 8, curY), haveCol, fontScale * 0.84f);
+                        DrawStardewText(sb, GardenLang.L($"Have: {have:N0}{unitTag}", $"Hiện có: {have:N0}{unitTag}"), new Vector2(textX + coinSz + 8, curY), haveCol, fontScale * 0.84f);
                         curY += lineH;
                     }
                 }
                 if (hasTradeCost)
                 {
                     int trSz = Math.Max(22, (int)(26f * fontScale));
-                    string trName = "vật phẩm";
+                    string trName = GardenLang.L("item", "vật phẩm");
                     try
                     {
                         var td = ItemRegistry.GetDataOrErrorItem(_popupTradeItemId);
@@ -2598,28 +2598,28 @@ namespace SDVMobileControls
                     int haveTrade = GetPlayerTradeItemCount(Game1.player, _popupTradeItemId);
                     int needTrade = _popupTradeCount * _popupQty;
                     Color trCol = haveTrade >= needTrade ? new Color(36, 118, 42) : new Color(180, 32, 24);
-                    string stockSuffix = (!hasMoneyCost && _popupStock != ShopMenu.infiniteStock && _popupStock > 0) ? $"  (Còn {_popupStock})" : "";
+                    string stockSuffix = (!hasMoneyCost && _popupStock != ShopMenu.infiniteStock && _popupStock > 0) ? GardenLang.L($"  ({_popupStock} left)", $"  (Còn {_popupStock})") : "";
                     DrawStardewText(sb, $"{trName}: {haveTrade}/{needTrade}{stockSuffix}", new Vector2(textX + trSz + 8, curY), trCol, fontScale * 0.86f);
                     curY += lineH;
                 }
             }
             else if (_popupKind == PopupKind.ShopSell)
             {
-                DrawStardewText(sb, $"Bán: {_popupQty}/{_popupMaxQty} · Thu: {(_popupUnitPrice * (long)_popupQty):N0}g", new Vector2(textX, curY), subInk, fontScale * 0.88f);
+                DrawStardewText(sb, GardenLang.L($"Sell: {_popupQty}/{_popupMaxQty} · Earn: {(_popupUnitPrice * (long)_popupQty):N0}g", $"Bán: {_popupQty}/{_popupMaxQty} · Thu: {(_popupUnitPrice * (long)_popupQty):N0}g"), new Vector2(textX, curY), subInk, fontScale * 0.88f);
                 curY += lineH;
             }
             else if (_popupKind == PopupKind.Craft && _popupCraftRecipe != null)
             {
                 string craftMeta = _popupCraftRecipe.isCookingRecipe
-                    ? $"Đã nấu: {_popupCraftRecipe.timesCrafted} lần · Có thể nấu: {(_popupCanAfford ? _popupMaxQty : 0)}"
-                    : $"Đã chế: {_popupCraftRecipe.timesCrafted} lần · Có thể chế: {(_popupCanAfford ? _popupMaxQty : 0)}";
+                    ? GardenLang.L($"Cooked: {_popupCraftRecipe.timesCrafted}× · Can cook: {(_popupCanAfford ? _popupMaxQty : 0)}", $"Đã nấu: {_popupCraftRecipe.timesCrafted} lần · Có thể nấu: {(_popupCanAfford ? _popupMaxQty : 0)}")
+                    : GardenLang.L($"Crafted: {_popupCraftRecipe.timesCrafted}× · Can craft: {(_popupCanAfford ? _popupMaxQty : 0)}", $"Đã chế: {_popupCraftRecipe.timesCrafted} lần · Có thể chế: {(_popupCanAfford ? _popupMaxQty : 0)}");
                 Color metaCol = _popupCanAfford ? new Color(36, 118, 42) : new Color(176, 36, 26);
                 DrawStardewText(sb, craftMeta, new Vector2(textX, curY), metaCol, fontScale * 0.84f);
                 curY += lineH;
             }
             else
             {
-                DrawStardewText(sb, $"Số lượng: {_popupQty} / {_popupMaxQty}", new Vector2(textX, curY), subInk, fontScale * 0.88f);
+                DrawStardewText(sb, GardenLang.L($"Quantity: {_popupQty} / {_popupMaxQty}", $"Số lượng: {_popupQty} / {_popupMaxQty}"), new Vector2(textX, curY), subInk, fontScale * 0.88f);
                 curY += lineH;
             }
 
@@ -2726,35 +2726,35 @@ namespace SDVMobileControls
             }
 
             // Bottom native Stardew Buttons (clean Color.White / ultra-light tint so Cat Valley & custom UI themes look 100% native!)
-            DrawStardewPixelButton(sb, _popBtnCancel, "Hủy", new Color(255, 238, 235), fontScale * 0.96f);
+            DrawStardewPixelButton(sb, _popBtnCancel, GardenLang.L("Cancel", "Hủy"), new Color(255, 238, 235), fontScale * 0.96f);
 
             string confirmLbl;
             Color confirmTint;
             if (_popupKind == PopupKind.ShopBuy)
             {
                 int totalUnits = _popupQty * Math.Max(1, _popupBundlePerPurchase);
-                if (!_popupCanAfford) { confirmLbl = "Không đủ điều kiện"; confirmTint = new Color(245, 210, 208); }
-                else { confirmLbl = $"Mua ×{totalUnits}"; confirmTint = new Color(235, 255, 232); }
+                if (!_popupCanAfford) { confirmLbl = GardenLang.L("Cannot afford", "Không đủ điều kiện"); confirmTint = new Color(245, 210, 208); }
+                else { confirmLbl = GardenLang.L($"Buy ×{totalUnits}", $"Mua ×{totalUnits}"); confirmTint = new Color(235, 255, 232); }
             }
             else if (_popupKind == PopupKind.ShopSell)
             {
-                confirmLbl = $"Bán ×{_popupQty}";
+                confirmLbl = GardenLang.L($"Sell ×{_popupQty}", $"Bán ×{_popupQty}");
                 confirmTint = new Color(255, 248, 224);
             }
             else if (_popupKind == PopupKind.Craft)
             {
                 bool cook = _popupCraftRecipe != null && _popupCraftRecipe.isCookingRecipe;
-                if (!_popupCanAfford) { confirmLbl = "Thiếu nguyên liệu"; confirmTint = new Color(245, 210, 208); }
-                else { confirmLbl = cook ? $"Nấu ×{_popupQty}" : $"Chế tạo ×{_popupQty}"; confirmTint = new Color(235, 255, 232); }
+                if (!_popupCanAfford) { confirmLbl = GardenLang.L("Missing items", "Thiếu nguyên liệu"); confirmTint = new Color(245, 210, 208); }
+                else { confirmLbl = cook ? GardenLang.L($"Cook ×{_popupQty}", $"Nấu ×{_popupQty}") : GardenLang.L($"Craft ×{_popupQty}", $"Chế tạo ×{_popupQty}"); confirmTint = new Color(235, 255, 232); }
             }
             else if (_popupKind == PopupKind.ChestSplit)
             {
-                confirmLbl = $"Chuyển ×{_popupQty}";
+                confirmLbl = GardenLang.L($"Move ×{_popupQty}", $"Chuyển ×{_popupQty}");
                 confirmTint = new Color(232, 246, 255);
             }
             else
             {
-                confirmLbl = $"Tách ×{_popupQty}";
+                confirmLbl = GardenLang.L($"Split ×{_popupQty}", $"Tách ×{_popupQty}");
                 confirmTint = new Color(232, 246, 255);
             }
             DrawStardewPixelButton(sb, _popBtnConfirm, confirmLbl, confirmTint, fontScale * 0.98f);
@@ -2926,7 +2926,7 @@ namespace SDVMobileControls
                         {
                             int energy = obj.staminaRecoveredOnConsumption();
                             int health = obj.healthRecoveredOnConsumption();
-                            stats = $"+{energy} NL  +{health} Máu";
+                            stats = GardenLang.L($"+{energy} EN  +{health} HP", $"+{energy} NL  +{health} Máu");
                         }
                         int sell = 0;
                         try { sell = obj.sellToStorePrice(); } catch { }

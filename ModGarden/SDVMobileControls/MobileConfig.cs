@@ -6,6 +6,57 @@ using System.Text;
 
 namespace SDVMobileControls
 {
+    internal static class GardenLang
+    {
+        private static bool _isVi;
+        private static long _lastCheckTickMs = -10000;
+        private static string _cfgPath;
+
+        public static bool IsVi
+        {
+            get
+            {
+                long now = Environment.TickCount64;
+                if (now - _lastCheckTickMs >= 1200)
+                {
+                    _lastCheckTickMs = now;
+                    Refresh();
+                }
+                return _isVi;
+            }
+        }
+
+        public static void Refresh(string explicitGardenDir = null)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(explicitGardenDir))
+                {
+                    _cfgPath = Path.Combine(explicitGardenDir, "sdv_lang.cfg");
+                }
+                else if (_cfgPath == null)
+                {
+                    string docs = Environment.GetFolderPath(Environment.SpecialFolder.Personal);
+                    if (!string.IsNullOrEmpty(docs))
+                        _cfgPath = Path.Combine(docs, ".garden", "sdv_lang.cfg");
+                }
+                if (!string.IsNullOrEmpty(_cfgPath) && File.Exists(_cfgPath))
+                {
+                    string raw = File.ReadAllText(_cfgPath).Trim().ToLowerInvariant();
+                    _isVi = raw.StartsWith("vi");
+                }
+                else
+                {
+                    _isVi = false; // Global default: English
+                }
+                _lastCheckTickMs = Environment.TickCount64;
+            }
+            catch { }
+        }
+
+        public static string L(string en, string vi) => IsVi ? vi : en;
+    }
+
     public enum MobileControlMode
     {
         VirtualGamepad = 0,        // Original SDViOSTouchControls gamepad overlay
@@ -40,7 +91,8 @@ namespace SDVMobileControls
         public bool SafeCrafting { get; set; } = true;      // Hover-first 2-tap safe crafting/cooking/bundles
         public int AutoSaveMinutes { get; set; } = 0;       // 0 = OFF (default, zero stutter), 3 / 5 / 10 minutes periodic AutoSave slot
         public bool ReduceWeather { get; set; } = false;    // Default OFF; optional cap on excessive rain/wind debris particles for smoother FPS
-        public float UiScaleOverride { get; set; } = 0.0f;  // 0 = game default, or 0.75..1.50 live UI scale for PC mod menus
+        // 0 = game default, or 0.75..2.00 live UI scale (with automatic smart Auto-Fit for tall PC/Mod menus!)
+        public float UiScaleOverride { get; set; } = 0.0f;
         public float ButtonScale { get; set; } = 1.0f;
 
         // v7.11 Mobile Pro toggles (all cleanly switchable in Mod Garden!)
@@ -387,8 +439,8 @@ namespace SDVMobileControls
                             break;
                         case "reduceweather": ReduceWeather = ParseBool(v, false); break;
                         case "uiscale":
-                            float us = ParseFloat(v, 0.0f, 0.0f, 1.50f);
-                            UiScaleOverride = (us >= 0.70f) ? Math.Clamp(us, 0.75f, 1.50f) : 0.0f;
+                            float us = ParseFloat(v, 0.0f, 0.0f, 2.00f);
+                            UiScaleOverride = (us >= 0.70f) ? Math.Clamp(us, 0.75f, 2.00f) : 0.0f;
                             break;
                         case "buttonscale": ButtonScale = ParseFloat(v, 1.0f, 0.75f, 1.45f); break;
                         case "emotebtn": ShowEmoteButton = ParseBool(v, true); break;

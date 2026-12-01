@@ -5,7 +5,7 @@
 ---
 
 ### Which iOS / iPadOS versions are supported?
-Starting with **v2.0.0**, Garden Launcher ships **one single official universal IPA** (`Garden-Launcher-2.0.0-iOS.ipa`) supporting **iOS & iPadOS 16.0 through 27+**. Legacy iOS 14 & 15 devices are no longer supported.
+Starting with **v2.0.0**, Garden Launcher ships **one single official universal IPA** (`Garden-Launcher-2.0.1-iOS.ipa`) supporting **iOS & iPadOS 16.0 through 27+**. Legacy iOS 14 & 15 devices are no longer supported.
 
 ---
 

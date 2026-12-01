@@ -3050,7 +3050,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         float safePadVal = (_mobileCfg.safePaddingPx < 0) ? -4.0f : (float)_mobileCfg.safePaddingPx;
         [_pane addArrangedSubview:mkGroupedRows(@[
             [self mkSliderRow:SDVL(@"Dynamic Island / Notch Padding", @"Đệm lề Tai thỏ / Dynamic Island") min:-4.0f max:80.0f val:safePadVal valText:safePadTxt tag:19 info:SDVL(@"Extra horizontal inset so HUD elements stay clear of the Dynamic Island or notch.", @"Khoảng đệm ngang đẩy giao diện tránh khu vực Tai thỏ / Dynamic Island.") icon:@"iphone.gen3" color:kTintIndigo],
-            [self mkSliderRow:SDVL(@"Game & Mod UI Scale", @"Tỉ lệ Menu PC / Mod") min:0.70f max:1.50f val:uiScVal valText:uiScTxt tag:18 info:SDVL(@"Overrides Stardew Valley's built-in UI zoom scale for PC menus and mods.", @"Tùy chỉnh phóng to/thu nhỏ các cửa sổ Menu PC và giao diện Mod.") icon:@"textformat.size" color:kTintBlue]
+            [self mkSliderRow:SDVL(@"Game & Mod UI Scale", @"Tỉ lệ giao diện Game & Mod") min:0.70f max:2.00f val:uiScVal valText:uiScTxt tag:18 info:SDVL(@"Enlarges Stardew Valley's HUD, clock, toolbar, and dialogue boxes up to 200%. Tall PC and Mod menus (Inventory, Shop, CJB, GMCM) automatically auto-fit to your screen height so close (X) buttons and bottom rows never clip off-screen.", @"Phóng to HUD, đồng hồ, thanh công cụ và hộp thoại Stardew Valley lên tới 200%. Các cửa sổ Menu PC & Mod cao (Túi đồ, Shop, CJB, GMCM) sẽ tự động co vừa chiều cao màn hình để không bao giờ bị cắt mất nút đóng (X) hay hàng dưới cùng.") icon:@"textformat.size" color:kTintBlue]
         ], 14)];
 
     } else if (_ctrlSectionTab == 2) {
@@ -3417,7 +3417,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             return;
         case 18:
             if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
-            _mobileCfg.uiScaleOverride = (sl.value < 0.73f) ? 0.0f : sdvClampf(q, 0.75f, 1.50f);
+            _mobileCfg.uiScaleOverride = (sl.value < 0.73f) ? 0.0f : sdvClampf(q, 0.75f, 2.00f);
             [self syncLiveLabels];
             {
                 NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
@@ -4365,8 +4365,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [qsRow addArrangedSubview:mkLabel(SDVL(@"Quick Start & Gestures", @"Hướng dẫn nhanh & Cử chỉ"), 13.5, UIFontWeightMedium, kInkPrimary)];
     [qsRow addArrangedSubview:mkFeatureInfoButton(
         SDVL(@"Quick Start & Gestures", @"Hướng dẫn nhanh & Cử chỉ"),
-        SDVL(@"• Open Mod Garden anytime: 3-finger double-tap.\n• Install Mods: Select .ZIP/.RAR/.7Z/.XNB or folders in the Install tab, then reopen the app.\n• Edit Touch Layout: Tap EDIT in-game or Edit Layout in Controls.\n• Tap any ⓘ icon across Mod Garden to inspect what a feature does.",
-             @"• Mở Mod Garden bất kỳ lúc nào: chạm 3 ngón tay × 2 lần.\n• Cài Mod: Chọn tệp .ZIP/.RAR/.7Z/.XNB hoặc thư mục ở tab Cài Mod, sau đó mở lại app.\n• Chỉnh nút: Bấm EDIT trong game hoặc Edit Layout ở tab Điều khiển.\n• Chạm vào biểu tượng ⓘ cạnh từng tính năng để xem giải thích chi tiết."),
+        SDVL(@"• Open Mod Garden after loading completes: 3-finger double-tap.\n• Install Mods: Select .ZIP/.RAR/.7Z/.XNB or folders in the Install tab, then reopen the app.\n• Edit Touch Layout: Tap EDIT in-game or Edit Layout in Controls.\n• Tap any ⓘ icon across Mod Garden to inspect what a feature does.",
+             @"• Mở Mod Garden sau khi tải xong: chạm 3 ngón tay × 2 lần.\n• Cài Mod: Chọn tệp .ZIP/.RAR/.7Z/.XNB hoặc thư mục ở tab Cài Mod, sau đó mở lại app.\n• Chỉnh nút: Bấm EDIT trong game hoặc Edit Layout ở tab Điều khiển.\n• Chạm vào biểu tượng ⓘ cạnh từng tính năng để xem giải thích chi tiết."),
         @"questionmark.circle.fill", kTintTeal)];
     [qsRow addArrangedSubview:[UIView new]];
     SDVAppleButton *bugBtn = mkIOSButton(SDVL(@"Bug Report", @"Báo lỗi"), @"ladybug.fill", [kTintRed colorWithAlphaComponent:0.13], kTintRed, 12, UIEdgeInsetsMake(6, 10, 6, 10));

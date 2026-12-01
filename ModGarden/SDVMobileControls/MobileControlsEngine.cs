@@ -490,7 +490,7 @@ namespace SDVMobileControls
         {
             if (_saveSlots.FinalizePendingSnapshot(out string summary))
             {
-                ShowSaveToast("DA LUU: " + summary, Environment.TickCount64 / 1000.0);
+                ShowSaveToast(GardenLang.L("SAVED: ", "DA LUU: ") + summary, Environment.TickCount64 / 1000.0);
             }
         }
 
@@ -1237,17 +1237,17 @@ namespace SDVMobileControls
                 {
                     try
                     {
-                        if (ReferenceEquals(tb, CcNameBoxField?.GetValue(cc))) return "Tên nhân vật";
-                        if (ReferenceEquals(tb, CcFarmBoxField?.GetValue(cc))) return "Tên nông trại";
-                        if (ReferenceEquals(tb, CcFavBoxField?.GetValue(cc))) return "Điều bạn yêu thích";
+                        if (ReferenceEquals(tb, CcNameBoxField?.GetValue(cc))) return GardenLang.L("Farmer Name", "Tên nhân vật");
+                        if (ReferenceEquals(tb, CcFarmBoxField?.GetValue(cc))) return GardenLang.L("Farm Name", "Tên nông trại");
+                        if (ReferenceEquals(tb, CcFavBoxField?.GetValue(cc))) return GardenLang.L("Favorite Thing", "Điều bạn yêu thích");
                     }
                     catch { }
                 }
                 if (!string.IsNullOrWhiteSpace(tb.TitleText))
                     return tb.TitleText;
             }
-            if (topMenu is NamingMenu) return "Nhập tên";
-            return "Nhập chữ";
+            if (topMenu is NamingMenu) return GardenLang.L("Enter Name", "Nhập tên");
+            return GardenLang.L("Enter Text", "Nhập chữ");
         }
 
         private void TriggerKeyboardSmart(object pad, PadBridge br, IKeyboardSubscriber explicitSub = null, IClickableMenu topMenu = null)
@@ -1768,12 +1768,12 @@ namespace SDVMobileControls
             _cfg.Save();
             string name = next switch
             {
-                MobileControlMode.InvisibleJoystick2Btn => "VO HINH",
-                MobileControlMode.VisibleJoystick2Btn => "2 NUT",
-                MobileControlMode.TapToMove => "CHAM DI",
-                _ => "KET HOP"
+                MobileControlMode.InvisibleJoystick2Btn => GardenLang.L("INVISIBLE", "VO HINH"),
+                MobileControlMode.VisibleJoystick2Btn => GardenLang.L("2 BUTTONS", "2 NUT"),
+                MobileControlMode.TapToMove => GardenLang.L("TAP TO MOVE", "CHAM DI"),
+                _ => GardenLang.L("HYBRID", "KET HOP")
             };
-            ShowSaveToast("DIEU KHIEN: " + name, nowSec);
+            ShowSaveToast(GardenLang.L("CONTROLS: ", "DIEU KHIEN: ") + name, nowSec);
             try { Game1.playSound("smallSelect"); } catch { }
         }
 
@@ -1784,7 +1784,7 @@ namespace SDVMobileControls
                 if (_inCombatAutoSwitched)
                 {
                     _inCombatAutoSwitched = false;
-                    ShowSaveToast("CHE DO CU", nowSec);
+                    ShowSaveToast(GardenLang.L("PREVIOUS MODE", "CHE DO CU"), nowSec);
                 }
                 _combatManualOverrideLoc = null;
                 return;
@@ -1797,7 +1797,7 @@ namespace SDVMobileControls
                 if (_inCombatAutoSwitched)
                 {
                     _inCombatAutoSwitched = false;
-                    ShowSaveToast("RA NGOAI: CHE DO CU", nowSec);
+                    ShowSaveToast(GardenLang.L("OUTSIDE: PREVIOUS MODE", "RA NGOAI: CHE DO CU"), nowSec);
                 }
                 return;
             }
@@ -1807,7 +1807,7 @@ namespace SDVMobileControls
                 !string.Equals(_combatManualOverrideLoc, curLoc, StringComparison.Ordinal))
             {
                 _inCombatAutoSwitched = true;
-                ShowSaveToast("VAO MO: TU DONG JOYSTICK", nowSec);
+                ShowSaveToast(GardenLang.L("MINES: AUTO JOYSTICK", "VAO MO: TU DONG JOYSTICK"), nowSec);
             }
         }
 
@@ -1836,13 +1836,13 @@ namespace SDVMobileControls
             {
                 ResetGameplayState();
                 _gamepadHideHud = _cfg.AutoHideOnGamepad && !_editMode && !_saveMenuOpen;
-                ShowSaveToast("TAY CAM NGOAI (FULL)", nowSec);
+                ShowSaveToast(GardenLang.L("EXTERNAL GAMEPAD (FULL)", "TAY CAM NGOAI (FULL)"), nowSec);
             }
             else if (mode == ExternalInputMode.KeyboardMouse)
             {
                 ResetGameplayState();
                 _gamepadHideHud = _cfg.AutoHideOnGamepad && !_editMode && !_saveMenuOpen;
-                ShowSaveToast("BAN PHIM / CHUOT NGOAI", nowSec);
+                ShowSaveToast(GardenLang.L("EXTERNAL KEYBOARD / MOUSE", "BAN PHIM / CHUOT NGOAI"), nowSec);
             }
             else
             {
@@ -1918,6 +1918,38 @@ namespace SDVMobileControls
             return true;
         }
 
+        private static bool ShouldAutoFitTallMenu(IClickableMenu menu)
+        {
+            if (menu == null) return false;
+            if (menu is DialogueBox || menu is BobberBar || menu is EmoteMenu ||
+                menu is ConfirmationDialog || menu is NamingMenu)
+                return false;
+            return true;
+        }
+
+        private float ComputeSafeMenuMaxUiScale()
+        {
+            try
+            {
+                var pp = Game1.graphics?.GraphicsDevice?.PresentationParameters;
+                int bbW = pp != null ? pp.BackBufferWidth : _vpW;
+                int bbH = pp != null ? pp.BackBufferHeight : _vpH;
+                if (bbW < 320 || bbH < 240)
+                    return 1.35f;
+                // Tall PC menus (GameMenu, ShopMenu, ItemGrabMenu, CJB, GMCM) need ~610px height & ~940px width in UI space
+                // so the top tabs, bottom inventory row, and close 'X' button never clip off-screen!
+                float maxByH = bbH / 610f;
+                float maxByW = bbW / 940f;
+                float raw = Math.Min(maxByH, maxByW);
+                float stepped = (float)Math.Floor(raw * 20f) / 20f;
+                return Math.Clamp(stepped, 1.00f, 2.00f);
+            }
+            catch
+            {
+                return 1.35f;
+            }
+        }
+
         private void ApplyLiveUiScaleAndWeather()
         {
             if (Game1.options != null)
@@ -1929,8 +1961,22 @@ namespace SDVMobileControls
                         _origDesiredUiScale = Game1.options.desiredUIScale > 0.1f ? Game1.options.desiredUIScale : 1.0f;
                         _appliedUiScaleOverride = true;
                     }
-                    if (Math.Abs(Game1.options.desiredUIScale - _cfg.UiScaleOverride) > 0.01f)
-                        Game1.options.desiredUIScale = _cfg.UiScaleOverride;
+                    // Smart Auto-Fit Mode:
+                    // Keep HUD, clock, energy/health bars, toolbar & DialogueBox at full user scale (up to 200%),
+                    // and smoothly fit tall PC/Mod menus (Inventory, Shops, Chests, CJB, GMCM) to screen height!
+                    bool canAdjustNow = Game1.gameMode == 3 && !Game1.eventUp && !Game1.isWarping && Game1.currentMinigame == null;
+                    if (canAdjustNow)
+                    {
+                        float targetScale = _cfg.UiScaleOverride;
+                        if (targetScale > 1.0f && ShouldAutoFitTallMenu(Game1.activeClickableMenu))
+                        {
+                            float safeMenuMax = ComputeSafeMenuMaxUiScale();
+                            if (targetScale > safeMenuMax)
+                                targetScale = safeMenuMax;
+                        }
+                        if (Math.Abs(Game1.options.desiredUIScale - targetScale) > 0.01f)
+                            Game1.options.desiredUIScale = targetScale;
+                    }
                 }
                 else if (_appliedUiScaleOverride)
                 {
@@ -4224,8 +4270,8 @@ namespace SDVMobileControls
                 }
 
                 string hTxt = showJunimoHint
-                    ? "CHAM LAN NUA DE BO VAO GOI"
-                    : (showDlgHint ? "CHAM LAN NUA DE CHON CAU TRA LOI" : "CHAM LAN NUA DE XAC NHAN VI TRI");
+                    ? GardenLang.L("TAP AGAIN TO PLACE IN BUNDLE", "CHAM LAN NUA DE BO VAO GOI")
+                    : (showDlgHint ? GardenLang.L("TAP AGAIN TO CONFIRM CHOICE", "CHAM LAN NUA DE CHON CAU TRA LOI") : GardenLang.L("TAP AGAIN TO CONFIRM SPOT", "CHAM LAN NUA DE XAC NHAN VI TRI"));
                 int px = PixelUi.Step(_vpH);
                 int bw = Math.Clamp((int)(_vpW * 0.42f), 260, _vpW - 40);
                 int bh = Math.Max(32, (int)(_vpH * 0.058f));
@@ -4398,7 +4444,7 @@ namespace SDVMobileControls
                                 SetGuiHidden(false);
                                 _lastHideTapSec = -10.0;
                                 try { Game1.playSound("smallSelect"); } catch { }
-                                ShowSaveToast("DA HIEN LAI GUI", nowSec);
+                                ShowSaveToast(GardenLang.L("GUI RESTORED", "DA HIEN LAI GUI"), nowSec);
                             }
                             else
                             {
@@ -4538,7 +4584,7 @@ namespace SDVMobileControls
                         {
                             if (Game1.eventUp)
                             {
-                                ShowSaveToast("KHONG THE LUU TRONG SU KIEN / LE HOI", nowSec);
+                                ShowSaveToast(GardenLang.L("CANNOT SAVE DURING EVENT / FESTIVAL", "KHONG THE LUU TRONG SU KIEN / LE HOI"), nowSec);
                                 try { Game1.playSound("cancel"); } catch { }
                             }
                             else
@@ -4596,7 +4642,7 @@ namespace SDVMobileControls
                             _hideTapTouchId = -1;
                             ResetGameplayState();
                             try { Game1.playSound("bigDeSelect"); } catch { }
-                            ShowSaveToast("DA AN GUI - CHAM 2 LAN DE HIEN LAI", nowSec);
+                            ShowSaveToast(GardenLang.L("GUI HIDDEN - DOUBLE TAP TO RESTORE", "DA AN GUI - CHAM 2 LAN DE HIEN LAI"), nowSec);
                             ApplyToPad(pad, Vector2.Zero, false, false, false);
                             return;
                         }
@@ -7079,12 +7125,12 @@ namespace SDVMobileControls
                         if (!ok)
                         {
                             _saveSlots.CancelPendingSnapshot();
-                            ShowSaveToast(br != null ? "KHONG THE LUU LUC NAY" : "QUICKSAVE LOI", nowSec);
+                            ShowSaveToast(br != null ? GardenLang.L("CANNOT SAVE RIGHT NOW", "KHONG THE LUU LUC NAY") : GardenLang.L("QUICKSAVE ERROR", "QUICKSAVE LOI"), nowSec);
                             try { Game1.playSound("cancel"); } catch { }
                         }
                         else
                         {
-                            ShowSaveToast("DANG LUU BAN MOI...", nowSec);
+                            ShowSaveToast(GardenLang.L("SAVING NEW SLOT...", "DANG LUU BAN MOI..."), nowSec);
                             CloseSaveMenu(flushExternal: true);
                             try { Game1.playSound("coin"); } catch { }
                         }
@@ -7114,7 +7160,7 @@ namespace SDVMobileControls
                         }
                         else
                         {
-                            ShowSaveToast("CHON 1 BAN LUU DE TAI", nowSec);
+                            ShowSaveToast(GardenLang.L("SELECT A SAVE SLOT TO LOAD", "CHON 1 BAN LUU DE TAI"), nowSec);
                             try { Game1.playSound("cancel"); } catch { }
                         }
                         return;
@@ -7128,7 +7174,7 @@ namespace SDVMobileControls
                                 var updated = _saveSlots.GetSlotsForCurrentSave();
                                 _saveSelectedIdx = updated.Count > 0 ? Math.Min(_saveSelectedIdx, updated.Count - 1) : -1;
                                 _saveScrollIdx = Math.Clamp(_saveScrollIdx, 0, Math.Max(0, updated.Count - SaveVisibleRows));
-                                ShowSaveToast("DA XOA BAN LUU", nowSec);
+                                ShowSaveToast(GardenLang.L("SAVE SLOT DELETED", "DA XOA BAN LUU"), nowSec);
                                 try { Game1.playSound("trashcan"); } catch { }
                             }
                         }
@@ -7248,7 +7294,7 @@ namespace SDVMobileControls
             Color ink = Game1.textColor;
 
             var slots = _saveSlots.GetSlotsForCurrentSave();
-            string title = $"QUẢN LÝ LƯU NHANH ({slots.Count})";
+            string title = GardenLang.L($"QUICKSAVE MANAGER ({slots.Count})", $"QUẢN LÝ LƯU NHANH ({slots.Count})");
             var hdrRect = new Rectangle(_savePanelRect.X + px * 8, _savePanelRect.Y + px * 4, _savePanelRect.Width - _saveCloseRect.Width - px * 18, _saveCloseRect.Height);
             DrawCenteredGameText(sb, _pixel, _bridge, title, hdrRect, ink, fBase * 1.02f, titleFs);
 
@@ -7261,8 +7307,8 @@ namespace SDVMobileControls
             {
                 var empty1 = new Rectangle(_saveListRect.X + px * 4, _saveListRect.Y + _saveListRect.Height / 3, _saveListRect.Width - px * 8, _saveListRect.Height / 5);
                 var empty2 = new Rectangle(_saveListRect.X + px * 4, empty1.Bottom + px * 2, _saveListRect.Width - px * 8, _saveListRect.Height / 5);
-                DrawCenteredGameText(sb, _pixel, _bridge, "Chưa có bản lưu nhanh nào", empty1, ink, fBase * 0.90f, btnFs);
-                DrawCenteredGameText(sb, _pixel, _bridge, "Bấm '+ Lưu mới' để tạo mốc thời gian", empty2, ink * 0.82f, fBase * 0.78f, rowFs);
+                DrawCenteredGameText(sb, _pixel, _bridge, GardenLang.L("No quick-saves yet", "Chưa có bản lưu nhanh nào"), empty1, ink, fBase * 0.90f, btnFs);
+                DrawCenteredGameText(sb, _pixel, _bridge, GardenLang.L("Tap '+ New Save' to create a snapshot", "Bấm '+ Lưu mới' để tạo mốc thời gian"), empty2, ink * 0.82f, fBase * 0.78f, rowFs);
             }
             else
             {
@@ -7307,9 +7353,9 @@ namespace SDVMobileControls
 
             // Native Stardew bottom action buttons (+ Lưu mới | Tải bản này | Xóa)
             bool hasSel = (_saveSelectedIdx >= 0 && _saveSelectedIdx < slots.Count);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _saveNewBtnRect, "+ Lưu mới", new Color(234, 255, 232), fBase * 0.90f, _vpH);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _saveLoadBtnRect, "Tải bản này", hasSel ? new Color(255, 246, 218) : (Color.White * 0.55f), fBase * 0.90f, _vpH);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _saveDelBtnRect, "Xóa", hasSel ? new Color(255, 232, 228) : (Color.White * 0.55f), fBase * 0.90f, _vpH);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _saveNewBtnRect, GardenLang.L("+ New Save", "+ Lưu mới"), new Color(234, 255, 232), fBase * 0.90f, _vpH);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _saveLoadBtnRect, GardenLang.L("Load Slot", "Tải bản này"), hasSel ? new Color(255, 246, 218) : (Color.White * 0.55f), fBase * 0.90f, _vpH);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _saveDelBtnRect, GardenLang.L("Delete", "Xóa"), hasSel ? new Color(255, 232, 228) : (Color.White * 0.55f), fBase * 0.90f, _vpH);
         }
 
         // =========================================================================
@@ -7604,12 +7650,12 @@ namespace SDVMobileControls
             PixelUi.DrawNativeDialogBox(sb, _pixel, _editToolbarRect, 0.96f, drawShadow: true);
 
             float tbScale = Math.Clamp(_vpH / 920f, 0.70f, 1.25f);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editAddKeyBtnRect, "+Phím", new Color(244, 232, 255), tbScale, _vpH, drawShadow: false);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editAddKeyBtnRect, GardenLang.L("+Key", "+Phím"), new Color(244, 232, 255), tbScale, _vpH, drawShadow: false);
             bool canDel = (_editSelected == EditTarget.CustomKey && _editSelectedCustomId > 0);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editDelKeyBtnRect, "Xóa", canDel ? new Color(255, 228, 224) : (Color.White * 0.55f), tbScale, _vpH, drawShadow: false);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editDelKeyBtnRect, GardenLang.L("Del", "Xóa"), canDel ? new Color(255, 228, 224) : (Color.White * 0.55f), tbScale, _vpH, drawShadow: false);
             PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editResetBtnRect, "Reset", Color.White, tbScale, _vpH, drawShadow: false);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editCancelBtnRect, "Hủy", new Color(255, 244, 220), tbScale, _vpH, drawShadow: false);
-            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editSaveBtnRect, "Lưu", new Color(232, 255, 230), tbScale, _vpH, drawShadow: false);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editCancelBtnRect, GardenLang.L("Cancel", "Hủy"), new Color(255, 244, 220), tbScale, _vpH, drawShadow: false);
+            PixelUi.DrawNativeButton(sb, _pixel, _bridge, _editSaveBtnRect, GardenLang.L("Save", "Lưu"), new Color(232, 255, 230), tbScale, _vpH, drawShadow: false);
 
             // In-Game PC Key Picker Modal
             if (_keyPickerOpen)
@@ -7624,7 +7670,7 @@ namespace SDVMobileControls
             float fBase = Math.Clamp(_vpH / 840f, 0.72f, 1.35f);
             int titleFs = Math.Max(2, _vpH / 250);
             var hdrRect = new Rectangle(_pickerPanelRect.X + 18, _pickerPanelRect.Y + 10, _pickerPanelRect.Width - 120, Math.Max(36, _vpH / 16));
-            DrawCenteredGameText(sb, _pixel, _bridge, "Chọn phím PC để thêm", hdrRect, Game1.textColor, fBase * 0.98f, titleFs);
+            DrawCenteredGameText(sb, _pixel, _bridge, GardenLang.L("Choose a PC Key to Add", "Chọn phím PC để thêm"), hdrRect, Game1.textColor, fBase * 0.98f, titleFs);
             PixelUi.DrawNativeCloseX(sb, _pickerCloseRect, 1f);
 
             int cellFs = Math.Max(1, _vpH / 300);

@@ -1,32 +1,29 @@
 {
-  "version": "2.0.0",
-  "build": 20000,
-  "min_ipa_build": 20000,
+  "version": "2.0.1",
+  "build": 20100,
+  "min_ipa_build": 20100,
   "date": "2026-12-01",
   "discord_url": "https://discord.gg/tuTKv9xQ2Z",
-  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.0",
-  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa",
-  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa",
-  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa",
+  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.1",
+  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa",
+  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa",
+  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa",
   "hotpatch_url": "",
   "hotpatch_sha256": "",
   "hotpatch_size": 0,
   "summary": [
-    "Global Edition (English default + Tiếng Việt): First-launch language selector and instant 1-tap EN | VI live switcher across every screen, boot milestone, and alert.",
-    "Redesigned Mod Garden UI: Clean 8-tab grouped Apple Split-View sidebar, animated SF Symbol feature icons, and inline ⓘ info popovers replacing verbose clutter.",
-    "Removed all abrupt restart buttons & _exit(0) calls for safer iOS session lifecycle handling.",
-    "Unified Single Official IPA for iOS & iPadOS 16–27+ (dropped legacy iOS 14–15 builds) with a brand-new SMAPI/Geode-grade GitHub portal & docs site."
+    "Smart Game & Mod UI Scale up to 200% with Auto-Fit: Enlarge the HUD, clock, toolbar, and dialogue boxes up to 200% while tall PC/Mod menus (Inventory, Shop, CJB, GMCM) automatically fit your screen height so close (X) buttons and bottom rows never clip.",
+    "100% English / Vietnamese localization across every loading milestone and in-game C# UI (SDVMobileControls boot stages, asset progress, QuickSave toasts, Shop/Crafting popups, Layout Editor, and PC Key Picker) synced live with your Launcher language.",
+    "Clarified the 3-finger double-tap hint on the loading screen and Quick Start guide: open Mod Garden after loading completes."
   ],
   "summary_en": [
-    "Global Edition (English default + Tiếng Việt): First-launch language selector and instant 1-tap EN | VI live switcher across every screen, boot milestone, and alert.",
-    "Redesigned Mod Garden UI: Clean 8-tab grouped Apple Split-View sidebar, animated SF Symbol feature icons, and inline ⓘ info popovers replacing verbose clutter.",
-    "Removed all abrupt restart buttons & _exit(0) calls for safer iOS session lifecycle handling.",
-    "Unified Single Official IPA for iOS & iPadOS 16–27+ (dropped legacy iOS 14–15 builds) with a brand-new SMAPI/Geode-grade GitHub portal & docs site."
+    "Smart Game & Mod UI Scale up to 200% with Auto-Fit: Enlarge the HUD, clock, toolbar, and dialogue boxes up to 200% while tall PC/Mod menus (Inventory, Shop, CJB, GMCM) automatically fit your screen height so close (X) buttons and bottom rows never clip.",
+    "100% English / Vietnamese localization across every loading milestone and in-game C# UI (SDVMobileControls boot stages, asset progress, QuickSave toasts, Shop/Crafting popups, Layout Editor, and PC Key Picker) synced live with your Launcher language.",
+    "Clarified the 3-finger double-tap hint on the loading screen and Quick Start guide: open Mod Garden after loading completes."
   ],
   "summary_vi": [
-    "Phiên bản Quốc tế (mặc định Tiếng Anh + hỗ trợ Tiếng Việt): Chọn ngôn ngữ ngay lần đầu mở app & chuyển đổi tức thì EN | VI 1 chạm không cần khởi động lại.",
-    "Thiết kế lại toàn bộ giao diện Mod Garden: Thanh bên 8 mục chia nhóm gọn gàng, icon động cho từng tính năng và nút thông tin ⓘ thay thế hoàn toàn các đoạn ghi chú rườm rà.",
-    "Loại bỏ hoàn toàn các nút Khởi động lại đột ngột (_exit(0)) để bảo vệ phiên chơi iOS ổn định.",
-    "Hợp nhất duy nhất 1 bản IPA chính thức cho iOS & iPadOS 16–27+ (bỏ hoàn toàn bản iOS 14–15) cùng trang GitHub & Web tài liệu thiết kế chuẩn SMAPI/Geode."
+    "Tỉ lệ giao diện Game & Mod thông minh lên tới 200% kèm Auto-Fit: Phóng to HUD, đồng hồ, thanh công cụ và hộp thoại tới 200%, đồng thời các cửa sổ Menu PC & Mod cao (Túi đồ, Shop, CJB, GMCM) tự động co vừa màn hình để không bị cắt mất nút đóng (X) hay hàng dưới cùng.",
+    "Hoàn thiện 100% song ngữ Tiếng Anh / Tiếng Việt cho toàn bộ màn hình loading và giao diện C# trong game (tiến trình nạp tài nguyên, thông báo QuickSave, popup Mua/Bán/Chế đồ, Edit Layout và chọn phím PC) đồng bộ tức thì theo ngôn ngữ Launcher.",
+    "Cập nhật rõ hướng dẫn cử chỉ chạm 3 ngón × 2 trên màn hình tải và Hướng dẫn nhanh: mở Mod Garden sau khi tải xong."
   ]
 }

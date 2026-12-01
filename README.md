@@ -36,8 +36,8 @@
 
 <br />
 
-<a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa">
-  <img src="https://img.shields.io/badge/⬇%20Download%20Official%20IPA%20(v2.0.0)-iOS%20%2F%20iPadOS%2016–27+-22c55e?style=for-the-badge" alt="Download Official IPA" />
+<a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa">
+  <img src="https://img.shields.io/badge/⬇%20Download%20Official%20IPA%20(v2.0.1)-iOS%20%2F%20iPadOS%2016–27+-22c55e?style=for-the-badge" alt="Download Official IPA" />
 </a>
 
 <sub>Single universal build · Requires iOS / iPadOS 16.0 or newer · <a href="CHANGELOG.md">View Changelog</a></sub>
@@ -62,7 +62,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>🪴 Built-in Mod Garden Manager</h3>
-      Double-tap with <strong>3 fingers</strong> anytime to install <code>.zip</code>, <code>.rar</code>, <code>.7z</code>, <code>.xnb</code>, or folders directly from Files — complete with conflict diagnostics, live <code>config.json</code> editor, Mod Profiles, APFS case-healer, and one-tap Undo.
+      Double-tap with <strong>3 fingers</strong> after loading completes to install <code>.zip</code>, <code>.rar</code>, <code>.7z</code>, <code>.xnb</code>, or folders directly from Files — complete with conflict diagnostics, live <code>config.json</code> editor, Mod Profiles, APFS case-healer, and one-tap Undo.
     </td>
   </tr>
   <tr>
@@ -93,9 +93,9 @@
 
 | Step | Action | Details |
 | :--- | :--- | :--- |
-| **1. Install IPA** | Download [`Garden-Launcher-2.0.0-iOS.ipa`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.0/Garden-Launcher-2.0.0-iOS.ipa) | Sideload via **TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign**. *(iOS / iPadOS 16.0 – 27+)* |
+| **1. Install IPA** | Download [`Garden-Launcher-2.0.1-iOS.ipa`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.1/Garden-Launcher-2.0.1-iOS.ipa) | Sideload via **TrollStore, SideStore, AltStore, Sideloadly, KSign, or ESign**. *(iOS / iPadOS 16.0 – 27+)* |
 | **2. Import Game Data** | Supply your own legal **Stardew Valley PC 1.6.15** files | Open Garden Launcher → choose language (`English` / `Tiếng Việt`) → tap **Import Game Data** and pick your PC `.zip`/`.rar`/`.7z` or folder (`Content/` + core PC `.dll`s). |
-| **3. Mod & Play** | Close & reopen the app, then **3-finger double-tap** in-game | Open **Mod Garden** anytime to install mods, switch profiles, customize controls, manage saves, or inspect live SMAPI logs. |
+| **3. Mod & Play** | Close & reopen the app, then **3-finger double-tap** once loaded | Open **Mod Garden** after loading completes to install mods, switch profiles, customize controls & up to 200% Smart UI Scale, manage saves, or inspect live SMAPI logs. |
 
 > [!TIP]
 > **Upgrading from v1.x?** Install the new IPA **directly over your existing app** using the same Bundle ID (`com.gardenlauncher.sdvios`). Do **not** uninstall first — 100% of your Saves, Mods, and Settings are preserved automatically.
@@ -108,7 +108,7 @@
 - 🧩 **[Modding Guide](docs/modding.md)** — Installing SMAPI mods, Content Patcher packs, `.XNB` files, Profiles & Conflict Diagnostics
 - 🤝 **[Multiplayer & Co-op Guide](docs/coop.md)** — Hosting & joining over Wi-Fi LAN, Tailscale, and ZeroTier
 - ❓ **[FAQ & Troubleshooting](docs/faq.md)** — Common fixes, RAM tuning for 4GB/6GB devices, and bug reporting
-- 📋 **[Changelog](CHANGELOG.md)** — Full release history from `v1.0.0` to `v2.0.0`
+- 📋 **[Changelog](CHANGELOG.md)** — Full release history from `v1.0.0` to `v2.0.1`
 
 ---
 

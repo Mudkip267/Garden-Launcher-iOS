@@ -218,17 +218,17 @@ namespace SDVMobileControls
 
         public bool RestoreAndLoadSlot(SaveSlotInfo slot, PadBridge bridge, out string message)
         {
-            message = "KHONG THE TAI BAN LUU";
+            message = GardenLang.L("CANNOT LOAD SAVE", "KHONG THE TAI BAN LUU");
             if (slot == null || string.IsNullOrEmpty(slot.SlotDir) || bridge == null)
                 return false;
             if (Game1.IsMultiplayer && !Game1.IsMasterGame)
             {
-                message = "CHI CHU PHONG MOI TAI DUOC";
+                message = GardenLang.L("HOST ONLY CAN LOAD", "CHI CHU PHONG MOI TAI DUOC");
                 return false;
             }
             if (bridge.IsMiddaySaving() || bridge.IsQuickSaveReloading())
             {
-                message = "DANG XU LY LUU / TAI";
+                message = GardenLang.L("SAVE / LOAD IN PROGRESS", "DANG XU LY LUU / TAI");
                 return false;
             }
 
@@ -238,14 +238,14 @@ namespace SDVMobileControls
                 string targetSaveDir = Constants.CurrentSavePath;
                 if (!Directory.Exists(filesDir) || string.IsNullOrEmpty(targetSaveDir) || !Directory.Exists(targetSaveDir))
                 {
-                    message = "THIEU FILE BAN LUU";
+                    message = GardenLang.L("MISSING SAVE FILES", "THIEU FILE BAN LUU");
                     return false;
                 }
 
                 string[] snapFiles = Directory.GetFiles(filesDir);
                 if (snapFiles.Length == 0)
                 {
-                    message = "THIEU FILE BAN LUU";
+                    message = GardenLang.L("MISSING SAVE FILES", "THIEU FILE BAN LUU");
                     return false;
                 }
 
@@ -254,7 +254,7 @@ namespace SDVMobileControls
                 bool hasSnapQs = File.Exists(snapQs);
                 if (!hasSnapQs && string.IsNullOrEmpty(liveQs))
                 {
-                    message = "THIEU TRANG THAI LUU NHANH";
+                    message = GardenLang.L("MISSING QUICKSAVE STATE", "THIEU TRANG THAI LUU NHANH");
                     return false;
                 }
 
@@ -291,7 +291,7 @@ namespace SDVMobileControls
             }
             catch (Exception ex)
             {
-                message = "LOI TAI: " + ex.Message;
+                message = GardenLang.L("LOAD ERROR: ", "LOI TAI: ") + ex.Message;
                 _monitor?.Log($"[SaveSlots] RestoreAndLoadSlot error: {ex}", LogLevel.Warn);
                 return false;
             }

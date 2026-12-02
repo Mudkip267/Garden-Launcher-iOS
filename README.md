@@ -32,17 +32,20 @@
   <a href="https://discord.gg/tuTKv9xQ2Z">
     <img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" />
   </a>
+  <a href="https://ko-fi.com/gardenlc/">
+    <img src="https://img.shields.io/badge/Ko--fi-Buy%20a%20Coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-fi" />
+  </a>
 </p>
 
 <br />
 
 <p>
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–15-22c55e?style=for-the-badge" alt="Download iOS 14-15 IPA" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS14-15.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.3)-iOS%20%2F%20iPadOS%2014–15-22c55e?style=for-the-badge" alt="Download iOS 14-15 IPA" />
   </a>
   &nbsp;
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2016–27+-0ea5e9?style=for-the-badge" alt="Download iOS 16-27+ IPA" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Download%20IPA%20(v2.0.3)-iOS%20%2F%20iPadOS%2016–27+-0ea5e9?style=for-the-badge" alt="Download iOS 16-27+ IPA" />
   </a>
 </p>
 
@@ -159,16 +162,39 @@ flowchart LR
 dotnet build ModGarden/SDVMobileControls/SDVMobileControls.csproj -c Release
 # Build iOS 14–15 (Classic UIApplicationDelegate)
 python scripts/package_embedded.py --launcher --no-scene --min-ios=14.0 \
-  <base.ipa> <SDVModGarden_ios14.dylib> <zsign> Garden-Launcher-2.0.2-iOS14-15.ipa \
+  <base.ipa> <SDVModGarden_ios14.dylib> <zsign> Garden-Launcher-2.0.3-iOS14-15.ipa \
   <v7-host.dll> <v7-touch.dll> <Lidgren.Network.dll>
 
 # Build iOS 16–27+ (Modern UIScene / SDVSceneDelegate)
 python scripts/package_embedded.py --launcher --min-ios=16.0 \
-  <base.ipa> <SDVModGarden_ios16.dylib> <zsign> Garden-Launcher-2.0.2-iOS16-27.ipa \
+  <base.ipa> <SDVModGarden_ios16.dylib> <zsign> Garden-Launcher-2.0.3-iOS16-27.ipa \
   <v7-host.dll> <v7-touch.dll> <Lidgren.Network.dll>
 ```
 
 </details>
+
+---
+
+## 💖 Support & Donate
+
+Garden Launcher iOS is **100% free, open-source, and ad-free**. If the launcher helps you enjoy modded Stardew Valley on iPhone/iPad and you'd like to buy the developer a coffee:
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <h3>🌍 International — Ko-fi</h3>
+      <p>Support via PayPal, Card, or Apple Pay (no Ko-fi account required).</p>
+      <a href="https://ko-fi.com/gardenlc/">
+        <img src="https://img.shields.io/badge/☕%20Buy%20me%20a%20Coffee-ko--fi.com%2Fgardenlc-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support on Ko-fi" />
+      </a>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <h3>🇻🇳 Vietnam — VietQR (NAPAS 24/7)</h3>
+      <p><strong>VietinBank</strong> · Account: <code>14270686</code></p>
+      <img src="docs/assets/vietqr-garden.png" alt="VietQR VietinBank 14270686" width="210" />
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -186,6 +212,7 @@ python scripts/package_embedded.py --launcher --min-ios=16.0 \
 - **[DeadAKJ/SDViosport](https://github.com/DeadAKJ/SDViosport)** — Open-source iOS .NET 8 / MonoGame host foundation (MIT).
 - **[SMAPI (Pathoschild)](https://smapi.io/)** — Stardew Modding API 4.5.2 (LGPL-3.0).
 - **Nguyễn Ngọc Nguyên ([@Mudkip267](https://github.com/Mudkip267/Garden-Launcher-iOS))** — Original Garden Launcher iOS vision & open-source foundation.
+- **[OhoDavi Anime Portraits](https://www.nexusmods.com/stardewvalley/mods/1839)** — Haley & Abigail pixel-anime portraits featured in the in-app Donate tab.
 - **[miniz](https://github.com/richgel999/miniz)**, **MonoGame**, and **.NET 8** — Open-source runtime & compression libraries.
 
 ---

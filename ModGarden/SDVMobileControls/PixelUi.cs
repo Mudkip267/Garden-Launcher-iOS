@@ -26,11 +26,128 @@ namespace SDVMobileControls
     {
         public static float GlobalOpacity { get; set; } = 1.0f;
 
+        // v2.0.3 Self-Made Custom HUD & PC Key Theme State (100% independent of Game1.mouseCursors!)
+        // Style: 0 = 16-bit Self-Drawn Pixel Art, 1 = Modern Smooth Rounded Glass (9-slice)
+        public static int HudStyle { get; set; } = 0;
+        public static Color HudColor { get; set; } = new Color(107, 68, 35); // Warm Stardew Wood (#6B4423)
+        public static float HudOpacity { get; set; } = 0.90f;
+
+        public static int PcKeyStyle { get; set; } = 0;
+        public static Color PcKeyColor { get; set; } = new Color(105, 59, 158); // Amethyst (#693B9E)
+        public static float PcKeyOpacity { get; set; } = 0.90f;
+
         private static Texture2D _pxCircleFill;
         private static Texture2D _pxCircleRing;
         private static Texture2D _pxJoyTicks;
+        private static Texture2D _smoothFill9;
+        private static Texture2D _smoothBorder9;
+        private const int SmoothTexSz = 32;
+        private const int SmoothCornerPx = 11;
 
         public static int Step(int vpH) => Math.Max(2, vpH / 380);
+
+        public static void EnsureSmooth9SliceTextures(GraphicsDevice gd)
+        {
+            if (gd == null) return;
+            if (_smoothFill9 != null && !_smoothFill9.IsDisposed && _smoothBorder9 != null && !_smoothBorder9.IsDisposed) return;
+
+            const int sz = SmoothTexSz;
+            const float radius = 9.2f;
+            const float half = (sz - 1) * 0.5f;
+            const float boxHalf = half - radius - 0.5f;
+            const float borderW = 1.75f;
+
+            var fillData = new Color[sz * sz];
+            var borderData = new Color[sz * sz];
+
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = Math.Abs(x - half) - boxHalf;
+                    float dy = Math.Abs(y - half) - boxHalf;
+                    float ox = Math.Max(dx, 0f);
+                    float oy = Math.Max(dy, 0f);
+                    float outside = (float)Math.Sqrt(ox * ox + oy * oy);
+                    float inside = Math.Min(Math.Max(dx, dy), 0f);
+                    float sd = outside + inside - radius; // < 0 inside, > 0 outside
+
+                    float fillA = Math.Clamp(0.55f - sd * 0.85f, 0f, 1f);
+                    float innerA = Math.Clamp(0.55f - (sd + borderW) * 0.85f, 0f, 1f);
+                    float ringA = Math.Clamp(fillA - innerA, 0f, 1f);
+
+                    int idx = y * sz + x;
+                    fillData[idx] = fillA > 0.002f ? (Color.White * fillA) : Color.Transparent;
+                    borderData[idx] = ringA > 0.002f ? (Color.White * ringA) : Color.Transparent;
+                }
+            }
+
+            _smoothFill9 = new Texture2D(gd, sz, sz);
+            _smoothFill9.SetData(fillData);
+            _smoothBorder9 = new Texture2D(gd, sz, sz);
+            _smoothBorder9.SetData(borderData);
+        }
+
+        private static void Draw9Slice(SpriteBatch sb, Texture2D tex, Rectangle dst, int cSrc, Color col)
+        {
+            if (sb == null || tex == null || dst.Width <= 0 || dst.Height <= 0) return;
+            int w = tex.Width;
+            int h = tex.Height;
+            int cDst = Math.Min(cSrc, Math.Min(dst.Width / 2, dst.Height / 2));
+            if (cDst <= 0)
+            {
+                sb.Draw(tex, dst, col);
+                return;
+            }
+            int midSrcW = w - cSrc * 2;
+            int midSrcH = h - cSrc * 2;
+            int midDstW = dst.Width - cDst * 2;
+            int midDstH = dst.Height - cDst * 2;
+
+            // 4 corners
+            sb.Draw(tex, new Rectangle(dst.X, dst.Y, cDst, cDst), new Rectangle(0, 0, cSrc, cSrc), col);
+            sb.Draw(tex, new Rectangle(dst.Right - cDst, dst.Y, cDst, cDst), new Rectangle(w - cSrc, 0, cSrc, cSrc), col);
+            sb.Draw(tex, new Rectangle(dst.X, dst.Bottom - cDst, cDst, cDst), new Rectangle(0, h - cSrc, cSrc, cSrc), col);
+            sb.Draw(tex, new Rectangle(dst.Right - cDst, dst.Bottom - cDst, cDst, cDst), new Rectangle(w - cSrc, h - cSrc, cSrc, cSrc), col);
+
+            // 4 edges
+            if (midDstW > 0)
+            {
+                sb.Draw(tex, new Rectangle(dst.X + cDst, dst.Y, midDstW, cDst), new Rectangle(cSrc, 0, midSrcW, cSrc), col);
+                sb.Draw(tex, new Rectangle(dst.X + cDst, dst.Bottom - cDst, midDstW, cDst), new Rectangle(cSrc, h - cSrc, midSrcW, cSrc), col);
+            }
+            if (midDstH > 0)
+            {
+                sb.Draw(tex, new Rectangle(dst.X, dst.Y + cDst, cDst, midDstH), new Rectangle(0, cSrc, cSrc, midSrcH), col);
+                sb.Draw(tex, new Rectangle(dst.Right - cDst, dst.Y + cDst, cDst, midDstH), new Rectangle(w - cSrc, cSrc, cSrc, midSrcH), col);
+            }
+            // Center
+            if (midDstW > 0 && midDstH > 0)
+            {
+                sb.Draw(tex, new Rectangle(dst.X + cDst, dst.Y + cDst, midDstW, midDstH), new Rectangle(cSrc, cSrc, midSrcW, midSrcH), col);
+            }
+        }
+
+        private static Color ShiftBrightness(Color c, float mul, int add = 0)
+        {
+            return new Color(
+                Math.Clamp((int)Math.Round(c.R * mul) + add, 0, 255),
+                Math.Clamp((int)Math.Round(c.G * mul) + add, 0, 255),
+                Math.Clamp((int)Math.Round(c.B * mul) + add, 0, 255),
+                255);
+        }
+
+        private static Color BlendRgb(Color a, Color b, float t)
+        {
+            t = Math.Clamp(t, 0f, 1f);
+            return new Color(
+                (int)Math.Round(a.R + (b.R - a.R) * t),
+                (int)Math.Round(a.G + (b.G - a.G) * t),
+                (int)Math.Round(a.B + (b.B - a.B) * t),
+                255);
+        }
+
+        private static float Luminance(Color c) => 0.299f * c.R + 0.587f * c.G + 0.114f * c.B;
 
         public static void EnsurePixelCircleTextures(GraphicsDevice gd)
         {
@@ -86,8 +203,9 @@ namespace SDVMobileControls
         private static readonly Rectangle NativeCloseXSrc = new Rectangle(337, 494, 12, 12);
 
         /// <summary>
-        /// Draws a native Stardew Valley 9-slice UI button (Game1.mouseCursors) so external UI/UX mods
-        /// (like Cat Valley UI) automatically skin all custom controls, pills, and popups!
+        /// v2.0.3 Self-Made Custom UI Pill Renderer (100% independent of Game1.mouseCursors!).
+        /// Supports two modes — Pixel (16-bit notched bevel) and Smooth/Normal (modern anti-aliased 9-slice glass) —
+        /// with full realtime customization of color, opacity, and scale for both Top Utility HUD & Custom PC Keys.
         /// </summary>
         public static void DrawPixelPill(
             SpriteBatch sb,
@@ -104,87 +222,174 @@ namespace SDVMobileControls
             if (sb == null || pixel == null || r.Width < 8 || r.Height < 8)
                 return;
 
-            alphaScale = Math.Clamp(alphaScale * GlobalOpacity, 0.14f, 1.0f);
+            bool isPcKey = (role == PixelRole.CustomKey);
+            int style = isPcKey ? PcKeyStyle : HudStyle;
+            Color baseCol = isPcKey ? PcKeyColor : HudColor;
+            float themeOpacity = isPcKey ? PcKeyOpacity : HudOpacity;
+
+            // Blend semantic state accents gently onto user's chosen color so active/warn/special states stay crystal clear
+            if (role == PixelRole.Warn)
+            {
+                baseCol = pressed ? new Color(235, 118, 42) : new Color(198, 56, 36);
+            }
+            else if (role == PixelRole.Special)
+            {
+                baseCol = BlendRgb(baseCol, new Color(192, 54, 48), pressed ? 0.72f : 0.56f);
+            }
+            else if (role == PixelRole.Action)
+            {
+                baseCol = BlendRgb(baseCol, new Color(48, 152, 78), pressed ? 0.65f : 0.45f);
+            }
+            else if (role == PixelRole.Tool)
+            {
+                baseCol = BlendRgb(baseCol, new Color(196, 134, 42), pressed ? 0.58f : 0.36f);
+            }
+            else if (role == PixelRole.Active || pressed)
+            {
+                float luma0 = Luminance(baseCol);
+                baseCol = (luma0 > 180f)
+                    ? BlendRgb(baseCol, new Color(255, 224, 132), 0.38f)
+                    : ShiftBrightness(baseCol, 1.26f, 18);
+            }
+
+            float finalAlpha = Math.Clamp(alphaScale * themeOpacity, 0.14f, 1.0f);
+            bool lightSurface = Luminance(baseCol) > 168f;
             int px = Step(vpH);
             if (r.Width < px * 6 || r.Height < px * 6)
                 px = Math.Max(1, Math.Min(r.Width, r.Height) / 6);
 
-            bool drewNative = false;
-            try
+            if (style == 1)
             {
-                if (Game1.mouseCursors != null)
+                // ---- MODERN SMOOTH / NORMAL MODE (Anti-Aliased 9-Slice Rounded Glass) ----
+                EnsureSmooth9SliceTextures(sb.GraphicsDevice);
+                int cDst = Math.Clamp(Math.Min(r.Width, r.Height) / 3, 5, SmoothCornerPx);
+
+                if (_smoothFill9 != null && _smoothBorder9 != null)
                 {
-                    Color tint = GetNativeRoleTint(role, pressed);
-                    float boxScale = Math.Clamp(Math.Min(r.Width, r.Height) / 14f, 1.6f, 3.4f);
-                    IClickableMenu.drawTextureBox(
-                        sb,
-                        Game1.mouseCursors,
-                        NativeButtonSrc,
-                        r.X,
-                        r.Y,
-                        r.Width,
-                        r.Height,
-                        tint * alphaScale,
-                        boxScale,
-                        drawShadow: false);
-                    drewNative = true;
+                    // Soft elevation shadow
+                    var shR = new Rectangle(r.X, r.Y + Math.Max(1, px), r.Width, r.Height);
+                    Draw9Slice(sb, _smoothFill9, shR, SmoothCornerPx, Color.Black * (0.24f * finalAlpha));
+
+                    // Frosted fill surface
+                    Draw9Slice(sb, _smoothFill9, r, SmoothCornerPx, baseCol * (0.86f * finalAlpha));
+
+                    // Subtle top specular glass band
+                    int sheenH = Math.Max(2, (r.Height - 4) / 2);
+                    int sheenInset = Math.Max(3, cDst / 2);
+                    if (r.Width > sheenInset * 2 + 2)
+                    {
+                        Color sheenCol = lightSurface
+                            ? (Color.White * (0.28f * finalAlpha))
+                            : (Color.White * (0.13f * finalAlpha));
+                        sb.Draw(pixel, new Rectangle(r.X + sheenInset, r.Y + 2, r.Width - sheenInset * 2, sheenH), sheenCol);
+                    }
+
+                    // Crisp anti-aliased hairline rim (bright gold-white highlight when active/pressed)
+                    Color rimCol = (pressed || role == PixelRole.Active)
+                        ? new Color(255, 236, 168) * Math.Clamp(finalAlpha + 0.12f, 0.35f, 1.0f)
+                        : (lightSurface
+                            ? new Color(36, 46, 64) * (0.30f * finalAlpha)
+                            : Color.White * (0.40f * finalAlpha));
+                    Draw9Slice(sb, _smoothBorder9, r, SmoothCornerPx, rimCol);
+                }
+                else
+                {
+                    sb.Draw(pixel, r, baseCol * (0.85f * finalAlpha));
                 }
             }
-            catch { }
-
-            if (!drewNative)
+            else
             {
-                GetRolePalette(role, pressed, out Color fill, out Color outer, out Color hi, out Color lo, out _);
-                fill *= alphaScale;
-                outer *= alphaScale;
-                hi *= alphaScale;
-                lo *= alphaScale;
-                if (pressed) { Color tmp = hi; hi = lo; lo = tmp; }
+                // ---- 16-BIT SELF-DRAWN PIXEL ART MODE (Notched Corners + 3D Bevel) ----
+                Color outer = lightSurface
+                    ? ShiftBrightness(baseCol, 0.34f)
+                    : ShiftBrightness(baseCol, 0.28f);
+                Color hi = lightSurface
+                    ? Color.White
+                    : ShiftBrightness(baseCol, 1.48f, 34);
+                Color lo = ShiftBrightness(baseCol, 0.56f);
 
-                sb.Draw(pixel, new Rectangle(r.X + px, r.Y + px, r.Width - px * 2, r.Height - px * 2), fill);
-                sb.Draw(pixel, new Rectangle(r.X + px, r.Y, r.Width - px * 2, px), outer);
-                sb.Draw(pixel, new Rectangle(r.X + px, r.Bottom - px, r.Width - px * 2, px), outer);
-                sb.Draw(pixel, new Rectangle(r.X, r.Y + px, px, r.Height - px * 2), outer);
-                sb.Draw(pixel, new Rectangle(r.Right - px, r.Y + px, px, r.Height - px * 2), outer);
+                if (pressed || role == PixelRole.Active)
+                {
+                    if (pressed) { Color tmp = hi; hi = lo; lo = tmp; }
+                    if (role == PixelRole.Active && !pressed)
+                        hi = BlendRgb(hi, new Color(255, 236, 152), 0.55f);
+                }
+
+                // Subtle pixel drop shadow under bottom edge
+                sb.Draw(pixel, new Rectangle(r.X + px, r.Bottom, r.Width - px * 2, Math.Max(1, px / 2)), Color.Black * (0.28f * finalAlpha));
+
+                // Inner fill (notched 1-pixel corners)
+                sb.Draw(pixel, new Rectangle(r.X + px, r.Y + px, r.Width - px * 2, r.Height - px * 2), baseCol * (0.90f * finalAlpha));
+
+                // Outer crisp pixel border
+                float outA = Math.Clamp(finalAlpha * 0.96f, 0.22f, 1.0f);
+                sb.Draw(pixel, new Rectangle(r.X + px, r.Y, r.Width - px * 2, px), outer * outA);
+                sb.Draw(pixel, new Rectangle(r.X + px, r.Bottom - px, r.Width - px * 2, px), outer * outA);
+                sb.Draw(pixel, new Rectangle(r.X, r.Y + px, px, r.Height - px * 2), outer * outA);
+                sb.Draw(pixel, new Rectangle(r.Right - px, r.Y + px, px, r.Height - px * 2), outer * outA);
+
+                // Inner 3D pixel bevel highlight (top/left) & shade (bottom/right)
                 if (r.Width > px * 5 && r.Height > px * 5)
                 {
-                    sb.Draw(pixel, new Rectangle(r.X + px * 2, r.Y + px, r.Width - px * 4, px), hi);
-                    sb.Draw(pixel, new Rectangle(r.X + px, r.Y + px * 2, px, r.Height - px * 4), hi);
-                    sb.Draw(pixel, new Rectangle(r.X + px * 2, r.Bottom - px * 2, r.Width - px * 4, px), lo);
-                    sb.Draw(pixel, new Rectangle(r.Right - px * 2, r.Y + px * 2, px, r.Height - px * 4), lo);
+                    float hiA = (pressed ? 0.58f : 0.72f) * finalAlpha;
+                    float loA = (pressed ? 0.76f : 0.68f) * finalAlpha;
+                    sb.Draw(pixel, new Rectangle(r.X + px * 2, r.Y + px, r.Width - px * 4, px), hi * hiA);
+                    sb.Draw(pixel, new Rectangle(r.X + px, r.Y + px * 2, px, r.Height - px * 4), hi * hiA);
+                    sb.Draw(pixel, new Rectangle(r.X + px * 2, r.Bottom - px * 2, r.Width - px * 4, px), lo * loA);
+                    sb.Draw(pixel, new Rectangle(r.Right - px * 2, r.Y + px * 2, px, r.Height - px * 4), lo * loA);
                 }
             }
 
-            if (!string.IsNullOrEmpty(label) && bridge != null)
+            if (!string.IsNullOrEmpty(label))
             {
-                int fs = fontSizeOverride > 0 ? fontSizeOverride : Math.Max(1, vpH / 320);
                 int dy = pressed ? Math.Max(1, px / 2) : 0;
-                Color ink = drewNative
-                    ? (Game1.textColor * Math.Clamp(alphaScale + 0.14f, 0.35f, 1.0f))
-                    : (new Color(248, 238, 214) * Math.Clamp(alphaScale + 0.12f, 0.25f, 1.0f));
-                Color shCol = drewNative
-                    ? (new Color(255, 250, 238) * (0.36f * alphaScale))
-                    : (new Color(18, 10, 6) * (0.58f * alphaScale));
-                var shadowR = new Rectangle(r.X + Math.Max(1, px / 2), r.Y + dy + Math.Max(1, px / 2), r.Width, r.Height);
-                var textR = new Rectangle(r.X, r.Y + dy, r.Width, r.Height);
-                bridge.DrawCenteredString(sb, pixel, label, shadowR, shCol, fs);
-                bridge.DrawCenteredString(sb, pixel, label, textR, ink, fs);
-            }
-        }
+                float textAlpha = Math.Clamp(finalAlpha + 0.14f, 0.35f, 1.0f);
+                Color ink = lightSurface
+                    ? (new Color(26, 28, 36) * textAlpha)
+                    : (new Color(252, 246, 232) * textAlpha);
+                Color shCol = lightSurface
+                    ? (Color.White * (0.45f * finalAlpha))
+                    : (new Color(14, 10, 8) * (0.62f * finalAlpha));
 
-        private static Color GetNativeRoleTint(PixelRole role, bool pressed)
-        {
-            if (pressed)
-                return new Color(255, 236, 186);
-            switch (role)
-            {
-                case PixelRole.Active:    return new Color(255, 240, 192);
-                case PixelRole.Tool:      return new Color(255, 244, 218);
-                case PixelRole.Action:    return new Color(224, 250, 224);
-                case PixelRole.Special:   return new Color(255, 224, 216);
-                case PixelRole.CustomKey: return new Color(242, 232, 255);
-                case PixelRole.Warn:      return new Color(255, 214, 204);
-                default:                  return Color.White;
+                // In Smooth/Normal mode use crisp SpriteFont when available; in Pixel mode keep crisp retro pixel font!
+                bool drewSmoothFont = false;
+                if (style == 1)
+                {
+                    try
+                    {
+                        if (Game1.smallFont != null)
+                        {
+                            Vector2 rawSz = Game1.smallFont.MeasureString(label);
+                            if (rawSz.X > 1f && rawSz.Y > 1f)
+                            {
+                                float targetH = r.Height * 0.54f;
+                                float sc = targetH / rawSz.Y;
+                                float maxW = Math.Max(8f, r.Width - 10f);
+                                if (rawSz.X * sc > maxW)
+                                    sc = maxW / rawSz.X;
+                                sc = Math.Clamp(sc, 0.38f, 1.35f);
+                                Vector2 scaled = rawSz * sc;
+                                Vector2 pos = new Vector2(
+                                    r.X + (r.Width - scaled.X) * 0.5f,
+                                    r.Y + dy + (r.Height - scaled.Y) * 0.5f + 1f);
+                                sb.DrawString(Game1.smallFont, label, pos + new Vector2(1f, 1f), shCol, 0f, Vector2.Zero, sc, SpriteEffects.None, 0f);
+                                sb.DrawString(Game1.smallFont, label, pos, ink, 0f, Vector2.Zero, sc, SpriteEffects.None, 0f);
+                                drewSmoothFont = true;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (!drewSmoothFont && bridge != null)
+                {
+                    int fs = fontSizeOverride > 0 ? fontSizeOverride : Math.Max(1, Math.Min(r.Height / 16, vpH / 310));
+                    fs = Math.Max(1, fs);
+                    var shadowR = new Rectangle(r.X + Math.Max(1, px / 2), r.Y + dy + Math.Max(1, px / 2), r.Width, r.Height);
+                    var textR = new Rectangle(r.X, r.Y + dy, r.Width, r.Height);
+                    bridge.DrawCenteredString(sb, pixel, label, shadowR, shCol, fs);
+                    bridge.DrawCenteredString(sb, pixel, label, textR, ink, fs);
+                }
             }
         }
 
@@ -445,8 +650,9 @@ namespace SDVMobileControls
             int ox = r.X + (r.Width - iconSz) / 2;
             int oy = r.Y + (r.Height - iconSz) / 2 + (pressed ? 1 : 0);
 
-            Color outline = new Color(56, 32, 12) * (0.92f * alphaScale);
-            Color face = (pressed ? new Color(255, 224, 96) : new Color(242, 206, 108)) * (0.90f * alphaScale);
+            float finalA = Math.Clamp(alphaScale * HudOpacity, 0.18f, 1.0f);
+            Color outline = new Color(46, 26, 10) * (0.94f * finalA);
+            Color face = (pressed ? new Color(255, 224, 96) : new Color(250, 214, 102)) * (0.94f * finalA);
 
             for (int y = 0; y < 11; y++)
             {

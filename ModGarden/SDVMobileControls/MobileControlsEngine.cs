@@ -832,9 +832,9 @@ namespace SDVMobileControls
                     return false;
 
                 // Top clearance in normalized screen fraction: sit cleanly below Top Utility Bar when Top Bar is near the top
-                bool topBarAtTop = _cfg.ShowTopUtility && !_btnBagRect.IsEmpty && _btnBagRect.Top < _vpH * 0.28f;
+                bool topBarAtTop = _cfg.ShowTopUtility && !_topBarGroupRect.IsEmpty && _topBarGroupRect.Top < _vpH * 0.28f;
                 float topFrac = topBarAtTop
-                    ? Math.Max((_btnBagRect.Bottom + 10f) / _vpH, 0.105f)
+                    ? Math.Max((_topBarGroupRect.Bottom + 8f) / _vpH, 0.105f)
                     : Math.Max(14f / _vpH, 0.032f);
                 topFrac = Math.Clamp(topFrac, 0.025f, 0.24f);
                 topStartY = tsarea.Top + topFrac * tsarea.Height;
@@ -884,9 +884,9 @@ namespace SDVMobileControls
                 // Safe top margin: push cleanly below iPhone top-left rounded corner (~9.5% of height, min 58px)
                 float topFrac = Math.Max(0.095f, 58f / vh);
                 bool touchHudVisible = IsMobileModeActive && !_guiHidden && !_gamepadHideHud;
-                if (touchHudVisible && _cfg.ShowTopUtility && !_btnBagRect.IsEmpty && _btnBagRect.Top < vh * 0.28f)
+                if (touchHudVisible && _cfg.ShowTopUtility && !_topBarGroupRect.IsEmpty && _topBarGroupRect.Top < vh * 0.28f)
                 {
-                    float belowTopBar = (_btnBagRect.Bottom + 10f) / vh;
+                    float belowTopBar = (_topBarGroupRect.Bottom + 8f) / vh;
                     if (belowTopBar > topFrac)
                         topFrac = belowTopBar;
                 }
@@ -1077,6 +1077,17 @@ namespace SDVMobileControls
             return false;
         }
 
+        private void SyncCustomUiTheme()
+        {
+            PixelUi.GlobalOpacity = _cfg.PixelOpacity;
+            PixelUi.HudStyle = _cfg.HudStyle;
+            PixelUi.HudColor = _cfg.HudColorParsed;
+            PixelUi.HudOpacity = _cfg.HudOpacity;
+            PixelUi.PcKeyStyle = _cfg.EffectivePcKeyStyle;
+            PixelUi.PcKeyColor = _cfg.EffectivePcKeyColorParsed;
+            PixelUi.PcKeyOpacity = _cfg.EffectivePcKeyOpacity;
+        }
+
         public void DrawSkipCutsceneButtonOnly(object pad, SpriteBatch sb)
         {
             if (sb == null || sb.GraphicsDevice == null || !IsSkippableCutsceneActive())
@@ -1084,18 +1095,7 @@ namespace SDVMobileControls
             EnsureTextures(sb.GraphicsDevice);
             if (!RefreshViewport()) return;
             ComputeLayout();
-            // Draw Stardew's native Skip Cutscene sprite from Game1.mouseCursors (205, 406, 22, 15)
-            // so UI theme packs like Cat Valley UI / Overgrown Flowery Interface render their EXACT native Skip button!
-            Texture2D cursors = Game1.mouseCursors;
-            if (cursors != null && !cursors.IsDisposed)
-            {
-                Rectangle src = new Rectangle(205, 406, 22, 15);
-                Rectangle shadow = new Rectangle(_btnSkipEventRect.X + 3, _btnSkipEventRect.Y + 3, _btnSkipEventRect.Width, _btnSkipEventRect.Height);
-                sb.Draw(cursors, shadow, src, Color.Black * 0.32f);
-                sb.Draw(cursors, _btnSkipEventRect, src, Color.White);
-                return;
-            }
-            PixelUi.GlobalOpacity = Math.Max(_cfg.PixelOpacity, 0.85f);
+            SyncCustomUiTheme();
             PixelUi.DrawPixelPill(sb, _pixel, EnsureBridge(pad), _btnSkipEventRect, "SKIP", PixelRole.Special, false, _vpH, -1, 0.96f);
         }
 
@@ -4217,7 +4217,7 @@ namespace SDVMobileControls
             EnsureTextures(sb.GraphicsDevice);
             if (!RefreshViewport()) return;
             ComputeLayout();
-            PixelUi.GlobalOpacity = _cfg.PixelOpacity;
+            SyncCustomUiTheme();
             var br = EnsureBridge(pad);
 
             if (showInvCtx)
@@ -5870,8 +5870,18 @@ namespace SDVMobileControls
                         else if (rJoy.Contains(pt)) { hit = EditTarget.Joy; }
                     }
 
-                    if (hit == EditTarget.None && _cfg.ShowTopUtility && _topBarGroupRect.Contains(pt))
-                        hit = EditTarget.TopBar;
+                    if (hit == EditTarget.None && _cfg.ShowTopUtility)
+                    {
+                        if (HitResizeHandle(_topBarGroupRect, vp))
+                        {
+                            hit = EditTarget.TopBar;
+                            resize = true;
+                        }
+                        else if (_topBarGroupRect.Contains(pt))
+                        {
+                            hit = EditTarget.TopBar;
+                        }
+                    }
 
                     if (hit != EditTarget.None)
                     {
@@ -5926,10 +5936,15 @@ namespace SDVMobileControls
 
         private Rectangle GetCustomKeyRect(CustomKeyButton b)
         {
-            int x = (int)Math.Round(b.X * _vpW);
-            int y = (int)Math.Round(b.Y * _vpH);
-            int w = Math.Max(36, (int)Math.Round(b.W * _vpW));
-            int h = Math.Max(36, (int)Math.Round(b.H * _vpH));
+            float sc = _cfg.EffectivePcKeyScale;
+            int baseW = Math.Max(36, (int)Math.Round(b.W * _vpW));
+            int baseH = Math.Max(36, (int)Math.Round(b.H * _vpH));
+            int w = Math.Max(30, (int)Math.Round(baseW * sc));
+            int h = Math.Max(30, (int)Math.Round(baseH * sc));
+            int cx = (int)Math.Round(b.X * _vpW + baseW * 0.5f);
+            int cy = (int)Math.Round(b.Y * _vpH + baseH * 0.5f);
+            int x = Math.Clamp(cx - w / 2, 2, Math.Max(2, _vpW - w - 2));
+            int y = Math.Clamp(cy - h / 2, 2, Math.Max(2, _vpH - h - 2));
             return new Rectangle(x, y, w, h);
         }
 
@@ -5975,14 +5990,15 @@ namespace SDVMobileControls
 
             if (target == EditTarget.CustomKey)
             {
+                float sc = Math.Max(0.65f, _cfg.EffectivePcKeyScale);
                 for (int i = 0; i < _cfg.CustomKeys.Count; i++)
                 {
                     var b = _cfg.CustomKeys[i];
                     if (b.Id != customId) continue;
                     if (resize)
                     {
-                        b.W = Math.Clamp(b.W + dx, 0.035f, Math.Min(0.35f, 0.99f - b.X));
-                        b.H = Math.Clamp(b.H + dy, 0.050f, Math.Min(0.45f, 0.99f - b.Y));
+                        b.W = Math.Clamp(b.W + dx / sc, 0.035f, Math.Min(0.35f, 0.99f - b.X));
+                        b.H = Math.Clamp(b.H + dy / sc, 0.050f, Math.Min(0.45f, 0.99f - b.Y));
                     }
                     else
                     {
@@ -5996,8 +6012,16 @@ namespace SDVMobileControls
 
             if (target == EditTarget.TopBar)
             {
-                _cfg.TopBarX = Math.Clamp(_cfg.TopBarX + dx, 0.01f, 0.85f);
-                _cfg.TopBarY = Math.Clamp(_cfg.TopBarY + dy, 0.005f, 0.90f);
+                if (resize)
+                {
+                    float dScale = (deltaPx.X * 0.35f + deltaPx.Y * 0.95f) / Math.Max(80f, unit * 0.22f);
+                    _cfg.HudScale = Math.Clamp(_cfg.HudScale + dScale, 0.65f, 1.50f);
+                }
+                else
+                {
+                    _cfg.TopBarX = Math.Clamp(_cfg.TopBarX + dx, 0.01f, 0.85f);
+                    _cfg.TopBarY = Math.Clamp(_cfg.TopBarY + dy, 0.005f, 0.90f);
+                }
                 return;
             }
 
@@ -7369,7 +7393,7 @@ namespace SDVMobileControls
             EnsureTextures(sb.GraphicsDevice);
             if (!RefreshViewport()) return;
             ComputeLayout();
-            PixelUi.GlobalOpacity = _cfg.PixelOpacity;
+            SyncCustomUiTheme();
 
             if (MobileMinigamePad.DetectCurrentArcadeMinigame() != MobileMinigamePad.ArcadeKind.None)
             {
@@ -7416,23 +7440,30 @@ namespace SDVMobileControls
             bool isRamWarn = nowSec < _ramWarningUntil;
             if (_cfg.ShowTopUtility)
             {
-                DrawMinimalPill(sb, _btnBagRect, "BAG", false);
+                if (!_btnBagRect.IsEmpty)
+                    DrawMinimalPill(sb, _btnBagRect, "BAG", false);
                 if (!_topBarCollapsed)
                 {
-                    DrawMinimalPill(sb, _btnMapRect, "MAP", false);
-                    DrawMinimalPill(sb, _btnQuestRect, "QST", false);
-                    if (isRamWarn && !_saveMenuOpen)
+                    if (!_btnMapRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnMapRect, "MAP", false);
+                    if (!_btnQuestRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnQuestRect, "QST", false);
+                    if (!_btnSaveRect.IsEmpty)
                     {
-                        double rate = _ramCritical ? 6.0 : 3.0;
-                        bool pulse = ((int)(nowSec * rate) % 2) == 0;
-                        PixelUi.DrawPixelPill(sb, _pixel, _bridge, _btnSaveRect, "SAVE!",
-                            _ramCritical ? PixelRole.Special : PixelRole.Warn, pulse, _vpH, -1, 0.96f);
+                        if (isRamWarn && !_saveMenuOpen)
+                        {
+                            double rate = _ramCritical ? 6.0 : 3.0;
+                            bool pulse = ((int)(nowSec * rate) % 2) == 0;
+                            PixelUi.DrawPixelPill(sb, _pixel, _bridge, _btnSaveRect, "SAVE!",
+                                _ramCritical ? PixelRole.Special : PixelRole.Warn, pulse, _vpH, -1, 0.96f);
+                        }
+                        else
+                        {
+                            DrawMinimalPill(sb, _btnSaveRect, "SAVE", _saveMenuOpen);
+                        }
                     }
-                    else
-                    {
-                        DrawMinimalPill(sb, _btnSaveRect, "SAVE", _saveMenuOpen);
-                    }
-                    DrawMinimalPill(sb, _btnKeyRect, "KEY", false);
+                    if (!_btnKeyRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnKeyRect, "KEY", false);
                     if (!_btnEmoteRect.IsEmpty)
                         PixelUi.DrawPixelSmileyButton(sb, _pixel, _btnEmoteRect, false, _vpH);
                     if (!_btnCtlModeRect.IsEmpty)
@@ -7441,9 +7472,11 @@ namespace SDVMobileControls
                         DrawMinimalPill(sb, _btnChatRect, "CHAT", false);
                     if (!_btnHideGuiRect.IsEmpty)
                         DrawMinimalPill(sb, _btnHideGuiRect, "HIDE", false);
-                    DrawMinimalPill(sb, _btnEditRect, "EDIT", false);
+                    if (!_btnEditRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnEditRect, "EDIT", false);
                 }
-                DrawMinimalPill(sb, _btnCollapseRect, _topBarCollapsed ? ">" : "<", false);
+                if (!_btnCollapseRect.IsEmpty)
+                    DrawMinimalPill(sb, _btnCollapseRect, _topBarCollapsed ? ">" : "<", false);
             }
 
             // 3. Mode-specific Pixel-Art Overlay (subtle & low-opacity idle -> zero distraction!)
@@ -7621,16 +7654,21 @@ namespace SDVMobileControls
                 DrawEditableRectBox(sb, GetCustomKeyRect(btn), btn.Label, new Color(175, 82, 222), sel);
             }
 
-            // Draggable top utility bar
+            // Draggable & resizable top utility bar
             if (_cfg.ShowTopUtility)
             {
-                DrawMinimalPill(sb, _btnBagRect, "BAG", false);
+                if (!_btnBagRect.IsEmpty)
+                    DrawMinimalPill(sb, _btnBagRect, "BAG", false);
                 if (!_topBarCollapsed)
                 {
-                    DrawMinimalPill(sb, _btnMapRect, "MAP", false);
-                    DrawMinimalPill(sb, _btnQuestRect, "QST", false);
-                    DrawMinimalPill(sb, _btnSaveRect, "SAVE", false);
-                    DrawMinimalPill(sb, _btnKeyRect, "KEY", false);
+                    if (!_btnMapRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnMapRect, "MAP", false);
+                    if (!_btnQuestRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnQuestRect, "QST", false);
+                    if (!_btnSaveRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnSaveRect, "SAVE", false);
+                    if (!_btnKeyRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnKeyRect, "KEY", false);
                     if (!_btnEmoteRect.IsEmpty)
                         PixelUi.DrawPixelSmileyButton(sb, _pixel, _btnEmoteRect, false, _vpH);
                     if (!_btnCtlModeRect.IsEmpty)
@@ -7639,11 +7677,20 @@ namespace SDVMobileControls
                         DrawMinimalPill(sb, _btnChatRect, "CHAT", false);
                     if (!_btnHideGuiRect.IsEmpty)
                         DrawMinimalPill(sb, _btnHideGuiRect, "HIDE", false);
-                    DrawMinimalPill(sb, _btnEditRect, "EDIT", false);
+                    if (!_btnEditRect.IsEmpty)
+                        DrawMinimalPill(sb, _btnEditRect, "EDIT", false);
                 }
-                DrawMinimalPill(sb, _btnCollapseRect, _topBarCollapsed ? ">" : "<", false);
-                Color tbBorder = _editSelected == EditTarget.TopBar ? new Color(255, 224, 110) : new Color(228, 198, 150) * 0.78f;
+                if (!_btnCollapseRect.IsEmpty)
+                    DrawMinimalPill(sb, _btnCollapseRect, _topBarCollapsed ? ">" : "<", false);
+                bool tbSel = (_editSelected == EditTarget.TopBar);
+                Color tbBorder = tbSel ? new Color(255, 224, 110) : new Color(228, 198, 150) * 0.78f;
                 PixelUi.DrawPixelTileTarget(sb, _pixel, _topBarGroupRect, tbBorder, 0.06f);
+                // Bottom-right '+' resize grip to adjust HudScale directly in Edit Layout!
+                int px = PixelUi.Step(_vpH);
+                int g = Math.Clamp(Math.Max(20, _vpH / 32), 18, 32);
+                var gripRect = new Rectangle(_topBarGroupRect.Right - g / 2, _topBarGroupRect.Bottom - g / 2, g, g);
+                DrawStardewPixelButton(sb, gripRect, "+", tbSel ? new Color(224, 174, 62) : new Color(168, 122, 64),
+                    new Color(255, 224, 140), new Color(96, 56, 20), Color.White, 1, Math.Max(1, px / 2));
             }
 
             // Top-center native Stardew Edit Layout toolbar (+PHIM / XOA / RESET / HUY / LUU)
@@ -7898,31 +7945,50 @@ namespace SDVMobileControls
                     _cfg.ToolbarY);
             }
 
-            // Collapsible Top Utility Bar — dynamically clears Vertical Toolbar (Left or Right) & auto-fits clear of Clock!
+            // Collapsible Top Utility Bar — scales with HudScale, respects per-button HudMask, dynamically clears Vertical Toolbar & Clock!
             int minLeftClear = (_cfg.VerticalToolbar && _cfg.ToolbarSide == 0) ? (_verticalToolbar.Bounds.Right + 10) : (_safeLeftPx + 8);
             int leftX = Math.Max(minLeftClear, (int)(_cfg.TopBarX * _vpW));
             int topY = (int)(_cfg.TopBarY * _vpH);
-            int pillH = (int)Math.Clamp(unit * 0.056f, 28f, unit * 0.08f);
+            float hudScale = Math.Clamp(_cfg.HudScale, 0.65f, 1.50f);
+            int pillH = (int)Math.Clamp(unit * 0.056f * hudScale, 22f, unit * 0.115f);
             bool showChatBtn = Context.IsMultiplayer;
+            bool showBag = _cfg.IsHudButtonVisible(0);
+            bool showMap = _cfg.IsHudButtonVisible(1);
+            bool showQst = _cfg.IsHudButtonVisible(2);
+            bool showSave = _cfg.IsHudButtonVisible(3);
+            bool showKey = _cfg.IsHudButtonVisible(4);
+            bool showHide = _cfg.IsHudButtonVisible(5);
+            bool showEdit = _cfg.IsHudButtonVisible(6);
 
             // Auto-fit Top Bar width so it NEVER collides with DayTimeMoneyBox (or Right-docked Vertical Toolbar!)
             int rightClockAndTb = _safeRightPx + Math.Max(215, (int)(_vpW * 0.21f));
             if (_cfg.VerticalToolbar && _cfg.ToolbarSide == 1 && _verticalToolbar.Bounds.Width > 0)
                 rightClockAndTb += _verticalToolbar.Bounds.Width + 12;
             int maxTopBarRight = _vpW - rightClockAndTb;
-            if (!_topBarCollapsed && maxTopBarRight > leftX + 180)
+            if (!_topBarCollapsed && maxTopBarRight > leftX + 140)
             {
-                float estUnits = 1.85f * 4f + 2.15f * 3f + 1.10f
+                float estUnits = 1.10f // collapse <
+                    + (showBag ? 1.85f : 0f)
+                    + (showMap ? 1.85f : 0f)
+                    + (showQst ? 1.85f : 0f)
+                    + (showSave ? 2.15f : 0f)
+                    + (showKey ? 1.85f : 0f)
                     + (_cfg.ShowEmoteButton ? 1.25f : 0f)
                     + (_cfg.AutoCombatMode ? 1.85f : 0f)
-                    + (showChatBtn ? 2.15f : 0f);
-                int estSlots = 8 + (_cfg.ShowEmoteButton ? 1 : 0) + (_cfg.AutoCombatMode ? 1 : 0) + (showChatBtn ? 1 : 0);
-                float estW = estUnits * pillH + (estSlots - 1) * Math.Max(4, pillH / 5);
+                    + (showChatBtn ? 2.15f : 0f)
+                    + (showHide ? 2.15f : 0f)
+                    + (showEdit ? 2.15f : 0f);
+                int estSlots = 1
+                    + (showBag ? 1 : 0) + (showMap ? 1 : 0) + (showQst ? 1 : 0)
+                    + (showSave ? 1 : 0) + (showKey ? 1 : 0)
+                    + (_cfg.ShowEmoteButton ? 1 : 0) + (_cfg.AutoCombatMode ? 1 : 0)
+                    + (showChatBtn ? 1 : 0) + (showHide ? 1 : 0) + (showEdit ? 1 : 0);
+                float estW = estUnits * pillH + Math.Max(0, estSlots - 1) * Math.Max(4, pillH / 5);
                 float availW = maxTopBarRight - leftX;
                 if (estW > availW)
                 {
                     float ratio = availW / Math.Max(1f, estW);
-                    pillH = Math.Max(22, (int)(pillH * ratio));
+                    pillH = Math.Max(20, (int)(pillH * ratio));
                 }
             }
 
@@ -7932,20 +7998,33 @@ namespace SDVMobileControls
             int emoteW = (int)(pillH * 1.25f);
             int pillGap = Math.Max(4, pillH / 5);
 
-            int cx = leftX;
-            _btnBagRect = new Rectangle(cx, topY, pillW, pillH);
-            cx += pillW + pillGap;
+            // Keep topY clamped cleanly inside viewport
+            topY = Math.Clamp(topY, 4, Math.Max(4, _vpH - pillH - 6));
 
+            int cx = leftX;
+            _btnBagRect = Rectangle.Empty;
+            _btnMapRect = Rectangle.Empty;
+            _btnQuestRect = Rectangle.Empty;
+            _btnSaveRect = Rectangle.Empty;
+            _btnKeyRect = Rectangle.Empty;
             _btnEmoteRect = Rectangle.Empty;
             _btnCtlModeRect = Rectangle.Empty;
             _btnChatRect = Rectangle.Empty;
             _btnHideGuiRect = Rectangle.Empty;
+            _btnEditRect = Rectangle.Empty;
+
+            if (showBag)
+            {
+                _btnBagRect = new Rectangle(cx, topY, pillW, pillH);
+                cx += pillW + pillGap;
+            }
+
             if (!_topBarCollapsed)
             {
-                _btnMapRect = new Rectangle(cx, topY, pillW, pillH); cx += pillW + pillGap;
-                _btnQuestRect = new Rectangle(cx, topY, pillW, pillH); cx += pillW + pillGap;
-                _btnSaveRect = new Rectangle(cx, topY, modsW, pillH); cx += modsW + pillGap;
-                _btnKeyRect = new Rectangle(cx, topY, pillW, pillH); cx += pillW + pillGap;
+                if (showMap) { _btnMapRect = new Rectangle(cx, topY, pillW, pillH); cx += pillW + pillGap; }
+                if (showQst) { _btnQuestRect = new Rectangle(cx, topY, pillW, pillH); cx += pillW + pillGap; }
+                if (showSave) { _btnSaveRect = new Rectangle(cx, topY, modsW, pillH); cx += modsW + pillGap; }
+                if (showKey) { _btnKeyRect = new Rectangle(cx, topY, pillW, pillH); cx += pillW + pillGap; }
                 if (_cfg.ShowEmoteButton)
                 {
                     _btnEmoteRect = new Rectangle(cx, topY, emoteW, pillH);
@@ -7961,12 +8040,8 @@ namespace SDVMobileControls
                     _btnChatRect = new Rectangle(cx, topY, modsW, pillH);
                     cx += modsW + pillGap;
                 }
-                _btnHideGuiRect = new Rectangle(cx, topY, modsW, pillH); cx += modsW + pillGap;
-                _btnEditRect = new Rectangle(cx, topY, modsW, pillH); cx += modsW + pillGap;
-            }
-            else
-            {
-                _btnMapRect = _btnQuestRect = _btnSaveRect = _btnKeyRect = _btnEditRect = Rectangle.Empty;
+                if (showHide) { _btnHideGuiRect = new Rectangle(cx, topY, modsW, pillH); cx += modsW + pillGap; }
+                if (showEdit) { _btnEditRect = new Rectangle(cx, topY, modsW, pillH); cx += modsW + pillGap; }
             }
 
             _btnCollapseRect = new Rectangle(cx, topY, colW, pillH);

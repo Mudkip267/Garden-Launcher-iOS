@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.0.3] — 2026-12-02
+
+### ✨ Added
+- **Self-Made Custom HUD & PC Keys Renderer (`PixelUi.cs` v2 + Mod Garden HUD Studio)**:
+  - Replaced `Game1.mouseCursors` dependency on the Top Utility Bar (`BAG`, `MAP`, `QST`, `SAVE`, `KEY`, `Emote`, `CTL`, `CHAT`, `HIDE`, `EDIT`, `< / >`), context buttons (`ROW`, `ROT`, `SPEC`, `SKIP`), and all 16 Custom PC Keys with a 100% custom self-rendered UI engine.
+  - Added two realtime visual modes: **Pixel (16-bit self-drawn notched bevel)** and **Smooth / Normal (anti-aliased 9-slice rounded glass)**.
+  - Added full realtime customization in **Mod Garden → Controls & Engine**: 8 color presets + custom `#HEX` picker, independent Opacity (`15%–100%`), Scale (`65%–150%`), X/Y position sliders + quick presets (*Top-Left / Top-Center / Bottom-Left*), per-button Top Bar visibility toggles, `+` resize handle for the Top Bar in **Edit Layout**, and an interactive **Live HUD & PC Key Preview**.
+- **New Donate Tab (`ModGarden/DonateTab.m`)**:
+  - **International (Ko-fi — Top Card)**: Direct `https://ko-fi.com/gardenlc/` shimmering `"Buy me a Coffee"` banner + **Open Ko-fi** & **Copy Link** with pixel-anime **Abigail 💜** portrait.
+  - **Vietnam (VietQR — 100% Offline)**: Crisp `CIQRCodeGenerator` QR (`VietinBank · 14270686`, NAPAS 24/7) with Tap-to-Zoom fullscreen preview, 1-tap **Copy STK**, and **Save QR** to Photos Library with pixel-anime **Haley 🌻** portrait.
+- **Upgraded Tab Icons, Animations & Micro-Effects**:
+  - All 9 Sidebar tabs now feature animated rounded colored SF Symbol badges (`SDVAnimatedIconBadge`), spring-pop tap feedback, smooth crossfade topbar titles, staggered card entrance animations, Co-op radar pulse rings, blinking Console `LIVE` indicator, breathing active mod dots, and expanded iOS 14 SF Symbol fallbacks.
+- **GitHub & Discord Donate Sync**: Added `.github/FUNDING.yml` (`ko_fi: gardenlc`), Support & Donate sections in `README.md`, `README.vi.md`, and `docs/index.html` (with crisp VietQR card), plus `/donate` support in `GardenBot`.
+
+### 🔄 Changed
+- **Redesigned Landscape 2-Column Bug Report Tab (`ModGarden/BugReport.m`)**: Compact 1-line top status strip, left column with 6 icon category chips + taller description + clean contact field, right column with a 3-slot visual thumbnail media grid (corner `×` remove buttons) + diagnostics/Export ZIP card, and a sticky frosted bottom **Send & Discord** bar (auto-collapses to 1 column on narrow screens).
+
+### 🗑️ Removed
+- Removed all 4 external Stardew Valley Facebook page/group links from the About tab and removed `Facebook / Zalo` from the Bug Report contact placeholder.
+
+---
+
 ## [2.0.2] — 2026-12-01
 
 ### ✨ Added

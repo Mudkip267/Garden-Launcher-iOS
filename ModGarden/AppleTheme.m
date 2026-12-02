@@ -74,7 +74,21 @@ static inline UIImage *sfIcon(NSString *name, CGFloat pt, UIImageSymbolWeight w)
                 @"gauge.medium": @"gauge",
                 @"hand.tap.fill": @"hand.point.up.left.fill",
                 @"rectangle.resize": @"arrow.up.left.and.arrow.down.right",
-                @"folder.fill.badge.gearshape": @"folder.fill"
+                @"folder.fill.badge.gearshape": @"folder.fill",
+                @"cup.and.saucer.fill": @"heart.circle.fill",
+                @"qrcode.viewfinder": @"qrcode",
+                @"paintpalette.fill": @"paintbrush.fill",
+                @"swatchpalette.fill": @"paintbrush.fill",
+                @"photo.badge.arrow.down": @"square.and.arrow.down",
+                @"puzzlepiece.extension.fill": @"puzzlepiece.fill",
+                @"speaker.wave.2.fill": @"speaker.2.fill",
+                @"doc.zipper": @"doc.fill",
+                @"checkerboard.rectangle": @"square.grid.2x2.fill",
+                @"dot.radiowaves.left.and.right": @"antenna.radiowaves.left.and.right",
+                @"heart.text.square.fill": @"heart.fill",
+                @"gift.fill": @"heart.circle.fill",
+                @"arrow.up.left.and.down.right.and.arrow.up.right.and.down.left": @"arrow.up.left.and.arrow.down.right",
+                @"slider.horizontal.below.rectangle": @"slider.horizontal.3"
             };
         });
         NSString *fb = sFallbackMap[name];
@@ -188,11 +202,11 @@ typedef NS_ENUM(NSInteger, SDVIconAnimStyle) {
 static SDVIconAnimStyle sdvInferIconAnimStyle(NSString *symbolName) {
     if (!symbolName.length) return SDVIconAnimPulse;
     NSString *s = symbolName.lowercaseString;
-    if ([s containsString:@"sparkle"] || [s containsString:@"wand"] || [s containsString:@"star"] || [s containsString:@"bolt"]) {
+    if ([s containsString:@"sparkle"] || [s containsString:@"wand"] || [s containsString:@"star"] || [s containsString:@"bolt"] || [s containsString:@"gift"]) {
         return SDVIconAnimSparkle;
     }
     if ([s containsString:@"gamecontroller"] || [s containsString:@"hammer"] || [s containsString:@"hand"] ||
-        [s containsString:@"face"] || [s containsString:@"flame"] || [s containsString:@"wrench"] || [s containsString:@"bell"]) {
+        [s containsString:@"face"] || [s containsString:@"flame"] || [s containsString:@"wrench"] || [s containsString:@"bell"] || [s containsString:@"paint"]) {
         return SDVIconAnimWiggle;
     }
     if ([s containsString:@"speedometer"] || [s containsString:@"clock"] || [s containsString:@"arrow.clockwise"] ||
@@ -200,12 +214,12 @@ static SDVIconAnimStyle sdvInferIconAnimStyle(NSString *symbolName) {
         return SDVIconAnimSweep;
     }
     if ([s containsString:@"cloud"] || [s containsString:@"pause"] || [s containsString:@"keyboard"] ||
-        [s containsString:@"sidebar"] || [s containsString:@"rectangle"] || [s containsString:@"slider"] || [s containsString:@"text.bubble"]) {
+        [s containsString:@"sidebar"] || [s containsString:@"rectangle"] || [s containsString:@"slider"] || [s containsString:@"text.bubble"] || [s containsString:@"cup"]) {
         return SDVIconAnimBreathe;
     }
     if ([s containsString:@"memorychip"] || [s containsString:@"wifi"] || [s containsString:@"shield"] ||
         [s containsString:@"terminal"] || [s containsString:@"waveform"] || [s containsString:@"ladybug"] ||
-        [s containsString:@"heart"] || [s containsString:@"globe"] || [s containsString:@"externaldrive"]) {
+        [s containsString:@"heart"] || [s containsString:@"globe"] || [s containsString:@"externaldrive"] || [s containsString:@"qrcode"]) {
         return SDVIconAnimPulse;
     }
     return SDVIconAnimBreathe;
@@ -1083,3 +1097,214 @@ static SDVFeatureInfoButton *mkFeatureInfoButton(NSString *title, NSString *body
     }];
 }
 @end
+
+// ============================================================================
+// v2.0.3 GPU MICRO-ANIMATIONS & COLOR UTILITIES (iOS 14-27+ · ReduceMotion Safe)
+// ============================================================================
+static inline UIColor *sdvHexToUIColor(NSString *hex, UIColor *fallback) {
+    if (![hex isKindOfClass:NSString.class]) return fallback ?: rgb(0x6B4423);
+    NSString *s = [[hex stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] uppercaseString];
+    if ([s hasPrefix:@"#"]) s = [s substringFromIndex:1];
+    if (s.length != 6) return fallback ?: rgb(0x6B4423);
+    unsigned int val = 0;
+    NSScanner *sc = [NSScanner scannerWithString:s];
+    if (![sc scanHexInt:&val]) return fallback ?: rgb(0x6B4423);
+    return rgb((uint32_t)val);
+}
+
+static inline BOOL sdvColorIsLight(UIColor *col) {
+    if (!col) return NO;
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    if (![col getRed:&r green:&g blue:&b alpha:&a]) return NO;
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 0.66;
+}
+
+@interface SDVShimmerSweepView : UIView
+@property(nonatomic, assign) CFTimeInterval sweepDuration;
+@end
+
+@implementation SDVShimmerSweepView {
+    CAGradientLayer *_sheen;
+}
+-(instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.userInteractionEnabled = NO;
+        self.clipsToBounds = YES;
+        _sweepDuration = 2.8;
+        _sheen = [CAGradientLayer layer];
+        _sheen.colors = @[
+            (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor,
+            (id)[UIColor colorWithWhite:1.0 alpha:0.32].CGColor,
+            (id)[UIColor colorWithWhite:1.0 alpha:0.0].CGColor
+        ];
+        _sheen.locations = @[@(0.0), @(0.5), @(1.0)];
+        _sheen.startPoint = CGPointMake(0.0, 0.25);
+        _sheen.endPoint = CGPointMake(1.0, 0.75);
+        [self.layer addSublayer:_sheen];
+    }
+    return self;
+}
+-(void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = MAX(60.0, self.bounds.size.width);
+    CGFloat h = MAX(24.0, self.bounds.size.height);
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _sheen.frame = CGRectMake(-w * 0.85, -h * 0.2, w * 0.75, h * 1.4);
+    [CATransaction commit];
+    [self updateAnim];
+}
+-(void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) [self updateAnim];
+    else [_sheen removeAllAnimations];
+}
+-(void)updateAnim {
+    [_sheen removeAnimationForKey:@"sdvShimmer"];
+    if (!self.window || UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) return;
+    CGFloat w = MAX(60.0, self.bounds.size.width);
+    CAKeyframeAnimation *tx = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
+    tx.values = @[@(0.0), @(w * 2.25), @(w * 2.25)];
+    tx.keyTimes = @[@(0.0), @(0.48), @(1.0)];
+    tx.duration = MAX(1.8, _sweepDuration);
+    tx.repeatCount = HUGE_VALF;
+    tx.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    tx.removedOnCompletion = NO;
+    [_sheen addAnimation:tx forKey:@"sdvShimmer"];
+}
+@end
+
+static void sdvAttachShimmer(UIView *target, CFTimeInterval duration) {
+    if (!target) return;
+    SDVShimmerSweepView *sv = [SDVShimmerSweepView new];
+    sv.sweepDuration = duration;
+    [target addSubview:sv];
+    pinAll(sv, target, 0);
+}
+
+@interface SDVRadarPulseView : UIView
+@property(nonatomic, strong) UIColor *ringColor;
+@end
+
+@implementation SDVRadarPulseView {
+    CAShapeLayer *_r1;
+    CAShapeLayer *_r2;
+}
+-(instancetype)initWithColor:(UIColor *)color {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        self.userInteractionEnabled = NO;
+        self.clipsToBounds = NO;
+        _ringColor = color ?: kTintTeal;
+        _r1 = [CAShapeLayer layer];
+        _r1.fillColor = UIColor.clearColor.CGColor;
+        _r1.strokeColor = _ringColor.CGColor;
+        _r1.lineWidth = 1.6;
+        _r1.opacity = 0.0;
+        [self.layer addSublayer:_r1];
+
+        _r2 = [CAShapeLayer layer];
+        _r2.fillColor = UIColor.clearColor.CGColor;
+        _r2.strokeColor = _ringColor.CGColor;
+        _r2.lineWidth = 1.4;
+        _r2.opacity = 0.0;
+        [self.layer addSublayer:_r2];
+    }
+    return self;
+}
+-(void)layoutSubviews {
+    [super layoutSubviews];
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _r1.frame = self.bounds;
+    _r2.frame = self.bounds;
+    UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:self.bounds cornerRadius:round(self.bounds.size.width * 0.28)];
+    _r1.path = p.CGPath;
+    _r2.path = p.CGPath;
+    [CATransaction commit];
+    [self updateAnim];
+}
+-(void)didMoveToWindow {
+    [super didMoveToWindow];
+    if (self.window) [self updateAnim];
+    else { [_r1 removeAllAnimations]; [_r2 removeAllAnimations]; }
+}
+-(void)updateAnim {
+    [_r1 removeAllAnimations];
+    [_r2 removeAllAnimations];
+    if (!self.window || UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) return;
+    void (^addRing)(CAShapeLayer *, CFTimeInterval) = ^(CAShapeLayer *ly, CFTimeInterval offset) {
+        CABasicAnimation *sc = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
+        sc.fromValue = @(1.0);
+        sc.toValue = @(1.58);
+        CABasicAnimation *op = [CABasicAnimation animationWithKeyPath:@"opacity"];
+        op.fromValue = @(0.62);
+        op.toValue = @(0.0);
+        CAAnimationGroup *g = [CAAnimationGroup animation];
+        g.animations = @[sc, op];
+        g.duration = 2.4;
+        g.repeatCount = HUGE_VALF;
+        g.beginTime = CACurrentMediaTime() - offset;
+        g.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        g.removedOnCompletion = NO;
+        [ly addAnimation:g forKey:@"sdvRadar"];
+    };
+    addRing(_r1, 0.0);
+    addRing(_r2, 1.2);
+}
+@end
+
+__attribute__((unused)) static void sdvApplyFloatingMotion(UIView *v, CGFloat amplitude, CFTimeInterval duration, CFTimeInterval phase) {
+    if (!v || UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.lowPowerModeEnabled) return;
+    [v.layer removeAnimationForKey:@"sdvFloatY"];
+    CABasicAnimation *ty = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+    ty.fromValue = @(-amplitude);
+    ty.toValue = @(amplitude);
+    ty.duration = MAX(1.4, duration);
+    ty.autoreverses = YES;
+    ty.repeatCount = HUGE_VALF;
+    ty.beginTime = CACurrentMediaTime() - phase;
+    ty.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
+    ty.removedOnCompletion = NO;
+    [v.layer addAnimation:ty forKey:@"sdvFloatY"];
+}
+
+static UIView *mkLivePulseDot(UIColor *color, CGFloat size, BOOL animate) {
+    UIView *dot = [UIView new];
+    dot.backgroundColor = color ?: kTintGreen;
+    dot.layer.cornerRadius = size * 0.5;
+    dot.translatesAutoresizingMaskIntoConstraints = NO;
+    [dot.widthAnchor constraintEqualToConstant:size].active = YES;
+    [dot.heightAnchor constraintEqualToConstant:size].active = YES;
+    if (animate && !UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled) {
+        CAKeyframeAnimation *op = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+        op.values = @[@(1.0), @(0.32), @(1.0)];
+        op.duration = 1.6;
+        op.repeatCount = HUGE_VALF;
+        op.removedOnCompletion = NO;
+        [dot.layer addAnimation:op forKey:@"sdvPulseDot"];
+    }
+    return dot;
+}
+
+static void sdvAnimateStaggeredCards(UIStackView *pane) {
+    if (!pane || UIAccessibilityIsReduceMotionEnabled()) return;
+    NSArray<UIView *> *subs = pane.arrangedSubviews;
+    NSUInteger limit = MIN(subs.count, (NSUInteger)8);
+    for (NSUInteger i = 0; i < limit; i++) {
+        UIView *v = subs[i];
+        v.alpha = 0.0;
+        v.transform = CGAffineTransformMakeTranslation(0, 8.0);
+        [UIView animateWithDuration:0.22
+                              delay:(NSTimeInterval)i * 0.022
+             usingSpringWithDamping:0.88
+              initialSpringVelocity:0.35
+                            options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionCurveEaseOut
+                         animations:^{
+                             v.alpha = 1.0;
+                             v.transform = CGAffineTransformIdentity;
+                         }
+                         completion:nil];
+    }
+}

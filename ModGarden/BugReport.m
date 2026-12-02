@@ -343,6 +343,28 @@ static NSData *sdvBuildMultipartBody(
     return body;
 }
 
+@interface SDVBugSplitStackView : UIStackView
+@property(nonatomic, weak) UIView *leftCol;
+@property(nonatomic, weak) UIView *rightCol;
+@property(nonatomic, strong) NSLayoutConstraint *ratioConstraint;
+@end
+
+@implementation SDVBugSplitStackView
+-(void)layoutSubviews {
+    CGFloat w = self.bounds.size.width;
+    if (w > 20.0) {
+        BOOL twoCol = (w >= 540.0);
+        UILayoutConstraintAxis want = twoCol ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+        if (self.axis != want) {
+            self.axis = want;
+            self.alignment = twoCol ? UIStackViewAlignmentTop : UIStackViewAlignmentFill;
+            self.ratioConstraint.active = twoCol;
+        }
+    }
+    [super layoutSubviews];
+}
+@end
+
 @interface SDVBugReportViewController : UIViewController <UITextViewDelegate, UITextFieldDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate>
 @property(nonatomic, copy) NSString *docsPath;
 @property(nonatomic, assign) BOOL embeddedInTab;
@@ -353,6 +375,8 @@ static NSData *sdvBuildMultipartBody(
 @implementation SDVBugReportViewController {
     UIScrollView *_scroll;
     NSArray<NSString *> *_categories;
+    NSArray<NSString *> *_catIcons;
+    NSArray<UIColor *> *_catColors;
     NSMutableArray<SDVAppleButton *> *_catBtns;
     NSInteger _selectedCat;
     UITextView *_descView;
@@ -362,14 +386,16 @@ static NSData *sdvBuildMultipartBody(
     NSMutableArray<NSDictionary *> *_mediaItems; // @{@"name", @"mime", @"data", @"thumb", @"isVideo"}
     NSUInteger _mediaSeq;
     NSInteger _pendingMediaLoads;
-    UIStackView *_mediaListStack;
+    UIStackView *_mediaGridRow;
     UILabel *_mediaHintLbl;
     SDVAppleButton *_addMediaBtn;
     UISwitch *_attachSwitch;
     UILabel *_zipStatusLbl;
     UILabel *_sysInfoLbl;
+    UILabel *_topDiagPill;
     SDVAppleButton *_sendBtn;
     SDVAppleButton *_shareBtn;
+    UIView *_footerBar;
     UIActivityIndicatorView *_spinner;
     NSDictionary *_bundle;
     CFTimeInterval _bundleBuiltAt;
@@ -413,17 +439,21 @@ static NSData *sdvBuildMultipartBody(
 
 -(void)updateBundleStatusLabels {
     if (!_bundle) {
-        _zipStatusLbl.text = SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp nhật ký lỗi…");
-        _sysInfoLbl.text = SDVL(@"Collecting device info…", @"Đang thu thập thông tin thiết bị…");
+        _zipStatusLbl.text = SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp log lỗi…");
+        _sysInfoLbl.text = SDVL(@"Collecting device diagnostics…", @"Đang thu thập thông tin thiết bị…");
+        if (_topDiagPill) _topDiagPill.text = SDVL(@"  Scanning logs…  ", @"  Đang quét log…  ");
         return;
     }
     unsigned long long bytes = [_bundle[@"bytes"] unsignedLongLongValue];
     NSUInteger cnt = [_bundle[@"fileCount"] unsignedIntegerValue];
     _zipStatusLbl.text = (bytes > 0)
-        ? [NSString stringWithFormat:SDVL(@"Ready · %lu logs · %@", @"Sẵn sàng · %lu tệp log · %@"), (unsigned long)cnt, formatBytes(bytes)]
-        : SDVL(@"No error logs yet (device & mod list will be sent)", @"Chưa có tệp log lỗi (sẽ gửi thông tin máy & danh sách mod)");
-    _sysInfoLbl.text = [NSString stringWithFormat:@"%@ · iOS %@ · v%@ · Mods: %@ · %@",
+        ? [NSString stringWithFormat:SDVL(@"Ready · %lu logs · %@", @"Sẵn sàng · %lu log · %@"), (unsigned long)cnt, formatBytes(bytes)]
+        : SDVL(@"No error logs yet (device & mod list will be sent)", @"Chưa có log lỗi (sẽ gửi thông tin máy & mod)");
+    _sysInfoLbl.text = [NSString stringWithFormat:@"%@ · iOS %@ · v%@ · Mods %@ · %@",
         _bundle[@"device"], _bundle[@"iosVersion"], _bundle[@"appVersion"], _bundle[@"modCount"], _bundle[@"controlMode"]];
+    if (_topDiagPill) {
+        _topDiagPill.text = [NSString stringWithFormat:@"  %@ · iOS %@ · %@  ", _bundle[@"device"], _bundle[@"iosVersion"], formatBytes(bytes)];
+    }
 }
 
 -(void)buildBugReportUI {
@@ -440,14 +470,24 @@ static NSData *sdvBuildMultipartBody(
         [self.view insertSubview:aurora atIndex:0];
         pinAll(aurora, self.view, 0);
     }
+
     _categories = @[
-        SDVL(@"Game Crash", @"Văng game (Crash)"),
-        SDVL(@"Mod Conflict", @"Lỗi Mod / Xung đột"),
-        SDVL(@"Touch / Controls", @"Điều khiển / Cảm ứng"),
-        SDVL(@"Graphics / Shader", @"Đồ họa / Shader"),
+        SDVL(@"Crash", @"Văng game"),
+        SDVL(@"Mod Conflict", @"Lỗi Mod"),
+        SDVL(@"Controls", @"Điều khiển"),
+        SDVL(@"Graphics", @"Đồ họa"),
         SDVL(@"Audio", @"Âm thanh"),
-        SDVL(@"Save / Co-op / Other", @"Save / Co-op / Khác")
+        SDVL(@"Save / Co-op", @"Save / Co-op")
     ];
+    _catIcons = @[
+        @"bolt.fill",
+        @"puzzlepiece.extension.fill",
+        @"gamecontroller.fill",
+        @"sparkles",
+        @"speaker.wave.2.fill",
+        @"externaldrive.fill"
+    ];
+    _catColors = @[kTintRed, kTintOrange, kTintBlue, kTintPurple, kTintTeal, kTintGreen];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
 
@@ -489,6 +529,36 @@ static NSData *sdvBuildMultipartBody(
         pinInsets(barRow, bar.contentView, UIEdgeInsetsMake(0, 16, 0, 16));
     }
 
+    // ---- STICKY FROSTED BOTTOM ACTION BAR (always visible without scrolling!) ----
+    UIVisualEffectView *footBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
+    footBlur.translatesAutoresizingMaskIntoConstraints = NO;
+    _footerBar = footBlur;
+    [self.view addSubview:footBlur];
+
+    UIView *footTopSep = mkHairline();
+    footTopSep.backgroundColor = sdvDynamicAuroraCardBorder();
+    [footBlur.contentView addSubview:footTopSep];
+    [NSLayoutConstraint activateConstraints:@[
+        [footTopSep.leadingAnchor constraintEqualToAnchor:footBlur.contentView.leadingAnchor],
+        [footTopSep.trailingAnchor constraintEqualToAnchor:footBlur.contentView.trailingAnchor],
+        [footTopSep.topAnchor constraintEqualToAnchor:footBlur.contentView.topAnchor]
+    ]];
+
+    UIStackView *footRow = mkHStack(10);
+    _sendBtn = mkIOSButton(SDVL(@"Send Bug Report Online", @"Gửi báo lỗi Online"), @"paperplane.fill", kTintBlue, UIColor.whiteColor, 14.0, UIEdgeInsetsMake(10, 16, 10, 16));
+    sdvAttachShimmer(_sendBtn, 3.2);
+    [_sendBtn addTarget:self action:@selector(sendReportTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    SDVAppleButton *discordHelpBtn = mkIOSButton(SDVL(@"Discord Support", @"Hỗ trợ Discord"), @"bubble.left.and.bubble.right.fill", rgba(0x5865F2, 0.16), rgb(0x5865F2), 13.0, UIEdgeInsetsMake(10, 13, 10, 13));
+    [discordHelpBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [discordHelpBtn addTarget:self action:@selector(openDiscordSupportTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    [footRow addArrangedSubview:_sendBtn];
+    [footRow addArrangedSubview:discordHelpBtn];
+    [footBlur.contentView addSubview:footRow];
+    pinInsets(footRow, footBlur.contentView, UIEdgeInsetsMake(8, 16, 10, 16));
+
+    // ---- MAIN SCROLL BODY ----
     _scroll = [UIScrollView new];
     _scroll.backgroundColor = UIColor.clearColor;
     _scroll.alwaysBounceVertical = YES;
@@ -500,7 +570,7 @@ static NSData *sdvBuildMultipartBody(
     tapDismiss.cancelsTouchesInView = NO;
     [_scroll addGestureRecognizer:tapDismiss];
 
-    UIStackView *pane = mkVStack(12);
+    UIStackView *pane = mkVStack(10);
     pane.translatesAutoresizingMaskIntoConstraints = NO;
     [_scroll addSubview:pane];
 
@@ -514,69 +584,100 @@ static NSData *sdvBuildMultipartBody(
             [_scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
             [_scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
             [_scroll.topAnchor constraintEqualToAnchor:bar.bottomAnchor],
-            [_scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+            [_scroll.bottomAnchor constraintEqualToAnchor:footBlur.topAnchor],
+
+            [footBlur.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [footBlur.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [footBlur.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+            [footBlur.topAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-58]
         ]];
     } else {
         [NSLayoutConstraint activateConstraints:@[
             [_scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
             [_scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
             [_scroll.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-            [_scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+            [_scroll.bottomAnchor constraintEqualToAnchor:footBlur.topAnchor],
+
+            [footBlur.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [footBlur.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [footBlur.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
         ]];
 
-        UIStackView *hdrRow = mkHStack(10);
-        [hdrRow addArrangedSubview:mkAnimatedIconBadge(@"ladybug.fill", kTintRed, 34, SDVIconAnimWiggle)];
-        [hdrRow addArrangedSubview:mkLabel(SDVL(@"Online Bug Report", @"Báo lỗi trực tuyến"), 15, UIFontWeightSemibold, kInkPrimary)];
+        // 1-Line Compact Top Status Strip
+        UIStackView *hdrRow = mkHStack(8);
+        [hdrRow addArrangedSubview:mkAnimatedIconBadge(@"ladybug.fill", kTintRed, 30, SDVIconAnimWiggle)];
+        [hdrRow addArrangedSubview:mkLabel(SDVL(@"Online Bug Report", @"Báo lỗi trực tuyến"), 14.5, UIFontWeightSemibold, kInkPrimary)];
         [hdrRow addArrangedSubview:mkFeatureInfoButton(
             SDVL(@"Privacy & Diagnostics", @"Quyền riêng tư & Chẩn đoán"),
             SDVL(@"Attach screenshots/clips and ErrorLogs.zip directly to the support team. Your iOS container UUID and private LAN IP addresses are automatically masked before upload.",
                  @"Đính kèm ảnh/video & tệp nén ErrorLogs.zip gửi trực tiếp cho đội ngũ hỗ trợ. Mã thư mục ứng dụng iOS và địa chỉ IP mạng LAN được tự động ẩn danh trước khi gửi."),
             @"ladybug.fill", kTintRed)];
         [hdrRow addArrangedSubview:[UIView new]];
+        _topDiagPill = mkBadgePill(SDVL(@"Scanning logs…", @"Đang quét log…"), kBgCardSubtle, kInkSecondary, 11.0);
+        _topDiagPill.font = iosMonoDigits(11.0, UIFontWeightMedium);
+        [hdrRow addArrangedSubview:_topDiagPill];
         [hdrRow addArrangedSubview:_spinner];
-        [pane addArrangedSubview:mkGroupedCard(hdrRow, UIEdgeInsetsMake(11, 14, 11, 14))];
+        [pane addArrangedSubview:mkGroupedCard(hdrRow, UIEdgeInsetsMake(9, 12, 9, 12))];
     }
 
     [NSLayoutConstraint activateConstraints:@[
-        [pane.leadingAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.leadingAnchor constant:16],
-        [pane.trailingAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.trailingAnchor constant:-16],
-        [pane.topAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.topAnchor constant:12],
-        [pane.bottomAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.bottomAnchor constant:-24],
-        [pane.widthAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.widthAnchor constant:-32]
+        [pane.leadingAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.leadingAnchor constant:14],
+        [pane.trailingAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.trailingAnchor constant:-14],
+        [pane.topAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.topAnchor constant:10],
+        [pane.bottomAnchor constraintEqualToAnchor:_scroll.contentLayoutGuide.bottomAnchor constant:-14],
+        [pane.widthAnchor constraintEqualToAnchor:_scroll.frameLayoutGuide.widthAnchor constant:-28]
     ]];
 
-    // 1. Category Grid (2 rows x 3 cols)
-    [pane addArrangedSubview:mkSectionTitle(SDVL(@"1. Issue Category", @"1. Loại lỗi gặp phải"))];
-    UIStackView *catCard = mkVStack(8);
+    // ---- 2-COLUMN LANDSCAPE SPLIT BODY (Left 58%: Issue Form | Right 42%: Media Grid + Diagnostics) ----
+    SDVBugSplitStackView *split = [SDVBugSplitStackView new];
+    split.axis = UILayoutConstraintAxisHorizontal;
+    split.spacing = 12.0;
+    split.alignment = UIStackViewAlignmentTop;
+
+    UIStackView *leftCol = mkVStack(10);
+    UIStackView *rightCol = mkVStack(10);
+    leftCol.translatesAutoresizingMaskIntoConstraints = NO;
+    rightCol.translatesAutoresizingMaskIntoConstraints = NO;
+
+    // -- LEFT 1: Icon Category Chips (2 x 3) --
+    UIStackView *catCard = mkVStack(7);
+    [catCard addArrangedSubview:mkLabel(SDVL(@"ISSUE CATEGORY", @"LOẠI LỖI GẶP PHẢI"), 11.0, UIFontWeightBold, kInkSecondary)];
     for (NSInteger row = 0; row < 2; row++) {
-        UIStackView *r = mkHStack(8);
+        UIStackView *r = mkHStack(6);
         r.distribution = UIStackViewDistributionFillEqually;
         for (NSInteger col = 0; col < 3; col++) {
             NSInteger idx = row * 3 + col;
-            SDVAppleButton *b = mkIOSButton(_categories[idx], nil, kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(9, 8, 9, 8));
+            SDVAppleButton *b = mkIOSButton(_categories[idx], _catIcons[idx], kBgCardSubtle, kInkPrimary, 12.0, UIEdgeInsetsMake(8, 6, 8, 6));
             b.tag = idx;
             b.layer.cornerRadius = 9.5;
             b.titleLabel.adjustsFontSizeToFitWidth = YES;
-            b.titleLabel.minimumScaleFactor = 0.80;
+            b.titleLabel.minimumScaleFactor = 0.78;
             [b addTarget:self action:@selector(catTapped:) forControlEvents:UIControlEventTouchUpInside];
             [r addArrangedSubview:b];
             [_catBtns addObject:b];
         }
         [catCard addArrangedSubview:r];
     }
-    [pane addArrangedSubview:mkGroupedCard(catCard, UIEdgeInsetsMake(11, 12, 11, 12))];
+    [leftCol addArrangedSubview:mkGroupedCard(catCard, UIEdgeInsetsMake(10, 11, 10, 11))];
     [self refreshCategoryStyles];
 
-    // 2. Description Card
-    [pane addArrangedSubview:mkSectionTitle(SDVL(@"2. Description", @"2. Mô tả chi tiết"))];
-    UIStackView *descCard = mkVStack(6);
+    // -- LEFT 2: Taller Description Card + Contact Field --
+    UIStackView *descCard = mkVStack(7);
+    UIStackView *descHdr = mkHStack(6);
+    [descHdr addArrangedSubview:mkLabel(SDVL(@"DESCRIPTION", @"MÔ TẢ CHI TIẾT"), 11.0, UIFontWeightBold, kInkSecondary)];
+    [descHdr addArrangedSubview:[UIView new]];
+    _charCountLbl = mkLabel(@"0 / 2000", 11.0, UIFontWeightMedium, kInkTertiary);
+    _charCountLbl.font = iosMonoDigits(11.0, UIFontWeightMedium);
+    [descHdr addArrangedSubview:_charCountLbl];
+    [descCard addArrangedSubview:descHdr];
+
     UIView *tvWrap = [UIView new];
     tvWrap.backgroundColor = kBgCardSubtle;
     tvWrap.layer.cornerRadius = 10;
     tvWrap.layer.borderWidth = 0.5;
     tvWrap.layer.borderColor = kSepColor.CGColor;
     tvWrap.translatesAutoresizingMaskIntoConstraints = NO;
-    [tvWrap.heightAnchor constraintEqualToConstant:92].active = YES;
+    [tvWrap.heightAnchor constraintEqualToConstant:104].active = YES;
 
     _descView = [UITextView new];
     _descView.backgroundColor = UIColor.clearColor;
@@ -588,7 +689,7 @@ static NSData *sdvBuildMultipartBody(
     [tvWrap addSubview:_descView];
     pinAll(_descView, tvWrap, 0);
 
-    _descPlaceholder = mkLabel(SDVL(@"Describe when the issue happens, steps to reproduce, or installed mods (min 8 chars)…", @"Ghi rõ lỗi xảy ra lúc nào, bước tái hiện hoặc mod đang dùng (tối thiểu 8 ký tự)…"), 13, UIFontWeightRegular, kInkTertiary);
+    _descPlaceholder = mkLabel(SDVL(@"Describe when the issue happens, steps to reproduce, or installed mods (min 8 chars)…", @"Ghi rõ lỗi xảy ra lúc nào, bước tái hiện hoặc mod đang dùng (tối thiểu 8 ký tự)…"), 12.5, UIFontWeightRegular, kInkTertiary);
     _descPlaceholder.userInteractionEnabled = NO;
     [tvWrap addSubview:_descPlaceholder];
     [NSLayoutConstraint activateConstraints:@[
@@ -596,104 +697,101 @@ static NSData *sdvBuildMultipartBody(
         [_descPlaceholder.trailingAnchor constraintEqualToAnchor:tvWrap.trailingAnchor constant:-11],
         [_descPlaceholder.topAnchor constraintEqualToAnchor:tvWrap.topAnchor constant:8]
     ]];
-
-    UIStackView *descFoot = mkHStack(6);
-    [descFoot addArrangedSubview:[UIView new]];
-    _charCountLbl = mkLabel(@"0 / 2000", 11.5, UIFontWeightMedium, kInkTertiary);
-    _charCountLbl.font = iosMonoDigits(11.5, UIFontWeightMedium);
-    [descFoot addArrangedSubview:_charCountLbl];
-
     [descCard addArrangedSubview:tvWrap];
-    [descCard addArrangedSubview:descFoot];
-    [pane addArrangedSubview:mkGroupedCard(descCard, UIEdgeInsetsMake(11, 12, 10, 12))];
 
-    // 3. Optional Images / Video Attachments (up to 3 items)
-    [pane addArrangedSubview:mkSectionTitle(SDVL(@"3. Screenshots / Video (Optional)", @"3. Ảnh / Video minh họa (tùy chọn)"))];
+    // Contact row embedded cleanly below description
+    UIView *cfWrap = [UIView new];
+    cfWrap.backgroundColor = kBgCardSubtle;
+    cfWrap.layer.cornerRadius = 9.5;
+    cfWrap.layer.cornerCurve = kCACornerCurveContinuous;
+    UIStackView *cfRow = mkHStack(7);
+    UIImageView *cfIc = [[UIImageView alloc] initWithImage:sfIcon(@"at", 13.5, UIImageSymbolWeightSemibold)];
+    cfIc.tintColor = kInkTertiary;
+    [cfIc setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _contactField = [UITextField new];
+    _contactField.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
+    _contactField.textColor = kInkPrimary;
+    _contactField.placeholder = SDVL(@"Contact (Optional): Discord / GitHub / Email", @"Liên hệ (tùy chọn): Discord / GitHub / Email");
+    _contactField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _contactField.returnKeyType = UIReturnKeyDone;
+    _contactField.delegate = self;
+    [cfRow addArrangedSubview:cfIc];
+    [cfRow addArrangedSubview:_contactField];
+    [cfWrap addSubview:cfRow];
+    pinInsets(cfRow, cfWrap, UIEdgeInsetsMake(8, 10, 8, 10));
+    [descCard addArrangedSubview:cfWrap];
+
+    [leftCol addArrangedSubview:mkGroupedCard(descCard, UIEdgeInsetsMake(10, 11, 10, 11))];
+
+    // -- RIGHT 1: 3-Slot Thumbnail Media Grid Card --
     UIStackView *mediaCard = mkVStack(8);
-    UIStackView *mediaHdr = mkHStack(10);
-    [mediaHdr addArrangedSubview:mkAnimatedIconBadge(@"photo.on.rectangle.angled", kTintPurple, 30, SDVIconAnimSparkle)];
-    UIStackView *mediaTxt = mkVStack(1.5);
-    UIStackView *mTitleRow = mkHStack(5);
-    [mTitleRow addArrangedSubview:mkLabel(SDVL(@"Attach Photos or Video", @"Đính kèm Ảnh / Video"), 13.5, UIFontWeightSemibold, kInkPrimary)];
+    UIStackView *mediaHdr = mkHStack(7);
+    [mediaHdr addArrangedSubview:mkAnimatedIconBadge(@"photo.on.rectangle.angled", kTintPurple, 26, SDVIconAnimSparkle)];
+    UIStackView *mediaTxt = mkVStack(1.0);
+    UIStackView *mTitleRow = mkHStack(4);
+    [mTitleRow addArrangedSubview:mkLabel(SDVL(@"Media (0/3)", @"Ảnh / Video"), 13.0, UIFontWeightSemibold, kInkPrimary)];
     [mTitleRow addArrangedSubview:mkFeatureInfoButton(
         SDVL(@"Media Attachments", @"Tệp đính kèm"),
-        SDVL(@"Attach up to 3 items. Screenshots are auto-compressed; short videos up to ~25s (≤ 7.5 MB) are automatically transcoded to MP4.",
-             @"Tối đa 3 tệp. Ảnh được tự động nén gọn; video ngắn đến ~25 giây (≤ 7.5 MB) tự chuyển đổi sang MP4 để gửi nhanh."),
+        SDVL(@"Attach up to 3 screenshots or short clips (≤ 7.5 MB). Photos auto-compress; videos auto-transcode to MP4.",
+             @"Tối đa 3 tệp. Ảnh được tự động nén gọn; video ngắn đến ~25 giây (≤ 7.5 MB) tự chuyển đổi sang MP4."),
         @"photo.on.rectangle.angled", kTintPurple)];
     [mTitleRow addArrangedSubview:[UIView new]];
     [mediaTxt addArrangedSubview:mTitleRow];
-    _mediaHintLbl = mkLabel(SDVL(@"Up to 3 files · Max 7.5 MB per clip", @"Tối đa 3 tệp · Video ≤ 7.5 MB"), 11.5, UIFontWeightRegular, kInkSecondary);
+    _mediaHintLbl = mkLabel(SDVL(@"Up to 3 · Max 7.5 MB/clip", @"Tối đa 3 tệp · ≤ 7.5 MB"), 11.0, UIFontWeightRegular, kInkSecondary);
     [mediaTxt addArrangedSubview:_mediaHintLbl];
-    _addMediaBtn = mkIOSButton(SDVL(@"Add Media", @"Thêm Ảnh/Video"), @"plus.circle.fill", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12.5, UIEdgeInsetsMake(8, 11, 8, 11));
+    _addMediaBtn = mkIOSButton(SDVL(@"Add", @"Thêm"), @"plus.circle.fill", [kTintPurple colorWithAlphaComponent:0.14], kTintPurple, 12.0, UIEdgeInsetsMake(6, 9, 6, 9));
     [_addMediaBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_addMediaBtn addTarget:self action:@selector(addMediaTapped:) forControlEvents:UIControlEventTouchUpInside];
     [mediaHdr addArrangedSubview:mediaTxt];
     [mediaHdr addArrangedSubview:_addMediaBtn];
     [mediaCard addArrangedSubview:mediaHdr];
 
-    _mediaListStack = mkVStack(6);
-    _mediaListStack.hidden = YES;
-    [mediaCard addArrangedSubview:_mediaListStack];
-    [pane addArrangedSubview:mkGroupedCard(mediaCard, UIEdgeInsetsMake(11, 12, 11, 12))];
+    _mediaGridRow = mkHStack(7);
+    _mediaGridRow.distribution = UIStackViewDistributionFillEqually;
+    _mediaGridRow.alignment = UIStackViewAlignmentFill;
+    [_mediaGridRow.heightAnchor constraintEqualToConstant:78.0].active = YES;
+    [mediaCard addArrangedSubview:_mediaGridRow];
+    [rightCol addArrangedSubview:mkGroupedCard(mediaCard, UIEdgeInsetsMake(10, 11, 10, 11))];
 
-    // 4. Optional Contact Field
-    [pane addArrangedSubview:mkSectionTitle(SDVL(@"4. Contact (Optional)", @"4. Liên hệ lại (tùy chọn)"))];
-    UIView *cfWrap = [UIView new];
-    cfWrap.backgroundColor = kBgCard;
-    cfWrap.layer.cornerRadius = 13;
-    cfWrap.layer.cornerCurve = kCACornerCurveContinuous;
-    cfWrap.translatesAutoresizingMaskIntoConstraints = NO;
-    _contactField = [UITextField new];
-    _contactField.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
-    _contactField.textColor = kInkPrimary;
-    _contactField.placeholder = SDVL(@"Discord / GitHub / Facebook handle for follow-up", @"Tên Discord / Facebook / Zalo nếu muốn nhận phản hồi");
-    _contactField.clearButtonMode = UITextFieldViewModeWhileEditing;
-    _contactField.returnKeyType = UIReturnKeyDone;
-    _contactField.delegate = self;
-    _contactField.translatesAutoresizingMaskIntoConstraints = NO;
-    [cfWrap addSubview:_contactField];
-    pinInsets(_contactField, cfWrap, UIEdgeInsetsMake(11, 14, 11, 14));
-    [pane addArrangedSubview:cfWrap];
-
-    // 5. ErrorLogs.zip Attachment & Privacy Info
-    [pane addArrangedSubview:mkSectionTitle(SDVL(@"5. Diagnostics & ErrorLogs.zip", @"5. Nhật ký lỗi & Thông tin máy"))];
-    UIStackView *logRow = mkHStack(10);
-    [logRow addArrangedSubview:mkAnimatedIconBadge(@"doc.zipper", kTintOrange, 30, SDVIconAnimBreathe)];
-    UIStackView *logTxt = mkVStack(1.5);
-    [logTxt addArrangedSubview:mkLabel(SDVL(@"Attach ErrorLogs.zip", @"Đính kèm ErrorLogs.zip"), 13.5, UIFontWeightSemibold, kInkPrimary)];
-    _zipStatusLbl = mkLabel(SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp nhật ký lỗi…"), 11.5, UIFontWeightRegular, kInkSecondary);
+    // -- RIGHT 2: Diagnostics & ErrorLogs.zip Card --
+    UIStackView *diagCard = mkVStack(8);
+    UIStackView *logRow = mkHStack(8);
+    [logRow addArrangedSubview:mkAnimatedIconBadge(@"doc.zipper", kTintOrange, 26, SDVIconAnimBreathe)];
+    UIStackView *logTxt = mkVStack(1.0);
+    [logTxt addArrangedSubview:mkLabel(SDVL(@"Attach ErrorLogs.zip", @"Đính kèm ErrorLogs.zip"), 13.0, UIFontWeightSemibold, kInkPrimary)];
+    _zipStatusLbl = mkLabel(SDVL(@"Preparing sanitized log bundle…", @"Đang gom & ẩn danh tệp log…"), 11.0, UIFontWeightRegular, kInkSecondary);
     [logTxt addArrangedSubview:_zipStatusLbl];
     _attachSwitch = [UISwitch new];
     _attachSwitch.on = YES;
     _attachSwitch.onTintColor = kTintGreen;
+    _attachSwitch.transform = CGAffineTransformMakeScale(0.84, 0.84);
     [_attachSwitch setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [logRow addArrangedSubview:logTxt];
     [logRow addArrangedSubview:_attachSwitch];
+    [diagCard addArrangedSubview:logRow];
 
-    UIStackView *sysRow = mkHStack(10);
-    [sysRow addArrangedSubview:mkAnimatedIconBadge(@"iphone", kTintBlue, 30, SDVIconAnimBreathe)];
-    UIStackView *sysTxt = mkVStack(1.5);
-    [sysTxt addArrangedSubview:mkLabel(SDVL(@"Device Diagnostics (Privacy Masked)", @"Thông tin thiết bị (đã ẩn IP & mã máy)"), 12.5, UIFontWeightSemibold, kInkPrimary)];
-    _sysInfoLbl = mkLabel(SDVL(@"Collecting device info…", @"Đang thu thập thông tin thiết bị…"), 11.5, UIFontWeightRegular, kInkSecondary);
-    [sysTxt addArrangedSubview:_sysInfoLbl];
-    [sysRow addArrangedSubview:sysTxt];
+    [diagCard addArrangedSubview:mkHairline()];
 
-    [pane addArrangedSubview:mkGroupedRows(@[logRow, sysRow], 48)];
+    _sysInfoLbl = mkLabel(SDVL(@"Collecting device diagnostics…", @"Đang thu thập thông tin thiết bị…"), 11.0, UIFontWeightRegular, kInkSecondary);
+    _sysInfoLbl.font = iosMonoDigits(11.0, UIFontWeightRegular);
+    [diagCard addArrangedSubview:_sysInfoLbl];
 
-    // 6. Action Buttons
-    UIStackView *actRow = mkHStack(10);
-    _sendBtn = mkIOSButton(SDVL(@"Send Bug Report", @"Gửi báo lỗi online"), @"paperplane.fill", kTintBlue, UIColor.whiteColor, 14.5, UIEdgeInsetsMake(12, 14, 12, 14));
-    [_sendBtn addTarget:self action:@selector(sendReportTapped) forControlEvents:UIControlEventTouchUpInside];
-    _shareBtn = mkIOSButton(SDVL(@"Export ErrorLogs.zip", @"Xuất ErrorLogs.zip"), @"square.and.arrow.up", kBgCard, kInkPrimary, 13.5, UIEdgeInsetsMake(12, 14, 12, 14));
-    [_shareBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    _shareBtn = mkIOSButton(SDVL(@"Export ErrorLogs.zip", @"Xuất ErrorLogs.zip"), @"square.and.arrow.up", kBgCardSubtle, kInkPrimary, 12.5, UIEdgeInsetsMake(8, 10, 8, 10));
     [_shareBtn addTarget:self action:@selector(shareZipTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [actRow addArrangedSubview:_sendBtn];
-    [actRow addArrangedSubview:_shareBtn];
-    [pane addArrangedSubview:actRow];
+    [diagCard addArrangedSubview:_shareBtn];
 
-    SDVAppleButton *discordHelpBtn = mkIOSButton(SDVL(@"Need live help? Join Garden Launcher Discord", @"Cần hỗ trợ trực tiếp? Tham gia Discord Garden Launcher"), @"bubble.left.and.bubble.right.fill", rgba(0x5865F2, 0.14), rgb(0x5865F2), 13.0, UIEdgeInsetsMake(10, 14, 10, 14));
-    [discordHelpBtn addTarget:self action:@selector(openDiscordSupportTapped) forControlEvents:UIControlEventTouchUpInside];
-    [pane addArrangedSubview:discordHelpBtn];
+    [rightCol addArrangedSubview:mkGroupedCard(diagCard, UIEdgeInsetsMake(10, 11, 10, 11))];
+
+    [split addArrangedSubview:leftCol];
+    [split addArrangedSubview:rightCol];
+    split.leftCol = leftCol;
+    split.rightCol = rightCol;
+    split.ratioConstraint = [leftCol.widthAnchor constraintEqualToAnchor:rightCol.widthAnchor multiplier:1.38];
+    split.ratioConstraint.priority = UILayoutPriorityDefaultHigh;
+    split.ratioConstraint.active = YES;
+    [pane addArrangedSubview:split];
+
+    [self rebuildMediaListUI];
 }
 
 -(void)refreshBundleIfNeeded {
@@ -719,7 +817,8 @@ static NSData *sdvBuildMultipartBody(
 -(void)kbWillShow:(NSNotification *)n {
     CGRect screenFr = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
     CGRect localFr = [self.view convertRect:screenFr fromView:nil];
-    CGFloat overlap = MAX(0.0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(localFr));
+    CGFloat scrollBottom = CGRectGetMaxY(_scroll.frame);
+    CGFloat overlap = MAX(0.0, scrollBottom - CGRectGetMinY(localFr));
     UIEdgeInsets ins = UIEdgeInsetsMake(0, 0, overlap > 1.0 ? (overlap + 14.0) : 0.0, 0);
     _scroll.contentInset = ins;
     _scroll.scrollIndicatorInsets = ins;
@@ -756,8 +855,12 @@ static NSData *sdvBuildMultipartBody(
     for (NSInteger i = 0; i < (NSInteger)_catBtns.count; i++) {
         SDVAppleButton *b = _catBtns[i];
         BOOL sel = (i == _selectedCat);
-        b.backgroundColor = sel ? kTintBlue : kBgCardSubtle;
+        UIColor *accent = (i < (NSInteger)_catColors.count) ? _catColors[i] : kTintBlue;
+        b.backgroundColor = sel ? accent : kBgCardSubtle;
+        b.tintColor = sel ? UIColor.whiteColor : accent;
         [b setTitleColor:(sel ? UIColor.whiteColor : kInkPrimary) forState:UIControlStateNormal];
+        b.layer.borderWidth = sel ? 1.0 : 0.0;
+        b.layer.borderColor = sel ? [UIColor colorWithWhite:1.0 alpha:0.35].CGColor : UIColor.clearColor.CGColor;
     }
 }
 
@@ -776,61 +879,107 @@ static NSData *sdvBuildMultipartBody(
 }
 
 -(void)rebuildMediaListUI {
-    for (UIView *v in [_mediaListStack.arrangedSubviews copy]) {
-        [_mediaListStack removeArrangedSubview:v];
+    for (UIView *v in [_mediaGridRow.arrangedSubviews copy]) {
+        [_mediaGridRow removeArrangedSubview:v];
         [v removeFromSuperview];
     }
-    _mediaListStack.hidden = (_mediaItems.count == 0);
     _addMediaBtn.enabled = (_mediaItems.count < kSDVBugReportMaxMediaCount);
     _addMediaBtn.alpha = _addMediaBtn.enabled ? 1.0 : 0.45;
 
     if (_mediaItems.count == 0) {
-        _mediaHintLbl.text = SDVL(@"Up to 3 files · Max 7.5 MB per clip", @"Tối đa 3 tệp · Video ≤ 7.5 MB");
+        _mediaHintLbl.text = SDVL(@"Up to 3 · Max 7.5 MB/clip", @"Tối đa 3 tệp · ≤ 7.5 MB");
     } else {
-        _mediaHintLbl.text = [NSString stringWithFormat:SDVL(@"Attached %lu/%lu · Total %@", @"Đã đính kèm %lu/%lu tệp · Tổng %@"),
+        _mediaHintLbl.text = [NSString stringWithFormat:SDVL(@"%lu/%lu attached · %@", @"%lu/%lu tệp · %@"),
             (unsigned long)_mediaItems.count, (unsigned long)kSDVBugReportMaxMediaCount, formatBytes([self totalMediaBytes])];
     }
 
-    for (NSUInteger i = 0; i < _mediaItems.count; i++) {
-        NSDictionary *it = _mediaItems[i];
-        UIView *rowBg = [UIView new];
-        rowBg.backgroundColor = kBgCardSubtle;
-        rowBg.layer.cornerRadius = 9.5;
-        rowBg.translatesAutoresizingMaskIntoConstraints = NO;
+    for (NSUInteger i = 0; i < kSDVBugReportMaxMediaCount; i++) {
+        if (i < _mediaItems.count) {
+            NSDictionary *it = _mediaItems[i];
+            UIView *tile = [UIView new];
+            tile.backgroundColor = kBgCardSubtle;
+            tile.layer.cornerRadius = 10.5;
+            tile.layer.cornerCurve = kCACornerCurveContinuous;
+            tile.layer.borderWidth = 0.8;
+            tile.layer.borderColor = sdvDynamicAuroraCardBorder().CGColor;
+            tile.clipsToBounds = YES;
 
-        UIStackView *row = mkHStack(9);
-        UIImage *thumb = [it[@"thumb"] isKindOfClass:UIImage.class] ? it[@"thumb"] : nil;
-        if (thumb) {
-            UIImageView *iv = [[UIImageView alloc] initWithImage:thumb];
-            iv.contentMode = UIViewContentModeScaleAspectFill;
-            iv.clipsToBounds = YES;
-            iv.layer.cornerRadius = 6.5;
-            iv.translatesAutoresizingMaskIntoConstraints = NO;
-            [iv.widthAnchor constraintEqualToConstant:36].active = YES;
-            [iv.heightAnchor constraintEqualToConstant:36].active = YES;
-            [row addArrangedSubview:iv];
-        } else {
+            UIImage *thumb = [it[@"thumb"] isKindOfClass:UIImage.class] ? it[@"thumb"] : nil;
             BOOL isVid = [it[@"isVideo"] boolValue];
-            [row addArrangedSubview:mkSettingsIconBadge(isVid ? @"film.fill" : @"photo.fill", isVid ? kTintOrange : kTintBlue, 32)];
+            if (thumb) {
+                UIImageView *iv = [[UIImageView alloc] initWithImage:thumb];
+                iv.contentMode = UIViewContentModeScaleAspectFill;
+                iv.clipsToBounds = YES;
+                [tile addSubview:iv];
+                pinAll(iv, tile, 0);
+            } else {
+                UIImageView *ph = [[UIImageView alloc] initWithImage:sfIcon(isVid ? @"film.fill" : @"photo.fill", 24, UIImageSymbolWeightMedium)];
+                ph.tintColor = isVid ? kTintOrange : kTintBlue;
+                ph.translatesAutoresizingMaskIntoConstraints = NO;
+                [tile addSubview:ph];
+                [NSLayoutConstraint activateConstraints:@[
+                    [ph.centerXAnchor constraintEqualToAnchor:tile.centerXAnchor],
+                    [ph.centerYAnchor constraintEqualToAnchor:tile.centerYAnchor]
+                ]];
+            }
+
+            // Bottom subtle gradient bar with size / video indicator
+            NSData *d = it[@"data"];
+            UILabel *szLbl = mkLabel([NSString stringWithFormat:@"%@%@", isVid ? @"▶ " : @"", formatBytes(d.length)], 9.5, UIFontWeightSemibold, UIColor.whiteColor);
+            szLbl.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.56];
+            szLbl.textAlignment = NSTextAlignmentCenter;
+            szLbl.translatesAutoresizingMaskIntoConstraints = NO;
+            [tile addSubview:szLbl];
+            [NSLayoutConstraint activateConstraints:@[
+                [szLbl.leadingAnchor constraintEqualToAnchor:tile.leadingAnchor],
+                [szLbl.trailingAnchor constraintEqualToAnchor:tile.trailingAnchor],
+                [szLbl.bottomAnchor constraintEqualToAnchor:tile.bottomAnchor],
+                [szLbl.heightAnchor constraintEqualToConstant:17.0]
+            ]];
+
+            // Floating corner X remove button
+            UIButton *rmBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+            rmBtn.backgroundColor = rgba(0xEF4444, 0.92);
+            rmBtn.tintColor = UIColor.whiteColor;
+            rmBtn.layer.cornerRadius = 10.5;
+            rmBtn.tag = (NSInteger)i;
+            [rmBtn setImage:sfIcon(@"xmark", 10.0, UIImageSymbolWeightBold) forState:UIControlStateNormal];
+            [rmBtn addTarget:self action:@selector(removeMediaTapped:) forControlEvents:UIControlEventTouchUpInside];
+            rmBtn.translatesAutoresizingMaskIntoConstraints = NO;
+            [tile addSubview:rmBtn];
+            [NSLayoutConstraint activateConstraints:@[
+                [rmBtn.topAnchor constraintEqualToAnchor:tile.topAnchor constant:4.0],
+                [rmBtn.trailingAnchor constraintEqualToAnchor:tile.trailingAnchor constant:-4.0],
+                [rmBtn.widthAnchor constraintEqualToConstant:21.0],
+                [rmBtn.heightAnchor constraintEqualToConstant:21.0]
+            ]];
+
+            [_mediaGridRow addArrangedSubview:tile];
+        } else {
+            // Empty interactive "+ Add" placeholder slot
+            SDVAppleButton *slotBtn = [SDVAppleButton buttonWithType:UIButtonTypeCustom];
+            slotBtn.backgroundColor = [kTintPurple colorWithAlphaComponent:(i == _mediaItems.count ? 0.09 : 0.04)];
+            slotBtn.layer.cornerRadius = 10.5;
+            slotBtn.layer.borderWidth = 1.0;
+            slotBtn.layer.borderColor = [kTintPurple colorWithAlphaComponent:(i == _mediaItems.count ? 0.34 : 0.16)].CGColor;
+            [slotBtn addTarget:self action:@selector(addMediaTapped:) forControlEvents:UIControlEventTouchUpInside];
+
+            UIStackView *inner = mkVStack(3);
+            inner.alignment = UIStackViewAlignmentCenter;
+            inner.userInteractionEnabled = NO;
+            UIImageView *plusIc = [[UIImageView alloc] initWithImage:sfIcon(@"plus.circle", 18.0, UIImageSymbolWeightMedium)];
+            plusIc.tintColor = [kTintPurple colorWithAlphaComponent:(i == _mediaItems.count ? 0.85 : 0.42)];
+            UILabel *plLbl = mkLabel(SDVL(@"Add", @"Thêm"), 10.0, UIFontWeightSemibold, [kTintPurple colorWithAlphaComponent:(i == _mediaItems.count ? 0.85 : 0.42)]);
+            [inner addArrangedSubview:plusIc];
+            [inner addArrangedSubview:plLbl];
+            [slotBtn addSubview:inner];
+            inner.translatesAutoresizingMaskIntoConstraints = NO;
+            [NSLayoutConstraint activateConstraints:@[
+                [inner.centerXAnchor constraintEqualToAnchor:slotBtn.centerXAnchor],
+                [inner.centerYAnchor constraintEqualToAnchor:slotBtn.centerYAnchor]
+            ]];
+            [_mediaGridRow addArrangedSubview:slotBtn];
         }
-
-        UIStackView *txt = mkVStack(1);
-        [txt addArrangedSubview:mkLabel(it[@"name"] ?: @"media", 12.5, UIFontWeightSemibold, kInkPrimary)];
-        NSData *d = it[@"data"];
-        NSString *kind = [it[@"isVideo"] boolValue] ? @"Video" : SDVL(@"Image", @"Hình ảnh");
-        [txt addArrangedSubview:mkLabel([NSString stringWithFormat:@"%@ · %@", kind, formatBytes(d.length)], 11.5, UIFontWeightRegular, kInkSecondary)];
-        [row addArrangedSubview:txt];
-
-        SDVAppleButton *rmBtn = mkIOSButton(SDVL(@"Remove", @"Xóa"), @"xmark", [kTintRed colorWithAlphaComponent:0.12], kTintRed, 11.5, UIEdgeInsetsMake(6, 9, 6, 9));
-        rmBtn.tag = (NSInteger)i;
-        rmBtn.layer.cornerRadius = 7.5;
-        [rmBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [rmBtn addTarget:self action:@selector(removeMediaTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [row addArrangedSubview:rmBtn];
-
-        [rowBg addSubview:row];
-        pinInsets(row, rowBg, UIEdgeInsetsMake(6, 8, 6, 8));
-        [_mediaListStack addArrangedSubview:rowBg];
     }
 }
 

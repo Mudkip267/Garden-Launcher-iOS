@@ -14,6 +14,7 @@
 #import "RamMonitor.m"
 #import "SaveManager.m"
 #import "BugReport.m"
+#import "DonateTab.m"
 
 static NSString *sdvAppDisplayName(void) {
     NSString *n = NSBundle.mainBundle.infoDictionary[@"CFBundleDisplayName"];
@@ -240,6 +241,207 @@ static NSString *sdvProbeLocalNetwork(void) {
         p.alpha = alpha;
         _pillLabels[i].font = iosFont(MAX(7.0, MIN(12.0, btnH * 0.42)), UIFontWeightSemibold);
         curX += bw + gap;
+    }
+}
+@end
+
+// ---- v2.0.3 Live Custom Self-Made HUD & PC Key Preview Canvas ----
+@interface SDVCustomHudPreviewView : UIView
+@property(nonatomic, strong) SDVMobileCtrlConfig *config;
+@property(nonatomic, assign) BOOL pcKeysFocusMode;
+-(void)updateWithMobileConfig:(SDVMobileCtrlConfig *)cfg;
+@end
+
+@implementation SDVCustomHudPreviewView {
+    UIView *_clockBox;
+    NSArray<UIView *> *_hudPills;
+    NSArray<UILabel *> *_hudLabels;
+    NSArray<UIView *> *_pcPills;
+    NSArray<UILabel *> *_pcLabels;
+}
+
+-(instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.backgroundColor = rgb(0x52A858);
+        self.layer.cornerRadius = 12.0;
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+        self.layer.borderWidth = 0.7;
+        self.layer.borderColor = sdvDynamicAuroraCardBorder().CGColor;
+        self.clipsToBounds = YES;
+
+        UIView *sky = [UIView new];
+        sky.backgroundColor = rgb(0x5CBCE6);
+        sky.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:sky];
+        [NSLayoutConstraint activateConstraints:@[
+            [sky.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [sky.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+            [sky.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [sky.heightAnchor constraintEqualToAnchor:self.heightAnchor multiplier:0.42]
+        ]];
+
+        UIView *pathStrip = [UIView new];
+        pathStrip.backgroundColor = rgb(0xD4A263);
+        pathStrip.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:pathStrip];
+        [NSLayoutConstraint activateConstraints:@[
+            [pathStrip.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [pathStrip.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+            [pathStrip.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+            [pathStrip.heightAnchor constraintEqualToConstant:11.0]
+        ]];
+
+        _clockBox = [UIView new];
+        _clockBox.backgroundColor = rgba(0xFFF6DE, 0.94);
+        _clockBox.layer.cornerRadius = 4.5;
+        _clockBox.layer.borderWidth = 0.7;
+        _clockBox.layer.borderColor = rgba(0x6E4222, 0.55).CGColor;
+        UILabel *clk = mkLabel(@"9:40 AM", 8.5, UIFontWeightBold, rgb(0x4B2B14));
+        clk.font = iosMonoDigits(8.5, UIFontWeightBold);
+        clk.textAlignment = NSTextAlignmentCenter;
+        [_clockBox addSubview:clk];
+        pinAll(clk, _clockBox, 1);
+        [self addSubview:_clockBox];
+
+        NSArray<NSString *> *hudTitles = @[@"BAG", @"MAP", @"QST", @"SAVE", @"KEY", @"☺", @"HIDE", @"EDIT", @"<"];
+        NSMutableArray *hp = [NSMutableArray array];
+        NSMutableArray *hl = [NSMutableArray array];
+        for (NSString *t in hudTitles) {
+            UIView *v = [UIView new];
+            UILabel *l = mkLabel(t, 8.5, UIFontWeightBold, UIColor.whiteColor);
+            l.textAlignment = NSTextAlignmentCenter;
+            l.adjustsFontSizeToFitWidth = YES;
+            l.minimumScaleFactor = 0.55;
+            [v addSubview:l];
+            pinInsets(l, v, UIEdgeInsetsMake(1, 2, 1, 2));
+            [self addSubview:v];
+            [hp addObject:v];
+            [hl addObject:l];
+        }
+        _hudPills = hp;
+        _hudLabels = hl;
+
+        NSArray<NSString *> *pcTitles = @[@"P", @"I", @"F1", @"ESC"];
+        NSMutableArray *pp = [NSMutableArray array];
+        NSMutableArray *pl = [NSMutableArray array];
+        for (NSString *t in pcTitles) {
+            UIView *v = [UIView new];
+            UILabel *l = mkLabel(t, 9.5, UIFontWeightBold, UIColor.whiteColor);
+            l.textAlignment = NSTextAlignmentCenter;
+            l.adjustsFontSizeToFitWidth = YES;
+            l.minimumScaleFactor = 0.6;
+            [v addSubview:l];
+            pinInsets(l, v, UIEdgeInsetsMake(1, 2, 1, 2));
+            [self addSubview:v];
+            [pp addObject:v];
+            [pl addObject:l];
+        }
+        _pcPills = pp;
+        _pcLabels = pl;
+    }
+    return self;
+}
+
+-(void)updateWithMobileConfig:(SDVMobileCtrlConfig *)cfg {
+    _config = cfg;
+    [self setNeedsLayout];
+    [self layoutIfNeeded];
+}
+
+-(void)stylePreviewPill:(UIView *)pill label:(UILabel *)lbl style:(NSInteger)style hex:(NSString *)hex opacity:(float)opacity {
+    UIColor *base = sdvHexToUIColor(hex, rgb(0x6B4423));
+    BOOL light = sdvColorIsLight(base);
+    pill.backgroundColor = [base colorWithAlphaComponent:(style == 1 ? 0.88 : 0.94)];
+    pill.alpha = sdvClampf(opacity, 0.15f, 1.00f);
+    if (style == 1) {
+        pill.layer.cornerRadius = MAX(5.0, pill.bounds.size.height * 0.36);
+        pill.layer.cornerCurve = kCACornerCurveContinuous;
+        pill.layer.borderWidth = 1.0;
+        pill.layer.borderColor = (light ? rgba(0x242E40, 0.32) : [UIColor colorWithWhite:1.0 alpha:0.46]).CGColor;
+        lbl.font = iosFont(MAX(7.5, MIN(12.0, pill.bounds.size.height * 0.45)), UIFontWeightSemibold);
+    } else {
+        pill.layer.cornerRadius = 1.5;
+        pill.layer.borderWidth = 1.6;
+        pill.layer.borderColor = (light ? rgba(0x222630, 0.72) : rgba(0x18100A, 0.85)).CGColor;
+        lbl.font = [UIFont monospacedSystemFontOfSize:MAX(7.0, MIN(11.5, pill.bounds.size.height * 0.44)) weight:UIFontWeightBold];
+    }
+    lbl.textColor = light ? rgb(0x1A1C24) : rgb(0xFCF6E8);
+}
+
+-(void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width;
+    CGFloat h = self.bounds.size.height;
+    if (w < 40.0 || h < 30.0) return;
+
+    _clockBox.frame = CGRectMake(w - 56.0, 6.0, 50.0, 18.0);
+    SDVMobileCtrlConfig *c = _config ?: [SDVMobileCtrlConfig defaults];
+
+    // 1. Top Utility Bar live preview
+    NSInteger mask = c.hudMask;
+    BOOL vis[9] = {
+        ((mask >> 0) & 1) != 0,
+        ((mask >> 1) & 1) != 0,
+        ((mask >> 2) & 1) != 0,
+        ((mask >> 3) & 1) != 0,
+        ((mask >> 4) & 1) != 0,
+        c.showEmoteButton,
+        ((mask >> 5) & 1) != 0,
+        ((mask >> 6) & 1) != 0,
+        YES
+    };
+    CGFloat unitMult[9] = {1.85, 1.85, 1.85, 2.15, 1.85, 1.25, 2.15, 2.15, 1.10};
+    CGFloat pillH = MAX(12.0, MIN(28.0, 17.5 * sdvClampf(c.hudScale, 0.65f, 1.50f)));
+    CGFloat gap = MAX(2.0, pillH * 0.16);
+    CGFloat startX = MAX(6.0, MIN(w - 72.0, c.topBarX * w));
+    CGFloat maxRight = w - 62.0;
+
+    CGFloat totalUnits = 0.0;
+    NSInteger visCount = 0;
+    for (int i = 0; i < 9; i++) {
+        if (vis[i]) { totalUnits += unitMult[i]; visCount++; }
+    }
+    CGFloat estW = totalUnits * pillH + MAX(0, visCount - 1) * gap;
+    CGFloat availW = MAX(48.0, maxRight - startX);
+    if (estW > availW) {
+        pillH = MAX(11.0, pillH * (availW / MAX(1.0, estW)));
+        gap = MAX(1.5, pillH * 0.15);
+    }
+    CGFloat startY = MAX(4.0, MIN(h - pillH - 4.0, c.topBarY * h));
+
+    CGFloat cx = startX;
+    for (int i = 0; i < 9; i++) {
+        UIView *p = _hudPills[i];
+        BOOL show = c.showTopUtility && vis[i];
+        p.hidden = !show;
+        if (!show) continue;
+        CGFloat bw = MAX(13.0, pillH * unitMult[i]);
+        p.frame = CGRectMake(cx, startY, bw, pillH);
+        [self stylePreviewPill:p label:_hudLabels[i] style:c.hudStyle hex:c.hudColorHex opacity:c.hudOpacity];
+        cx += bw + gap;
+    }
+
+    // 2. Custom PC Keys live preview (bottom-right cluster)
+    NSInteger pcSt = c.pcKeySyncHud ? c.hudStyle : c.pcKeyStyle;
+    NSString *pcHex = c.pcKeySyncHud ? c.hudColorHex : c.pcKeyColorHex;
+    float pcOp = c.pcKeySyncHud ? c.hudOpacity : c.pcKeyOpacity;
+    float pcSc = sdvClampf(c.pcKeyScale, 0.65f, 1.50f);
+
+    CGFloat kw = MAX(20.0, MIN(48.0, 29.0 * pcSc));
+    CGFloat kh = MAX(16.0, MIN(34.0, 22.0 * pcSc));
+    CGFloat kgap = 5.0;
+    NSUInteger showCount = _pcKeysFocusMode ? 4 : 2;
+    CGFloat rowW = showCount * kw + (showCount - 1) * kgap;
+    CGFloat px0 = _pcKeysFocusMode ? ((w - rowW) * 0.5) : (w - rowW - 10.0);
+    CGFloat py0 = _pcKeysFocusMode ? ((h - kh) * 0.62) : (h - kh - 10.0);
+    for (NSUInteger i = 0; i < _pcPills.count; i++) {
+        UIView *p = _pcPills[i];
+        BOOL show = (i < showCount);
+        p.hidden = !show;
+        if (!show) continue;
+        p.frame = CGRectMake(px0 + i * (kw + kgap), py0, kw, kh);
+        [self stylePreviewPill:p label:_pcLabels[i] style:pcSt hex:pcHex opacity:pcOp];
     }
 }
 @end
@@ -1488,6 +1690,14 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     NSString *_modSearchQuery;
     NSInteger _modFilterMode; // 0=All, 1=Enabled, 2=Disabled
     NSArray<NSDictionary *> *_quickSlotsList;
+
+    // v2.0.3 Custom HUD Studio, Animated Sidebar Badges & Donate Tab state
+    SDVCustomHudPreviewView *_hudPreview;
+    UILabel *_hudPreviewMetaLbl;
+    NSMutableDictionary<NSNumber *, SDVAnimatedIconBadge *> *_sidebarBadges;
+    NSMutableDictionary<NSNumber *, UILabel *> *_sidebarTitles;
+    UIImage *_cachedDonateQR;
+    UIView *_consoleLiveDot;
 }
 
 -(void)dealloc {
@@ -1735,19 +1945,27 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [sideStack.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-10]
     ]];
 
-    // Native Apple App Brand Header
+    // Native Apple App Brand Header with subtle emerald ambient glow
     UIStackView *brandRow = mkHStack(9);
     UIImage *appIconImg = [UIImage imageNamed:@"AppIcon60x60"] ?: [UIImage imageNamed:@"orchard.png"];
+    UIView *iconGlowWrap = [UIView new];
+    iconGlowWrap.layer.shadowColor = rgb(0x10B981).CGColor;
+    iconGlowWrap.layer.shadowOpacity = 0.42;
+    iconGlowWrap.layer.shadowRadius = 7.0;
+    iconGlowWrap.layer.shadowOffset = CGSizeZero;
+    iconGlowWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    [iconGlowWrap.widthAnchor constraintEqualToConstant:34].active = YES;
+    [iconGlowWrap.heightAnchor constraintEqualToConstant:34].active = YES;
+
     UIImageView *iconView = [[UIImageView alloc] initWithImage:appIconImg];
     iconView.contentMode = UIViewContentModeScaleAspectFill;
     iconView.layer.cornerRadius = 9.0;
     iconView.layer.cornerCurve = kCACornerCurveContinuous;
     iconView.clipsToBounds = YES;
-    iconView.layer.borderWidth = 0.5;
-    iconView.layer.borderColor = kSepColor.CGColor;
-    iconView.translatesAutoresizingMaskIntoConstraints = NO;
-    [iconView.widthAnchor constraintEqualToConstant:34].active = YES;
-    [iconView.heightAnchor constraintEqualToConstant:34].active = YES;
+    iconView.layer.borderWidth = 0.6;
+    iconView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
+    [iconGlowWrap addSubview:iconView];
+    pinAll(iconView, iconGlowWrap, 0);
 
     UIStackView *brandText = mkVStack(1);
     UILabel *appTitle = mkLabel(@"Mod Garden", 15, UIFontWeightSemibold, kInkPrimary);
@@ -1756,14 +1974,14 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     _statusLabel.numberOfLines = 1;
     [brandText addArrangedSubview:appTitle];
     [brandText addArrangedSubview:_statusLabel];
-    [brandRow addArrangedSubview:iconView];
+    [brandRow addArrangedSubview:iconGlowWrap];
     [brandRow addArrangedSubview:brandText];
     UIView *brandWrap = [UIView new];
     [brandWrap addSubview:brandRow];
     pinInsets(brandRow, brandWrap, UIEdgeInsetsMake(2, 4, 4, 2));
     [sideStack addArrangedSubview:brandWrap];
 
-    // 8 Streamlined Grouped Sidebar Rows (PLAY & MODS | EXPERIENCE | SYSTEM)
+    // 9 Streamlined Grouped Sidebar Rows with Animated Colored Icon Badges (PLAY & MODS | EXPERIENCE | SYSTEM)
     UIScrollView *tabScroll = [UIScrollView new];
     tabScroll.showsVerticalScrollIndicator = NO;
     tabScroll.alwaysBounceVertical = NO;
@@ -1783,10 +2001,23 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     ]];
 
     NSArray<NSArray<NSNumber *> *> *tabGroups = @[
-        @[@0, @1, @2], // PLAY & MODS: Setup/Mods, Library, Saves
-        @[@3, @4],     // EXPERIENCE: Controls & Engine, Co-op LAN
-        @[@8, @6, @7]  // SYSTEM: Console, Bug Report, About
+        @[@0, @1, @2],    // PLAY & MODS: Setup/Mods, Library, Saves
+        @[@3, @4],        // EXPERIENCE: Controls & Engine, Co-op LAN
+        @[@8, @6, @9, @7] // SYSTEM: Console, Bug Report, Donate, About
     ];
+    NSArray<NSString *> *initIcons = @[
+        @"square.and.arrow.down.fill", @"square.stack.3d.up.fill", @"externaldrive.fill",
+        @"slider.horizontal.3", @"wifi", @"book.fill",
+        @"ladybug.fill", @"sparkles", @"terminal.fill", @"cup.and.saucer.fill"
+    ];
+    NSArray<UIColor *> *initTints = @[
+        kTintBlue, kTintIndigo, kTintOrange,
+        kTintGreen, kTintTeal, kTintPurple,
+        kTintRed, kTintPink, kTintTeal, rgb(0xF43F5E)
+    ];
+    _sidebarBadges = [NSMutableDictionary dictionary];
+    _sidebarTitles = [NSMutableDictionary dictionary];
+
     NSMutableArray<SDVAppleButton *> *tBtns = [NSMutableArray array];
     NSMutableArray<UILabel *> *grpLbls = [NSMutableArray array];
     for (NSUInteger g = 0; g < tabGroups.count; g++) {
@@ -1794,23 +2025,34 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         gl.numberOfLines = 1;
         UIView *gWrap = [UIView new];
         [gWrap addSubview:gl];
-        pinInsets(gl, gWrap, UIEdgeInsetsMake(g == 0 ? 0 : 7, 10, 2, 6));
+        pinInsets(gl, gWrap, UIEdgeInsetsMake(g == 0 ? 0 : 6, 10, 2, 6));
         [_sidebarTabs addArrangedSubview:gWrap];
         [grpLbls addObject:gl];
 
         for (NSNumber *num in tabGroups[g]) {
+            NSInteger tid = num.integerValue;
             SDVAppleButton *b = [SDVAppleButton buttonWithType:UIButtonTypeCustom];
-            b.tag = num.integerValue;
-            b.layer.cornerRadius = 9.0;
-            b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-            b.contentEdgeInsets = UIEdgeInsetsMake(0, 10, 0, 10);
-            b.imageEdgeInsets = UIEdgeInsetsMake(0, 0, 0, 8);
-            b.titleEdgeInsets = UIEdgeInsetsMake(0, 8, 0, -8);
-#pragma clang diagnostic pop
-            [b.heightAnchor constraintEqualToConstant:30.5].active = YES;
+            b.tag = tid;
+            b.layer.cornerRadius = 9.5;
+            [b.heightAnchor constraintEqualToConstant:31.5].active = YES;
             [b addTarget:self action:@selector(selectTab:) forControlEvents:UIControlEventTouchUpInside];
+
+            UIStackView *row = mkHStack(8.0);
+            row.userInteractionEnabled = NO;
+            NSString *sym = (tid >= 0 && tid < (NSInteger)initIcons.count) ? initIcons[tid] : @"circle.fill";
+            UIColor *tint = (tid >= 0 && tid < (NSInteger)initTints.count) ? initTints[tid] : kTintBlue;
+            SDVAnimatedIconBadge *badge = mkAnimatedIconBadge(sym, tint, 21.0, sdvInferIconAnimStyle(sym));
+            UILabel *lbl = mkLabel(@"", 13.0, UIFontWeightRegular, kInkPrimary);
+            lbl.numberOfLines = 1;
+            lbl.lineBreakMode = NSLineBreakByTruncatingTail;
+            [row addArrangedSubview:badge];
+            [row addArrangedSubview:lbl];
+            [b addSubview:row];
+            pinInsets(row, b, UIEdgeInsetsMake(0, 7, 0, 8));
+
+            _sidebarBadges[@(tid)] = badge;
+            _sidebarTitles[@(tid)] = lbl;
+
             [_sidebarTabs addArrangedSubview:b];
             [tBtns addObject:b];
         }
@@ -1865,7 +2107,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         SDVL(@"Guide", @"Hướng dẫn"),
         SDVL(@"Bug Report", @"Báo lỗi"),
         SDVL(@"About", @"Thông tin"),
-        SDVL(@"Console", @"Console Log")
+        SDVL(@"Console", @"Console Log"),
+        SDVL(@"Donate", @"Ủng hộ")
     ];
     NSArray *navTitles = @[
         ready ? SDVL(@"Install Mods", @"Cài đặt Mod") : SDVL(@"Setup Launcher", @"Thiết lập Launcher"),
@@ -1876,13 +2119,19 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         SDVL(@"Guide", @"Hướng dẫn"),
         SDVL(@"Bug Report", @"Báo lỗi Online"),
         SDVL(@"About & Community", @"Thông tin & Cộng đồng"),
-        SDVL(@"Realtime Console", @"Console Log")
+        SDVL(@"Realtime Console", @"Console Log"),
+        SDVL(@"Support & Donate", @"Ủng hộ Garden Launcher")
     ];
-    NSArray *icons = @[@"square.and.arrow.down.fill", @"square.stack.3d.up.fill", @"externaldrive.fill", @"slider.horizontal.3", @"wifi", @"book.fill", @"ladybug.fill", @"sparkles", @"terminal.fill"];
-    NSArray *iconTints = @[kTintBlue, kTintIndigo, kTintOrange, kTintGreen, kTintTeal, kTintPurple, kTintRed, kTintPink, kTintTeal];
 
     if (_tab >= 0 && _tab < (NSInteger)navTitles.count) {
-        _navTitleLabel.text = navTitles[_tab];
+        NSString *newNavTitle = navTitles[_tab];
+        if (![_navTitleLabel.text isEqualToString:newNavTitle] && !UIAccessibilityIsReduceMotionEnabled()) {
+            CATransition *tr = [CATransition animation];
+            tr.type = kCATransitionFade;
+            tr.duration = 0.16;
+            [_navTitleLabel.layer addAnimation:tr forKey:@"sdvNavFade"];
+        }
+        _navTitleLabel.text = newNavTitle;
     }
     NSDictionary *updBadge = sdvAvailableLauncherUpdate(NO);
     if (_verPillLabel) {
@@ -1910,15 +2159,16 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         NSInteger tid = b.tag;
         if (tid < 0 || tid >= (NSInteger)titles.count) continue;
         BOOL active = (tid == _tab);
-        b.backgroundColor = active ? rgba(0x4F46E5, 0.90) : UIColor.clearColor;
-        b.layer.borderWidth = active ? 0.75 : 0.0;
-        b.layer.borderColor = active ? [UIColor colorWithWhite:1.0 alpha:0.28].CGColor : UIColor.clearColor.CGColor;
-        UIColor *fg = active ? UIColor.whiteColor : kInkPrimary;
-        b.tintColor = active ? UIColor.whiteColor : iconTints[tid];
-        [b setImage:sfIcon(icons[tid], 14.0, active ? UIImageSymbolWeightSemibold : UIImageSymbolWeightMedium) forState:UIControlStateNormal];
-        [b setTitle:titles[tid] forState:UIControlStateNormal];
-        [b setTitleColor:fg forState:UIControlStateNormal];
-        b.titleLabel.font = iosFont(13.0, active ? UIFontWeightSemibold : UIFontWeightRegular);
+        UIColor *activeBg = (tid == 9) ? rgba(0xE11D48, 0.90) : rgba(0x4F46E5, 0.90);
+        b.backgroundColor = active ? activeBg : UIColor.clearColor;
+        b.layer.borderWidth = active ? 0.8 : 0.0;
+        b.layer.borderColor = active ? [UIColor colorWithWhite:1.0 alpha:0.32].CGColor : UIColor.clearColor.CGColor;
+        UILabel *lbl = _sidebarTitles[@(tid)];
+        if (lbl) {
+            lbl.text = titles[tid];
+            lbl.textColor = active ? UIColor.whiteColor : kInkPrimary;
+            lbl.font = iosFont(13.0, active ? UIFontWeightSemibold : UIFontWeightRegular);
+        }
     }
 }
 
@@ -1927,11 +2177,13 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     if (_tab == 6) [self.view endEditing:YES];
     _tab = sender.tag;
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    SDVAnimatedIconBadge *bBadge = _sidebarBadges[@(_tab)];
+    if (bBadge) [bBadge playTapBounce];
     if (_tab == 2) {
         _savesList = sdvListSaves(_root.path);
     } else if (_tab == 3) {
         if (_root.path.length) sdvMarkHotPatchBootSucceeded(_root.path);
-    _uiCfg = [SDVUiConfig loadFromDocuments:_root.path];
+        _uiCfg = [SDVUiConfig loadFromDocuments:_root.path];
         _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
     }
     [self renderAll:YES];
@@ -1945,6 +2197,8 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [v removeFromSuperview];
     }
     _preview = nil;
+    _hudPreview = nil;
+    _hudPreviewMetaLbl = nil;
     _presetButtons = nil;
     _creditCard = nil;
     _ramHeadlineLbl = nil;
@@ -1960,6 +2214,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     _consoleMetaLbl = nil;
     _consoleLiveBtn = nil;
     _consoleScrollBtn = nil;
+    _consoleLiveDot = nil;
     [_sliderLabels removeAllObjects];
 
     if (_message.length) {
@@ -1994,7 +2249,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         [_bugTabVC refreshBundleIfNeeded];
         if (animate && !UIAccessibilityIsReduceMotionEnabled()) {
             _bugTabVC.view.alpha = 0.35;
-            [UIView animateWithDuration:0.16 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+            [UIView animateWithDuration:0.18 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
                 self->_bugTabVC.view.alpha = 1.0;
             } completion:nil];
         }
@@ -2010,13 +2265,11 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
     else if (_tab == 3) [self renderUiStudioTab];
     else if (_tab == 4) [self renderCoopTab];
     else if (_tab == 8) [self renderConsoleLogTab];
+    else if (_tab == 9) [self renderDonateTab];
     else [self renderCreditTab];
 
     if (animate && !UIAccessibilityIsReduceMotionEnabled()) {
-        _pane.alpha = 0.35;
-        [UIView animateWithDuration:0.16 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
-            self->_pane.alpha = 1.0;
-        } completion:nil];
+        sdvAnimateStaggeredCards(_pane);
     }
 }
 
@@ -2189,6 +2442,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
         UIStackView *acts = mkHStack(8);
         SDVAppleButton *bApply = mkIOSButton([NSString stringWithFormat:SDVL(@"Install All (%lu)", @"Cài tất cả (%lu)"), (unsigned long)_stagedFiles.count], @"arrow.down.circle.fill", kTintBlue, UIColor.whiteColor, 13.5, UIEdgeInsetsMake(10, 12, 10, 12));
+        sdvAttachShimmer(bApply, 2.6);
         [bApply addTarget:self action:@selector(apply) forControlEvents:UIControlEventTouchUpInside];
         SDVAppleButton *bAdd = mkIOSButton(SDVL(@"Add", @"Thêm"), @"plus", kBgCardSubtle, kTintBlue, 13, UIEdgeInsetsMake(10, 10, 10, 10));
         [bAdd addTarget:self action:@selector(addMorePackages) forControlEvents:UIControlEventTouchUpInside];
@@ -2226,6 +2480,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 
     UIStackView *pickRow = mkHStack(8);
     SDVAppleButton *pickBtn = mkIOSButton(SDVL(@"Select Mod Archives", @"Chọn tệp Mod"), @"plus.circle.fill", kTintBlue, UIColor.whiteColor, 13.5, UIEdgeInsetsMake(11, 12, 11, 12));
+    sdvAttachShimmer(pickBtn, 3.4);
     [pickBtn addTarget:self action:@selector(package) forControlEvents:UIControlEventTouchUpInside];
     SDVAppleButton *pickDirBtn = mkIOSButton(SDVL(@"Mod Folder", @"Thư mục Mod"), @"folder.badge.plus", [kTintGreen colorWithAlphaComponent:0.15], kTintGreen, 13.5, UIEdgeInsetsMake(11, 12, 11, 12));
     [pickDirBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -2368,9 +2623,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         } else {
             hdrText = [NSString stringWithFormat:SDVL(@"0%% JIT Notes (%ld)", @"Thông tin 0%% JIT (%ld)"), (long)infoCnt];
         }
-        UIImageView *dIc = [[UIImageView alloc] initWithImage:sfIcon(hdrIcon, 17, UIImageSymbolWeightBold)];
-        dIc.tintColor = hdrCol;
-        [dIc setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        SDVAnimatedIconBadge *dIc = mkAnimatedIconBadge(hdrIcon, hdrCol, 24, (errCnt > 0 || warnCnt > 0) ? SDVIconAnimWiggle : SDVIconAnimPulse);
         UILabel *dTitle = mkLabel(hdrText, 13.5, UIFontWeightBold, hdrCol);
         [dHdr addArrangedSubview:dIc];
         [dHdr addArrangedSubview:dTitle];
@@ -2435,12 +2688,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         }
 
         UIStackView *row = mkHStack(10);
-        UIView *dot = [UIView new];
-        dot.backgroundColor = enabled ? kTintGreen : kInkTertiary;
-        dot.layer.cornerRadius = 4.0;
-        dot.translatesAutoresizingMaskIntoConstraints = NO;
-        [dot.widthAnchor constraintEqualToConstant:8].active = YES;
-        [dot.heightAnchor constraintEqualToConstant:8].active = YES;
+        UIView *dot = mkLivePulseDot(enabled ? kTintGreen : kInkTertiary, 8.0, enabled);
         [row addArrangedSubview:dot];
 
         UIStackView *info = mkVStack(2);
@@ -3024,12 +3272,103 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         }
         [_pane addArrangedSubview:mkGroupedRows(tbRows, 48)];
 
-        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"HUD & Utilities", @"Thanh tiện ích HUD"))];
-        [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkSettingsSwitchRow:SDVL(@"Top Utility Bar", @"Thanh tiện ích trên cùng") icon:@"rectangle.topthird.inset.filled" color:kTintGreen on:_mobileCfg.showTopUtility tag:34 info:SDVL(@"Quick access pills for BAG, MAP, QST, SAVE, KEY, EDIT, and HIDE. Tip: tap HIDE to clear all buttons, double-tap anywhere to restore.", @"Thanh nút nhanh BAG · MAP · QST · SAVE · KEY · EDIT · HIDE. Bấm HIDE để ẩn sạch nút, chạm đúp bất kỳ đâu để hiện lại.")],
-            [self mkSettingsSwitchRow:SDVL(@"Emote Button", @"Nút biểu cảm (Emote)") icon:@"face.smiling.fill" color:kTintOrange on:_mobileCfg.showEmoteButton tag:40 info:SDVL(@"Shows a quick button to open the character emote wheel.", @"Hiện nút nhỏ mở nhanh bảng biểu cảm nhân vật.")],
-            [self mkSettingsSwitchRow:SDVL(@"Tool Hit Location Box", @"Ô đỏ chỉ mục tiêu công cụ") icon:@"viewfinder" color:kTintRed on:_mobileCfg.showToolHitLocation tag:53 info:SDVL(@"Highlights the exact ground tile your active tool will hit.", @"Hiển thị ô vuông đỏ đánh dấu chính xác ô đất công cụ sẽ tác động.")]
-        ], 48)];
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"HUD & Utilities (Custom Self-Made UI)", @"Thanh tiện ích HUD (UI Tự Làm)"))];
+        {
+            NSMutableArray<UIView *> *hudRows = [NSMutableArray array];
+
+            // Live Custom HUD Preview Card
+            UIStackView *pvBox = mkVStack(6);
+            UIStackView *pvHdr = mkHStack(6);
+            [pvHdr addArrangedSubview:mkAnimatedIconBadge(@"paintpalette.fill", kTintOrange, 26, SDVIconAnimWiggle)];
+            [pvHdr addArrangedSubview:mkLabel(SDVL(@"Live HUD Preview", @"Xem trước HUD trực tiếp"), 13.5, UIFontWeightSemibold, kInkPrimary)];
+            [pvHdr addArrangedSubview:[UIView new]];
+            _hudPreviewMetaLbl = mkLabel(@"", 11.5, UIFontWeightSemibold, kTintBlue);
+            _hudPreviewMetaLbl.font = iosMonoDigits(11.5, UIFontWeightSemibold);
+            [pvHdr addArrangedSubview:_hudPreviewMetaLbl];
+            [pvBox addArrangedSubview:pvHdr];
+
+            _hudPreview = [SDVCustomHudPreviewView new];
+            _hudPreview.pcKeysFocusMode = NO;
+            _hudPreview.translatesAutoresizingMaskIntoConstraints = NO;
+            [_hudPreview.heightAnchor constraintEqualToConstant:88.0].active = YES;
+            [_hudPreview updateWithMobileConfig:_mobileCfg];
+            [pvBox addArrangedSubview:_hudPreview];
+            [hudRows addObject:pvBox];
+
+            [hudRows addObject:[self mkSettingsSwitchRow:SDVL(@"Top Utility Bar", @"Thanh tiện ích trên cùng") icon:@"rectangle.topthird.inset.filled" color:kTintGreen on:_mobileCfg.showTopUtility tag:34 info:SDVL(@"Self-made customizable bar for BAG, MAP, QST, SAVE, KEY, EDIT, and HIDE — completely independent of game UI textures. Tap HIDE to clear all buttons, double-tap anywhere to restore.", @"Thanh nút tự vẽ hoàn toàn độc lập cho BAG · MAP · QST · SAVE · KEY · EDIT · HIDE. Bấm HIDE để ẩn sạch nút, chạm đúp bất kỳ đâu để hiện lại.")]];
+
+            // Pixel vs Smooth Style Switcher
+            UIStackView *stRow = mkHStack(8);
+            [stRow addArrangedSubview:mkAnimatedIconBadge(@"checkerboard.rectangle", kTintIndigo, 28, SDVIconAnimBreathe)];
+            [stRow addArrangedSubview:mkLabel(SDVL(@"UI Style Mode", @"Chế độ giao diện"), 13.5, UIFontWeightMedium, kInkPrimary)];
+            [stRow addArrangedSubview:[UIView new]];
+            UISegmentedControl *stSeg = [[UISegmentedControl alloc] initWithItems:@[
+                SDVL(@"Pixel 16-bit", @"Pixel 16-bit"),
+                SDVL(@"Smooth Modern", @"Thường (Mượt)")
+            ]];
+            stSeg.selectedSegmentIndex = (_mobileCfg.hudStyle == 1) ? 1 : 0;
+            [stSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+            [stSeg addTarget:self action:@selector(hudStyleChanged:) forControlEvents:UIControlEventValueChanged];
+            [stRow addArrangedSubview:stSeg];
+            [hudRows addObject:stRow];
+
+            // 8 Curated Color Swatches + Custom #HEX Button
+            [hudRows addObject:[self buildColorSwatchesRowForTarget:0 currentHex:_mobileCfg.hudColorHex]];
+
+            // Opacity, Scale, X, Y Sliders (tags 25..28)
+            [hudRows addObject:[self mkSliderRow:SDVL(@"HUD Opacity", @"Độ trong suốt HUD") min:0.15f max:1.00f val:_mobileCfg.hudOpacity valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.hudOpacity * 100)] tag:25 info:nil icon:@"circle.lefthalf.filled" color:kTintPurple]];
+            [hudRows addObject:[self mkSliderRow:SDVL(@"HUD Size", @"Kích cỡ thanh HUD") min:0.65f max:1.50f val:_mobileCfg.hudScale valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.hudScale * 100)] tag:26 info:SDVL(@"Scales the Top Utility Bar from 65% to 150% while automatically avoiding the Clock.", @"Phóng to/thu nhỏ thanh tiện ích từ 65% đến 150% và tự căn gọn không đè lên đồng hồ.") icon:@"rectangle.resize" color:kTintBlue]];
+            [hudRows addObject:[self mkSliderRow:SDVL(@"Position X", @"Vị trí ngang (X)") min:0.01f max:0.85f val:_mobileCfg.topBarX valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.topBarX * 100)] tag:27 info:nil icon:@"arrow.left.and.right" color:kTintTeal]];
+            [hudRows addObject:[self mkSliderRow:SDVL(@"Position Y", @"Vị trí dọc (Y)") min:0.005f max:0.90f val:_mobileCfg.topBarY valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.topBarY * 100)] tag:28 info:nil icon:@"arrow.up.and.down" color:kTintTeal]];
+
+            // Quick Position Presets + Edit Layout + Reset
+            UIStackView *posBtns = mkHStack(6);
+            SDVAppleButton *pTL = mkIOSButton(SDVL(@"Top-Left", @"Trái trên"), nil, kBgCardSubtle, kInkPrimary, 11.5, UIEdgeInsetsMake(7, 8, 7, 8));
+            pTL.tag = 0; [pTL addTarget:self action:@selector(hudPosPresetTapped:) forControlEvents:UIControlEventTouchUpInside];
+            SDVAppleButton *pTC = mkIOSButton(SDVL(@"Top-Center", @"Giữa trên"), nil, kBgCardSubtle, kInkPrimary, 11.5, UIEdgeInsetsMake(7, 8, 7, 8));
+            pTC.tag = 1; [pTC addTarget:self action:@selector(hudPosPresetTapped:) forControlEvents:UIControlEventTouchUpInside];
+            SDVAppleButton *pBL = mkIOSButton(SDVL(@"Bottom-Left", @"Trái dưới"), nil, kBgCardSubtle, kInkPrimary, 11.5, UIEdgeInsetsMake(7, 8, 7, 8));
+            pBL.tag = 2; [pBL addTarget:self action:@selector(hudPosPresetTapped:) forControlEvents:UIControlEventTouchUpInside];
+            SDVAppleButton *pEd = mkIOSButton(@"Edit Layout", @"slider.horizontal.below.rectangle", kTintBlue, UIColor.whiteColor, 11.5, UIEdgeInsetsMake(7, 9, 7, 9));
+            [pEd addTarget:self action:@selector(enterMobileEditLayoutTapped) forControlEvents:UIControlEventTouchUpInside];
+            SDVAppleButton *pRst = mkIOSButton(@"", @"arrow.counterclockwise", [kTintOrange colorWithAlphaComponent:0.14], kTintOrange, 12, UIEdgeInsetsMake(7, 8, 7, 8));
+            [pRst setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+            [pRst addTarget:self action:@selector(resetCustomHudTapped) forControlEvents:UIControlEventTouchUpInside];
+            [posBtns addArrangedSubview:pTL];
+            [posBtns addArrangedSubview:pTC];
+            [posBtns addArrangedSubview:pBL];
+            [posBtns addArrangedSubview:[UIView new]];
+            [posBtns addArrangedSubview:pEd];
+            [posBtns addArrangedSubview:pRst];
+            [hudRows addObject:posBtns];
+
+            // Per-Button Visibility Chips (BAG, MAP, QST, SAVE, KEY, HIDE, EDIT)
+            UIStackView *visBox = mkVStack(6);
+            [visBox addArrangedSubview:mkLabel(SDVL(@"Visible Top Bar Buttons (tap to toggle)", @"Chọn nút hiện trên thanh trên (chạm để bật/tắt)"), 12, UIFontWeightMedium, kInkSecondary)];
+            UIStackView *chipRow = mkHStack(5);
+            chipRow.distribution = UIStackViewDistributionFillEqually;
+            NSArray<NSString *> *chipNames = @[@"BAG", @"MAP", @"QST", @"SAVE", @"KEY", @"HIDE", @"EDIT"];
+            for (NSInteger bit = 0; bit < (NSInteger)chipNames.count; bit++) {
+                BOOL on = ((_mobileCfg.hudMask >> bit) & 1) != 0;
+                SDVAppleButton *cb = mkIOSButton(chipNames[bit], nil,
+                    on ? [kTintGreen colorWithAlphaComponent:0.18] : kBgCardSubtle,
+                    on ? kTintGreen : kInkTertiary, 11.0, UIEdgeInsetsMake(6, 2, 6, 2));
+                cb.layer.cornerRadius = 7.5;
+                cb.layer.borderWidth = on ? 1.0 : 0.0;
+                cb.layer.borderColor = on ? [kTintGreen colorWithAlphaComponent:0.45].CGColor : UIColor.clearColor.CGColor;
+                cb.tag = 7100 + bit;
+                [cb addTarget:self action:@selector(hudButtonChipTapped:) forControlEvents:UIControlEventTouchUpInside];
+                [chipRow addArrangedSubview:cb];
+            }
+            [visBox addArrangedSubview:chipRow];
+            [hudRows addObject:visBox];
+
+            [hudRows addObject:[self mkSettingsSwitchRow:SDVL(@"Emote Button", @"Nút biểu cảm (Emote)") icon:@"face.smiling.fill" color:kTintOrange on:_mobileCfg.showEmoteButton tag:40 info:SDVL(@"Shows a quick button to open the character emote wheel.", @"Hiện nút nhỏ mở nhanh bảng biểu cảm nhân vật.")]];
+            [hudRows addObject:[self mkSettingsSwitchRow:SDVL(@"Tool Hit Location Box", @"Ô đỏ chỉ mục tiêu công cụ") icon:@"viewfinder" color:kTintRed on:_mobileCfg.showToolHitLocation tag:53 info:SDVL(@"Highlights the exact ground tile your active tool will hit.", @"Hiển thị ô vuông đỏ đánh dấu chính xác ô đất công cụ sẽ tác động.")]];
+
+            [_pane addArrangedSubview:mkGroupedRows(hudRows, 14)];
+            [self updateCustomHudPreviewMeta];
+        }
 
         [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Menus & Input", @"Thao tác Menu & Nhập liệu"))];
         [_pane addArrangedSubview:mkGroupedRows(@[
@@ -3082,6 +3421,54 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
                 [smBox addArrangedSubview:mkLabel(SDVL(@"✓ All detected mod hotkeys are already bound.", @"✓ Tất cả phím tắt Mod đã được gắn sẵn."), 12, UIFontWeightSemibold, kTintGreen)];
             }
             [_pane addArrangedSubview:mkGroupedCard(smBox, UIEdgeInsetsMake(11, 14, 11, 14))];
+        }
+
+        [_pane addArrangedSubview:mkSectionTitle(SDVL(@"PC Keys Appearance (Self-Made UI)", @"Giao diện Phím PC (UI Tự Làm)"))];
+        {
+            NSMutableArray<UIView *> *pcStyleRows = [NSMutableArray array];
+
+            UIStackView *pvBox = mkVStack(6);
+            UIStackView *pvHdr = mkHStack(6);
+            [pvHdr addArrangedSubview:mkAnimatedIconBadge(@"paintpalette.fill", kTintPurple, 26, SDVIconAnimWiggle)];
+            [pvHdr addArrangedSubview:mkLabel(SDVL(@"Live PC Key Preview", @"Xem trước phím PC"), 13.5, UIFontWeightSemibold, kInkPrimary)];
+            [pvHdr addArrangedSubview:[UIView new]];
+            _hudPreviewMetaLbl = mkLabel(@"", 11.5, UIFontWeightSemibold, kTintPurple);
+            _hudPreviewMetaLbl.font = iosMonoDigits(11.5, UIFontWeightSemibold);
+            [pvHdr addArrangedSubview:_hudPreviewMetaLbl];
+            [pvBox addArrangedSubview:pvHdr];
+
+            _hudPreview = [SDVCustomHudPreviewView new];
+            _hudPreview.pcKeysFocusMode = YES;
+            _hudPreview.translatesAutoresizingMaskIntoConstraints = NO;
+            [_hudPreview.heightAnchor constraintEqualToConstant:72.0].active = YES;
+            [_hudPreview updateWithMobileConfig:_mobileCfg];
+            [pvBox addArrangedSubview:_hudPreview];
+            [pcStyleRows addObject:pvBox];
+
+            [pcStyleRows addObject:[self mkSettingsSwitchRow:SDVL(@"Sync Style & Color with Top HUD", @"Đồng bộ kiểu & màu với Thanh trên") icon:@"link" color:kTintBlue on:_mobileCfg.pcKeySyncHud tag:56 info:SDVL(@"When enabled, PC keys automatically match your Top Utility Bar's style, color, and opacity. Turn off to customize PC keys independently.", @"Khi bật, các nút phím PC tự đồng bộ kiểu Pixel/Thường, màu sắc và độ mờ với Thanh tiện ích trên. Tắt để tùy chỉnh riêng cho phím PC.")]];
+
+            if (!_mobileCfg.pcKeySyncHud) {
+                UIStackView *psRow = mkHStack(8);
+                [psRow addArrangedSubview:mkAnimatedIconBadge(@"checkerboard.rectangle", kTintPurple, 28, SDVIconAnimBreathe)];
+                [psRow addArrangedSubview:mkLabel(SDVL(@"PC Key Style", @"Chế độ phím PC"), 13.5, UIFontWeightMedium, kInkPrimary)];
+                [psRow addArrangedSubview:[UIView new]];
+                UISegmentedControl *psSeg = [[UISegmentedControl alloc] initWithItems:@[
+                    SDVL(@"Pixel 16-bit", @"Pixel 16-bit"),
+                    SDVL(@"Smooth Modern", @"Thường (Mượt)")
+                ]];
+                psSeg.selectedSegmentIndex = (_mobileCfg.pcKeyStyle == 1) ? 1 : 0;
+                [psSeg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+                [psSeg addTarget:self action:@selector(pcKeyStyleChanged:) forControlEvents:UIControlEventValueChanged];
+                [psRow addArrangedSubview:psSeg];
+                [pcStyleRows addObject:psRow];
+
+                [pcStyleRows addObject:[self buildColorSwatchesRowForTarget:1 currentHex:_mobileCfg.pcKeyColorHex]];
+                [pcStyleRows addObject:[self mkSliderRow:SDVL(@"PC Key Opacity", @"Độ trong suốt phím PC") min:0.15f max:1.00f val:_mobileCfg.pcKeyOpacity valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.pcKeyOpacity * 100)] tag:29 info:nil icon:@"circle.lefthalf.filled" color:kTintPurple]];
+            }
+
+            [pcStyleRows addObject:[self mkSliderRow:SDVL(@"PC Key Size Scale", @"Kích cỡ phím PC") min:0.65f max:1.50f val:_mobileCfg.pcKeyScale valText:[NSString stringWithFormat:@"%d%%", (int)roundf(_mobileCfg.pcKeyScale * 100)] tag:30 info:SDVL(@"Uniformly scales all on-screen PC keys (you can still resize individual keys in Edit Layout).", @"Phóng to/thu nhỏ đồng loạt toàn bộ nút PC (vẫn có thể kéo góc + chỉnh riêng từng nút trong Edit Layout).") icon:@"rectangle.resize" color:kTintIndigo]];
+            [_pane addArrangedSubview:mkGroupedRows(pcStyleRows, 14)];
+            [self updateCustomHudPreviewMeta];
         }
 
         [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Custom On-Screen PC Keys", @"Nút phím máy tính tùy chọn"))];
@@ -3371,7 +3758,13 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         @23: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.toolbarOpacity : 0.90f) * 100)],
         @24: (!_mobileCfg || _mobileCfg.toolbarVisibleRows <= 0)
             ? SDVL(@"Auto", @"Tự động")
-            : [NSString stringWithFormat:@"%ld", (long)_mobileCfg.toolbarVisibleRows]
+            : [NSString stringWithFormat:@"%ld", (long)_mobileCfg.toolbarVisibleRows],
+        @25: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.hudOpacity : 0.90f) * 100)],
+        @26: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.hudScale : 1.00f) * 100)],
+        @27: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.topBarX : 0.055f) * 100)],
+        @28: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.topBarY : 0.028f) * 100)],
+        @29: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.pcKeyOpacity : 0.90f) * 100)],
+        @30: [NSString stringWithFormat:@"%d%%", (int)roundf((_mobileCfg ? _mobileCfg.pcKeyScale : 1.00f) * 100)]
     };
     for (NSNumber *k in txt) {
         UILabel *l = _sliderLabels[k];
@@ -3383,6 +3776,10 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             (int)roundf(_uiCfg.menuBarLeftX), (int)roundf(_uiCfg.menuBarTopY)];
     }
     if (_preview) [_preview updateWithConfig:_uiCfg];
+    if (_hudPreview && _mobileCfg) {
+        [_hudPreview updateWithMobileConfig:_mobileCfg];
+        [self updateCustomHudPreviewMeta];
+    }
 }
 
 -(void)sliderChanged:(UISlider *)sl {
@@ -3502,6 +3899,60 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
                 }
             }
             return;
+        case 25:
+            if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+            _mobileCfg.hudOpacity = sdvClampf(q, 0.15f, 1.00f);
+            [self syncLiveLabels];
+            {
+                NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
+                if (nowM - _lastLiveSave > 0.10) { _lastLiveSave = nowM; [_mobileCfg saveToDocuments:_root.path]; }
+            }
+            return;
+        case 26:
+            if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+            _mobileCfg.hudScale = sdvClampf(q, 0.65f, 1.50f);
+            [self syncLiveLabels];
+            {
+                NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
+                if (nowM - _lastLiveSave > 0.10) { _lastLiveSave = nowM; [_mobileCfg saveToDocuments:_root.path]; }
+            }
+            return;
+        case 27:
+            if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+            _mobileCfg.topBarX = sdvClampf(roundf(sl.value * 100.0f) / 100.0f, 0.01f, 0.85f);
+            [self syncLiveLabels];
+            {
+                NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
+                if (nowM - _lastLiveSave > 0.10) { _lastLiveSave = nowM; [_mobileCfg saveToDocuments:_root.path]; }
+            }
+            return;
+        case 28:
+            if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+            _mobileCfg.topBarY = sdvClampf(roundf(sl.value * 100.0f) / 100.0f, 0.005f, 0.90f);
+            [self syncLiveLabels];
+            {
+                NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
+                if (nowM - _lastLiveSave > 0.10) { _lastLiveSave = nowM; [_mobileCfg saveToDocuments:_root.path]; }
+            }
+            return;
+        case 29:
+            if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+            _mobileCfg.pcKeyOpacity = sdvClampf(q, 0.15f, 1.00f);
+            [self syncLiveLabels];
+            {
+                NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
+                if (nowM - _lastLiveSave > 0.10) { _lastLiveSave = nowM; [_mobileCfg saveToDocuments:_root.path]; }
+            }
+            return;
+        case 30:
+            if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+            _mobileCfg.pcKeyScale = sdvClampf(q, 0.65f, 1.50f);
+            [self syncLiveLabels];
+            {
+                NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;
+                if (nowM - _lastLiveSave > 0.10) { _lastLiveSave = nowM; [_mobileCfg saveToDocuments:_root.path]; }
+            }
+            return;
     }
     [self syncLiveLabels];
     NSTimeInterval now = NSDate.date.timeIntervalSinceReferenceDate;
@@ -3512,7 +3963,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
 }
 
 -(void)sliderEnded:(UISlider *)sl {
-    if (sl.tag >= 17 && sl.tag <= 24) {
+    if (sl.tag >= 17 && sl.tag <= 30) {
         [_mobileCfg saveToDocuments:_root.path];
         if (_tbAutoEnabledBySlider) {
             _tbAutoEnabledBySlider = NO;
@@ -3521,6 +3972,170 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         return;
     }
     [_uiCfg saveToDocuments:_root.path];
+}
+
+// ---- v2.0.3 Custom Self-Made HUD & PC Key Studio Helpers & Handlers ----
+-(void)updateCustomHudPreviewMeta {
+    if (!_hudPreviewMetaLbl || !_mobileCfg) return;
+    BOOL pcFocus = _hudPreview && _hudPreview.pcKeysFocusMode;
+    NSInteger st = pcFocus ? (_mobileCfg.pcKeySyncHud ? _mobileCfg.hudStyle : _mobileCfg.pcKeyStyle) : _mobileCfg.hudStyle;
+    float op = pcFocus ? (_mobileCfg.pcKeySyncHud ? _mobileCfg.hudOpacity : _mobileCfg.pcKeyOpacity) : _mobileCfg.hudOpacity;
+    float sc = pcFocus ? _mobileCfg.pcKeyScale : _mobileCfg.hudScale;
+    NSString *hex = pcFocus ? (_mobileCfg.pcKeySyncHud ? _mobileCfg.hudColorHex : _mobileCfg.pcKeyColorHex) : _mobileCfg.hudColorHex;
+    NSString *stStr = (st == 1) ? SDVL(@"Smooth", @"Thường") : @"Pixel";
+    _hudPreviewMetaLbl.text = [NSString stringWithFormat:@"%@ · #%@ · %d%% · %d%%",
+        stStr, hex ?: @"6B4423", (int)roundf(op * 100), (int)roundf(sc * 100)];
+}
+
+-(UIView *)buildColorSwatchesRowForTarget:(NSInteger)target currentHex:(NSString *)currentHex {
+    NSArray<NSDictionary *> *presets = @[
+        @{@"h": @"6B4423", @"n": @"Wood"},
+        @{@"h": @"242B3D", @"n": @"Slate"},
+        @{@"h": @"1B6B5A", @"n": @"Emerald"},
+        @{@"h": @"1D5FA8", @"n": @"Ocean"},
+        @{@"h": @"693B9E", @"n": @"Amethyst"},
+        @{@"h": @"B84A6F", @"n": @"Sakura"},
+        @{@"h": @"B8841E", @"n": @"Gold"},
+        @{@"h": @"E8EDF5", @"n": @"Glass"}
+    ];
+    NSString *cur = [SDVMobileCtrlConfig normalizeHex:currentHex fallback:(target == 1 ? @"693B9E" : @"6B4423")];
+    UIStackView *wrap = mkVStack(6);
+    UIStackView *hdr = mkHStack(6);
+    [hdr addArrangedSubview:mkLabel(SDVL(@"Color Theme", @"Màu sắc"), 13, UIFontWeightMedium, kInkPrimary)];
+    [hdr addArrangedSubview:[UIView new]];
+    UILabel *hexBadge = mkBadgePill([@"#" stringByAppendingString:cur], kBgCardSubtle, kInkSecondary, 11);
+    hexBadge.font = iosMonoDigits(11, UIFontWeightSemibold);
+    [hdr addArrangedSubview:hexBadge];
+    [wrap addArrangedSubview:hdr];
+
+    UIStackView *row = mkHStack(7);
+    for (NSUInteger i = 0; i < presets.count; i++) {
+        NSString *hx = presets[i][@"h"];
+        BOOL sel = [hx isEqualToString:cur];
+        UIButton *sw = [UIButton buttonWithType:UIButtonTypeCustom];
+        sw.backgroundColor = sdvHexToUIColor(hx, rgb(0x6B4423));
+        sw.layer.cornerRadius = 13.0;
+        sw.layer.borderWidth = sel ? 2.5 : 1.0;
+        sw.layer.borderColor = sel ? kTintBlue.CGColor : [UIColor colorWithWhite:0.5 alpha:0.35].CGColor;
+        sw.accessibilityValue = hx;
+        sw.tag = (target == 1 ? 8200 : 8100) + (NSInteger)i;
+        sw.translatesAutoresizingMaskIntoConstraints = NO;
+        [sw.widthAnchor constraintEqualToConstant:26.0].active = YES;
+        [sw.heightAnchor constraintEqualToConstant:26.0].active = YES;
+        if (sel) {
+            UIImageView *chk = [[UIImageView alloc] initWithImage:sfIcon(@"checkmark", 11.5, UIImageSymbolWeightBold)];
+            chk.tintColor = sdvColorIsLight(sw.backgroundColor) ? rgb(0x1A1C24) : UIColor.whiteColor;
+            chk.translatesAutoresizingMaskIntoConstraints = NO;
+            [sw addSubview:chk];
+            [NSLayoutConstraint activateConstraints:@[
+                [chk.centerXAnchor constraintEqualToAnchor:sw.centerXAnchor],
+                [chk.centerYAnchor constraintEqualToAnchor:sw.centerYAnchor]
+            ]];
+        }
+        [sw addTarget:self action:@selector(hudColorSwatchTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [row addArrangedSubview:sw];
+    }
+    [row addArrangedSubview:[UIView new]];
+    SDVAppleButton *hexBtn = mkIOSButton(@"#HEX", nil, [kTintBlue colorWithAlphaComponent:0.13], kTintBlue, 11.5, UIEdgeInsetsMake(5, 8, 5, 8));
+    hexBtn.tag = target;
+    [hexBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [hexBtn addTarget:self action:@selector(hudCustomHexTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [row addArrangedSubview:hexBtn];
+    [wrap addArrangedSubview:row];
+    return wrap;
+}
+
+-(void)hudStyleChanged:(UISegmentedControl *)seg {
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    _mobileCfg.hudStyle = (seg.selectedSegmentIndex == 1) ? 1 : 0;
+    [_mobileCfg saveToDocuments:_root.path];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    if (_hudPreview) [_hudPreview updateWithMobileConfig:_mobileCfg];
+    [self updateCustomHudPreviewMeta];
+}
+
+-(void)pcKeyStyleChanged:(UISegmentedControl *)seg {
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    _mobileCfg.pcKeyStyle = (seg.selectedSegmentIndex == 1) ? 1 : 0;
+    [_mobileCfg saveToDocuments:_root.path];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    if (_hudPreview) [_hudPreview updateWithMobileConfig:_mobileCfg];
+    [self updateCustomHudPreviewMeta];
+}
+
+-(void)hudColorSwatchTapped:(UIButton *)btn {
+    NSString *hx = btn.accessibilityValue;
+    if (!hx.length) return;
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    if (btn.tag >= 8200) _mobileCfg.pcKeyColorHex = hx;
+    else _mobileCfg.hudColorHex = hx;
+    [_mobileCfg saveToDocuments:_root.path];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self renderAll:NO];
+}
+
+-(void)hudCustomHexTapped:(UIButton *)btn {
+    NSInteger target = btn.tag;
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    NSString *cur = (target == 1) ? _mobileCfg.pcKeyColorHex : _mobileCfg.hudColorHex;
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:SDVL(@"Custom HEX Color", @"Nhập mã màu HEX")
+        message:SDVL(@"Enter a 6-digit hex color (e.g. 2E7D32 or FF6B6B).", @"Nhập mã màu 6 ký tự HEX (ví dụ: 2E7D32 hoặc FF6B6B).")
+        preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.text = cur ?: @"6B4423";
+        tf.placeholder = @"6B4423";
+        tf.autocapitalizationType = UITextAutocapitalizationTypeAllCharacters;
+        tf.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Cancel", @"Hủy") style:UIAlertActionStyleCancel handler:nil]];
+    [ac addAction:[UIAlertAction actionWithTitle:SDVL(@"Apply", @"Áp dụng") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        (void)a;
+        NSString *raw = ac.textFields.firstObject.text ?: @"";
+        NSString *norm = [SDVMobileCtrlConfig normalizeHex:raw fallback:nil];
+        if (!norm.length) {
+            self->_message = SDVL(@"Invalid HEX color — use 6 hex digits (0–9, A–F).", @"Mã HEX chưa hợp lệ — hãy nhập đúng 6 ký tự (0–9, A–F).");
+            self->_messageIsError = YES;
+            [self renderAll:NO];
+            return;
+        }
+        self->_mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:self->_root.path];
+        if (target == 1) self->_mobileCfg.pcKeyColorHex = norm;
+        else self->_mobileCfg.hudColorHex = norm;
+        [self->_mobileCfg saveToDocuments:self->_root.path];
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        [self renderAll:NO];
+    }]];
+    [self presentSafely:ac];
+}
+
+-(void)hudPosPresetTapped:(UIButton *)btn {
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    if (btn.tag == 0) { _mobileCfg.topBarX = 0.055f; _mobileCfg.topBarY = 0.028f; }
+    else if (btn.tag == 1) { _mobileCfg.topBarX = 0.24f; _mobileCfg.topBarY = 0.028f; }
+    else { _mobileCfg.topBarX = 0.055f; _mobileCfg.topBarY = 0.86f; }
+    [_mobileCfg saveToDocuments:_root.path];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self renderAll:NO];
+}
+
+-(void)hudButtonChipTapped:(UIButton *)btn {
+    NSInteger bit = btn.tag - 7100;
+    if (bit < 0 || bit > 6) return;
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    _mobileCfg.hudMask = (_mobileCfg.hudMask ^ (1 << bit)) & 127;
+    [_mobileCfg saveToDocuments:_root.path];
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    [self renderAll:NO];
+}
+
+-(void)resetCustomHudTapped {
+    _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
+    [_mobileCfg resetHudAppearanceDefaults];
+    [_mobileCfg saveToDocuments:_root.path];
+    [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    _message = SDVL(@"Restored default Custom HUD & PC Key style.", @"Đã đặt lại mặc định giao diện HUD & Phím PC.");
+    _messageIsError = NO;
+    [self renderAll:NO];
 }
 
 -(void)toolbarSideChanged:(UISegmentedControl *)seg {
@@ -3831,7 +4446,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [self renderAll:NO];
         return;
     }
-    if (sw.tag >= 30 && sw.tag <= 55) {
+    if (sw.tag >= 30 && sw.tag <= 56) {
         _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
         switch (sw.tag) {
             case 30: _mobileCfg.autoTool = sw.isOn; break;
@@ -3860,6 +4475,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
             case 53: _mobileCfg.showToolHitLocation = sw.isOn; break;
             case 54: _mobileCfg.pureGamepadMode = sw.isOn; break;
             case 55: _mobileCfg.auroraBackdrop = sw.isOn; break;
+            case 56: _mobileCfg.pcKeySyncHud = sw.isOn; break;
         }
         [_mobileCfg saveToDocuments:_root.path];
         [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
@@ -3871,7 +4487,8 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
             [self renderAll:NO];
             return;
         }
-        if (sw.tag == 48) [self renderAll:NO];
+        if (sw.tag == 48 || sw.tag == 56) [self renderAll:NO];
+        else if ((sw.tag == 34 || sw.tag == 40) && _hudPreview) [_hudPreview updateWithMobileConfig:_mobileCfg];
         return;
     }
     switch (sw.tag) {
@@ -3947,7 +4564,19 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
 
     UIStackView *hdrBox = mkVStack(10);
     UIStackView *hdrTop = mkHStack(8);
-    [hdrTop addArrangedSubview:mkAnimatedIconBadge(@"wifi", kTintTeal, 32, SDVIconAnimPulse)];
+    UIView *wifiWrap = [UIView new];
+    wifiWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    [wifiWrap.widthAnchor constraintEqualToConstant:32].active = YES;
+    [wifiWrap.heightAnchor constraintEqualToConstant:32].active = YES;
+    if (ifaces.count > 0) {
+        SDVRadarPulseView *radar = [[SDVRadarPulseView alloc] initWithColor:kTintTeal];
+        [wifiWrap addSubview:radar];
+        pinAll(radar, wifiWrap, 0);
+    }
+    SDVAnimatedIconBadge *wifiBadge = mkAnimatedIconBadge(@"wifi", kTintTeal, 32, SDVIconAnimPulse);
+    [wifiWrap addSubview:wifiBadge];
+    pinAll(wifiBadge, wifiWrap, 0);
+    [hdrTop addArrangedSubview:wifiWrap];
     [hdrTop addArrangedSubview:mkLabel(SDVL(@"Co-op LAN / Direct IP", @"Co-op LAN / IP trực tiếp"), 15.5, UIFontWeightSemibold, kInkPrimary)];
     [hdrTop addArrangedSubview:mkFeatureInfoButton(
         SDVL(@"How to Connect Co-op", @"Hướng dẫn kết nối Co-op"),
@@ -4224,6 +4853,18 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [_consoleLiveBtn setTitle:_consolePaused ? SDVL(@"Resume", @"Tiếp tục") : @"LIVE" forState:UIControlStateNormal];
     _consoleLiveBtn.backgroundColor = _consolePaused ? kBgCardSubtle : [kTintGreen colorWithAlphaComponent:0.18];
     [_consoleLiveBtn setTitleColor:_consolePaused ? kInkPrimary : kTintGreen forState:UIControlStateNormal];
+    if (_consoleLiveDot) {
+        _consoleLiveDot.backgroundColor = _consolePaused ? kTintOrange : kTintGreen;
+        if (_consolePaused) [_consoleLiveDot.layer removeAnimationForKey:@"sdvPulseDot"];
+        else if (!UIAccessibilityIsReduceMotionEnabled() && !NSProcessInfo.processInfo.lowPowerModeEnabled) {
+            CAKeyframeAnimation *op = [CAKeyframeAnimation animationWithKeyPath:@"opacity"];
+            op.values = @[@(1.0), @(0.32), @(1.0)];
+            op.duration = 1.6;
+            op.repeatCount = HUGE_VALF;
+            op.removedOnCompletion = NO;
+            [_consoleLiveDot.layer addAnimation:op forKey:@"sdvPulseDot"];
+        }
+    }
     if (!_consolePaused) {
         _consoleLastSize = -1;
         [self refreshConsoleLogForce:YES];
@@ -4297,8 +4938,12 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
     [btnRow addArrangedSubview:cpBtn];
     [ctrlBox addArrangedSubview:btnRow];
 
+    UIStackView *metaRow = mkHStack(7);
+    _consoleLiveDot = mkLivePulseDot(_consolePaused ? kTintOrange : kTintGreen, 8.0, !_consolePaused);
     _consoleMetaLbl = mkLabel(SDVL(@"Reading live logs…", @"Đang đọc log realtime…"), 11.5, UIFontWeightMedium, kInkSecondary);
-    [ctrlBox addArrangedSubview:_consoleMetaLbl];
+    [metaRow addArrangedSubview:_consoleLiveDot];
+    [metaRow addArrangedSubview:_consoleMetaLbl];
+    [ctrlBox addArrangedSubview:metaRow];
 
     [_pane addArrangedSubview:mkGroupedCard(ctrlBox, UIEdgeInsetsMake(10, 12, 10, 12))];
 
@@ -4328,6 +4973,287 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         (void)t;
         [weakSelf refreshConsoleLogForce:NO];
     }];
+}
+
+// ============================================================
+// TAB 9: SUPPORT & DONATE (VietQR Offline + Ko-fi · Full-Width Spacious Rows)
+// ============================================================
+-(void)renderDonateTab {
+    if (!_cachedDonateQR) {
+        _cachedDonateQR = sdvGenerateCrispQRImage(kSDVVietQRPayload, 420.0);
+    }
+
+    // Compact Warm Hero Strip
+    UIStackView *hdrRow = mkHStack(10);
+    [hdrRow addArrangedSubview:mkAnimatedIconBadge(@"heart.circle.fill", rgb(0xF43F5E), 34, SDVIconAnimPulse)];
+    UIStackView *hdrTxt = mkVStack(1.5);
+    [hdrTxt addArrangedSubview:mkLabel(SDVL(@"Fuel Future Garden Launcher Updates", @"Tiếp lửa phát triển Garden Launcher"), 14.5, UIFontWeightBold, kInkPrimary)];
+    [hdrTxt addArrangedSubview:mkLabel(SDVL(@"100% free & open-source · Donations are optional and deeply appreciated!", @"100% miễn phí & mã nguồn mở · Mọi ly cà phê đều là động lực lớn để ra bản cập nhật mới!"), 11.5, UIFontWeightRegular, kInkSecondary)];
+    [hdrRow addArrangedSubview:hdrTxt];
+    [hdrRow addArrangedSubview:[UIView new]];
+    [hdrRow addArrangedSubview:mkBadgePill(@"0% Ads", [kTintGreen colorWithAlphaComponent:0.16], kTintGreen, 11.0)];
+    [_pane addArrangedSubview:mkGroupedCard(hdrRow, UIEdgeInsetsMake(10, 14, 10, 14))];
+
+    // =========================================================================
+    // ROW 1: INTERNATIONAL · KO-FI (FULL-WIDTH CARD · BUY A COFFEE + ABIGAIL)
+    // =========================================================================
+    UIStackView *kfStack = mkVStack(10.0);
+    UIStackView *kfTop = mkHStack(6.0);
+    [kfTop addArrangedSubview:mkBadgePill(SDVL(@"International · Ko-fi", @"Quốc tế · Ko-fi"), [kTintPurple colorWithAlphaComponent:0.18], kTintPurple, 11.5)];
+    [kfTop addArrangedSubview:[UIView new]];
+    [kfTop addArrangedSubview:mkBadgePill(SDVL(@"0% Platform Fee", @"0% Phí nền tảng"), rgba(0xEC4899, 0.16), rgb(0xF472B6), 11.0)];
+    [kfStack addArrangedSubview:kfTop];
+
+    UIStackView *kfBody = mkHStack(12.0);
+    kfBody.alignment = UIStackViewAlignmentCenter;
+
+    // Left: Wide Glowing Shimmer "Buy me a Coffee" Banner + Action Buttons
+    UIStackView *kfLeft = mkVStack(10.0);
+
+    SDVKofiBannerButton *coffeeBar = [SDVKofiBannerButton buttonWithType:UIButtonTypeCustom];
+    coffeeBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [coffeeBar.heightAnchor constraintEqualToConstant:74.0].active = YES;
+    [coffeeBar addTarget:self action:@selector(donateOpenKofiTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *cbRow = mkHStack(12.0);
+    cbRow.userInteractionEnabled = NO;
+    cbRow.alignment = UIStackViewAlignmentCenter;
+    [cbRow addArrangedSubview:mkAnimatedIconBadge(@"cup.and.saucer.fill", [UIColor colorWithWhite:1.0 alpha:0.24], 38.0, SDVIconAnimWiggle)];
+
+    UIStackView *cbTxt = mkVStack(2.0);
+    UILabel *cbTitle = mkLabel(SDVL(@"Buy me a Coffee", @"Mời ly Cà phê"), 16.5, UIFontWeightHeavy, UIColor.whiteColor);
+    cbTitle.numberOfLines = 1;
+    [cbTxt addArrangedSubview:cbTitle];
+
+    UILabel *cbSub = mkLabel(@"ko-fi.com/gardenlc · PayPal · Card · Apple Pay", 11.8, UIFontWeightSemibold, [UIColor colorWithWhite:1.0 alpha:0.90]);
+    cbSub.numberOfLines = 1;
+    cbSub.adjustsFontSizeToFitWidth = YES;
+    cbSub.minimumScaleFactor = 0.78;
+    [cbTxt addArrangedSubview:cbSub];
+    [cbRow addArrangedSubview:cbTxt];
+
+    UIImageView *cbArrow = [[UIImageView alloc] initWithImage:sfIcon(@"arrow.up.right.circle.fill", 20.0, UIImageSymbolWeightSemibold)];
+    cbArrow.tintColor = [UIColor colorWithWhite:1.0 alpha:0.90];
+    [cbArrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [cbRow addArrangedSubview:cbArrow];
+
+    [coffeeBar addSubview:cbRow];
+    pinInsets(cbRow, coffeeBar, UIEdgeInsetsMake(10.0, 14.0, 10.0, 14.0));
+    [kfLeft addArrangedSubview:coffeeBar];
+
+    UIStackView *kfActs = mkHStack(8.0);
+    kfActs.distribution = UIStackViewDistributionFillEqually;
+    SDVAppleButton *openKfBtn = mkIOSButton(SDVL(@"Open Ko-fi", @"Mở Ko-fi"), @"safari.fill", rgb(0x9333EA), UIColor.whiteColor, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
+    [openKfBtn addTarget:self action:@selector(donateOpenKofiTapped) forControlEvents:UIControlEventTouchUpInside];
+    SDVAppleButton *cpKfBtn = mkIOSButton(SDVL(@"Copy Link", @"Chép Link"), @"link", [kTintPurple colorWithAlphaComponent:0.18], kTintPurple, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
+    [cpKfBtn addTarget:self action:@selector(donateCopyKofiTapped) forControlEvents:UIControlEventTouchUpInside];
+    [kfActs addArrangedSubview:openKfBtn];
+    [kfActs addArrangedSubview:cpKfBtn];
+    [kfLeft addArrangedSubview:kfActs];
+
+    [kfBody addArrangedSubview:kfLeft];
+
+    // Right: Pure OhoDavi Abigail Portrait Box (120x120pt, uncropped, zero hands)
+    UIImage *abiImg = sdvLoadDonateFrameworkImage(@"donate_abigail.png");
+    if (abiImg) {
+        UIView *abiFrame = [UIView new];
+        abiFrame.backgroundColor = rgba(0xA855F7, 0.14);
+        abiFrame.layer.cornerRadius = 14.0;
+        abiFrame.layer.cornerCurve = kCACornerCurveContinuous;
+        abiFrame.layer.borderWidth = 1.0;
+        abiFrame.layer.borderColor = rgba(0xA855F7, 0.44).CGColor;
+        abiFrame.clipsToBounds = YES;
+        abiFrame.translatesAutoresizingMaskIntoConstraints = NO;
+        [abiFrame.widthAnchor constraintEqualToConstant:120.0].active = YES;
+        [abiFrame.heightAnchor constraintEqualToConstant:120.0].active = YES;
+
+        UIImageView *aIv = [[UIImageView alloc] initWithImage:abiImg];
+        aIv.contentMode = UIViewContentModeScaleAspectFit;
+        aIv.layer.magnificationFilter = kCAFilterNearest;
+        [abiFrame addSubview:aIv];
+        pinInsets(aIv, abiFrame, UIEdgeInsetsMake(4.0, 2.0, 0.0, 2.0));
+        [kfBody addArrangedSubview:abiFrame];
+    }
+
+    [kfStack addArrangedSubview:kfBody];
+
+    UIView *kfCard = mkGroupedCard(kfStack, UIEdgeInsetsMake(12, 14, 12, 14));
+    kfCard.layer.borderColor = rgba(0xA855F7, 0.45).CGColor;
+    kfCard.layer.borderWidth = 1.0;
+    [_pane addArrangedSubview:kfCard];
+
+    // =========================================================================
+    // ROW 2: VIETNAM · VIETQR (FULL-WIDTH CARD · HALEY PORTRAIT + QR + DETAILS)
+    // =========================================================================
+    UIStackView *vnStack = mkVStack(10.0);
+    UIStackView *vnTop = mkHStack(6.0);
+    [vnTop addArrangedSubview:mkBadgePill(SDVL(@"Vietnam · VietQR", @"Việt Nam · VietQR"), rgba(0xF59E0B, 0.18), rgb(0xF59E0B), 11.5)];
+    [vnTop addArrangedSubview:[UIView new]];
+    [vnTop addArrangedSubview:mkBadgePill(@"NAPAS 24/7", [kTintBlue colorWithAlphaComponent:0.16], kTintBlue, 11.0)];
+    [vnStack addArrangedSubview:vnTop];
+
+    UIStackView *vnBody = mkHStack(12.0);
+    vnBody.alignment = UIStackViewAlignmentCenter;
+
+    // Left: Pure OhoDavi Haley Portrait Box (120x120pt, uncropped, zero hands)
+    UIImage *haleyImg = sdvLoadDonateFrameworkImage(@"donate_haley.png");
+    if (haleyImg) {
+        UIView *haleyFrame = [UIView new];
+        haleyFrame.backgroundColor = rgba(0xF59E0B, 0.13);
+        haleyFrame.layer.cornerRadius = 14.0;
+        haleyFrame.layer.cornerCurve = kCACornerCurveContinuous;
+        haleyFrame.layer.borderWidth = 1.0;
+        haleyFrame.layer.borderColor = rgba(0xF59E0B, 0.42).CGColor;
+        haleyFrame.clipsToBounds = YES;
+        haleyFrame.translatesAutoresizingMaskIntoConstraints = NO;
+        [haleyFrame.widthAnchor constraintEqualToConstant:120.0].active = YES;
+        [haleyFrame.heightAnchor constraintEqualToConstant:120.0].active = YES;
+
+        UIImageView *hIv = [[UIImageView alloc] initWithImage:haleyImg];
+        hIv.contentMode = UIViewContentModeScaleAspectFit;
+        hIv.layer.magnificationFilter = kCAFilterNearest;
+        [haleyFrame addSubview:hIv];
+        pinInsets(hIv, haleyFrame, UIEdgeInsetsMake(4.0, 2.0, 0.0, 2.0));
+        [vnBody addArrangedSubview:haleyFrame];
+    }
+
+    // Middle: Crisp White VietQR Box (120x120pt, tap to zoom)
+    UIButton *qrBoardBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+    qrBoardBtn.backgroundColor = UIColor.whiteColor;
+    qrBoardBtn.layer.cornerRadius = 14.0;
+    qrBoardBtn.layer.cornerCurve = kCACornerCurveContinuous;
+    qrBoardBtn.layer.borderWidth = 1.5;
+    qrBoardBtn.layer.borderColor = rgba(0xE2B45A, 0.85).CGColor;
+    qrBoardBtn.layer.shadowColor = rgb(0xF59E0B).CGColor;
+    qrBoardBtn.layer.shadowOpacity = 0.18;
+    qrBoardBtn.layer.shadowRadius = 8.0;
+    qrBoardBtn.layer.shadowOffset = CGSizeMake(0, 2);
+    qrBoardBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [qrBoardBtn.widthAnchor constraintEqualToConstant:120.0].active = YES;
+    [qrBoardBtn.heightAnchor constraintEqualToConstant:120.0].active = YES;
+    [qrBoardBtn addTarget:self action:@selector(donateZoomQRTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    UIImageView *qrIv = [[UIImageView alloc] initWithImage:_cachedDonateQR];
+    qrIv.contentMode = UIViewContentModeScaleAspectFit;
+    qrIv.layer.magnificationFilter = kCAFilterNearest;
+    qrIv.userInteractionEnabled = NO;
+    [qrBoardBtn addSubview:qrIv];
+    pinInsets(qrIv, qrBoardBtn, UIEdgeInsetsMake(8.0, 8.0, 8.0, 8.0));
+    [vnBody addArrangedSubview:qrBoardBtn];
+
+    // Right: Spacious Bank Details + Action Buttons
+    UIStackView *vnInfo = mkVStack(8.0);
+    UIStackView *vnTxt = mkVStack(2.0);
+    UILabel *bankLbl = mkLabel(kSDVVietQRBank, 16.0, UIFontWeightBold, kInkPrimary);
+    bankLbl.numberOfLines = 1;
+    [vnTxt addArrangedSubview:bankLbl];
+
+    UILabel *stkLbl = mkLabel(kSDVVietQRAccount, 19.0, UIFontWeightHeavy, kTintBlue);
+    stkLbl.font = iosMonoDigits(19.0, UIFontWeightHeavy);
+    stkLbl.numberOfLines = 1;
+    [vnTxt addArrangedSubview:stkLbl];
+
+    UILabel *vnSub = mkLabel(SDVL(@"Scan with any VN bank app · Tap QR to zoom", @"Quét bằng mọi app ngân hàng VN · Chạm QR phóng to"), 11.5, UIFontWeightRegular, kInkSecondary);
+    vnSub.numberOfLines = 2;
+    [vnTxt addArrangedSubview:vnSub];
+    [vnInfo addArrangedSubview:vnTxt];
+
+    UIStackView *vnActs = mkHStack(8.0);
+    vnActs.distribution = UIStackViewDistributionFillEqually;
+    SDVAppleButton *cpAcctBtn = mkIOSButton(SDVL(@"Copy STK", @"Chép STK"), @"doc.on.doc.fill", [kTintBlue colorWithAlphaComponent:0.16], kTintBlue, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
+    [cpAcctBtn addTarget:self action:@selector(donateCopyAccountTapped) forControlEvents:UIControlEventTouchUpInside];
+    SDVAppleButton *svQrBtn = mkIOSButton(SDVL(@"Save QR", @"Lưu QR"), @"square.and.arrow.down.fill", kTintBlue, UIColor.whiteColor, 12.5, UIEdgeInsetsMake(9, 10, 9, 10));
+    [svQrBtn addTarget:self action:@selector(donateSaveQRTapped:) forControlEvents:UIControlEventTouchUpInside];
+    [vnActs addArrangedSubview:cpAcctBtn];
+    [vnActs addArrangedSubview:svQrBtn];
+    [vnInfo addArrangedSubview:vnActs];
+
+    [vnBody addArrangedSubview:vnInfo];
+    [vnStack addArrangedSubview:vnBody];
+
+    UIView *vnCard = mkGroupedCard(vnStack, UIEdgeInsetsMake(12, 14, 12, 14));
+    vnCard.layer.borderColor = rgba(0xF59E0B, 0.45).CGColor;
+    vnCard.layer.borderWidth = 1.0;
+    [_pane addArrangedSubview:vnCard];
+}
+
+-(void)switchToDonateTab {
+    _tab = 9;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    SDVAnimatedIconBadge *b = _sidebarBadges[@9];
+    if (b) [b playTapBounce];
+    [self renderAll:YES];
+    [_scroll setContentOffset:CGPointZero animated:NO];
+}
+
+-(void)donateCopyAccountTapped {
+    UIPasteboard.generalPasteboard.string = kSDVVietQRAccount;
+    [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    _message = [NSString stringWithFormat:SDVL(@"Copied %@ account number: %@", @"Đã sao chép STK %@: %@"), kSDVVietQRBank, kSDVVietQRAccount];
+    _messageIsError = NO;
+    [self renderAll:NO];
+}
+
+-(void)donateSaveQRTapped:(UIButton *)sender {
+    (void)sender;
+    UIImage *card = sdvRenderSaveableVietQRCard() ?: _cachedDonateQR;
+    if (!card) return;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    UIImageWriteToSavedPhotosAlbum(card, self, @selector(sdvOnSavedQRImage:didFinishSavingWithError:contextInfo:), NULL);
+}
+
+-(void)sdvOnSavedQRImage:(UIImage *)image didFinishSavingWithError:(NSError *)error contextInfo:(void *)contextInfo {
+    (void)contextInfo;
+    if (!error) {
+        [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+        _message = SDVL(@"Saved VietQR card to your Photos Library!", @"Đã lưu ảnh VietQR vào Thư viện Ảnh!");
+        _messageIsError = NO;
+        [self renderAll:NO];
+    } else if (image) {
+        // Fallback to iOS Share Sheet if user denied direct Photos Add permission
+        UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[image] applicationActivities:nil];
+        if (av.popoverPresentationController) {
+            av.popoverPresentationController.sourceView = self.view;
+            av.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(self.view.bounds), CGRectGetMidY(self.view.bounds), 1, 1);
+        }
+        [self presentViewController:av animated:YES completion:nil];
+    }
+}
+
+-(void)donateZoomQRTapped {
+    if (!_cachedDonateQR) _cachedDonateQR = sdvGenerateCrispQRImage(kSDVVietQRPayload, 420.0);
+    if (!_cachedDonateQR || self.presentedViewController) return;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    SDVQRZoomViewController *zvc = [SDVQRZoomViewController new];
+    zvc.qrImage = _cachedDonateQR;
+    zvc.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    zvc.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    __weak typeof(self) weakSelf = self;
+    __weak SDVQRZoomViewController *weakZvc = zvc;
+    zvc.onCopyAcct = ^{
+        [weakSelf donateCopyAccountTapped];
+    };
+    zvc.onSaveQR = ^(UIButton *btn) {
+        (void)btn;
+        [weakZvc dismissViewControllerAnimated:YES completion:^{
+            [weakSelf donateSaveQRTapped:nil];
+        }];
+    };
+    [self presentViewController:zvc animated:YES completion:nil];
+}
+
+-(void)donateOpenKofiTapped {
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
+    NSURL *u = [NSURL URLWithString:kSDVKofiDonateURL];
+    if (u) [UIApplication.sharedApplication openURL:u options:@{} completionHandler:nil];
+}
+
+-(void)donateCopyKofiTapped {
+    UIPasteboard.generalPasteboard.string = kSDVKofiDonateURL;
+    [[[UINotificationFeedbackGenerator alloc] init] notificationOccurred:UINotificationFeedbackTypeSuccess];
+    _message = SDVL(@"Copied Ko-fi link: https://ko-fi.com/gardenlc/", @"Đã sao chép link Ko-fi: https://ko-fi.com/gardenlc/");
+    _messageIsError = NO;
+    [self renderAll:NO];
 }
 
 // ============================================================
@@ -4392,17 +5318,23 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [_pane addArrangedSubview:mkGroupedCard(hpRow, UIEdgeInsetsMake(11, 14, 11, 14))];
     }
 
-    [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Community", @"Cộng đồng"))];
+    [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Community & Support", @"Cộng đồng & Ủng hộ"))];
     [_pane addArrangedSubview:[self makeDiscordHeroCardWithSubtitle:nil]];
 
-    if (sdvIsVietnamese()) {
-        [_pane addArrangedSubview:mkSectionTitle(@"Cộng đồng Stardew Valley Việt Nam")];
-        [_pane addArrangedSubview:mkGroupedRows(@[
-            [self mkCreditRow:@"FACEBOOK GROUP" name:@"Stardew Valley Việt Nam (Group)" detail:nil url:@"https://www.facebook.com/groups/261129932243154/" urlLabel:@"Tham gia"],
-            [self mkCreditRow:@"FACEBOOK GROUP" name:@"Cộng đồng Stardew Valley Việt Nam" detail:nil url:@"https://www.facebook.com/groups/stardewvalleyvietnam/" urlLabel:@"Tham gia"],
-            [self mkCreditRow:@"OFFICIAL PAGE" name:@"Stardew Valley Vietnam Official" detail:nil url:@"https://www.facebook.com/StardewValleyVietnam.Official" urlLabel:@"Mở Page"],
-            [self mkCreditRow:@"MOD & VIỆT HÓA" name:@"Stardew Valley Vietnam Mod" detail:nil url:@"https://www.facebook.com/StardewValleyVietnam.Mod" urlLabel:@"Mở Page"]
-        ], 14)];
+    // Quick Support / Donate Card pointing directly to Tab 9 (VietQR + Ko-fi)
+    {
+        UIStackView *dRow = mkHStack(10);
+        [dRow addArrangedSubview:mkAnimatedIconBadge(@"cup.and.saucer.fill", rgb(0xF43F5E), 32, SDVIconAnimWiggle)];
+        UIStackView *dTxt = mkVStack(1.5);
+        [dTxt addArrangedSubview:mkLabel(SDVL(@"Support Garden Launcher", @"Ủng hộ Garden Launcher"), 14.0, UIFontWeightSemibold, kInkPrimary)];
+        [dTxt addArrangedSubview:mkLabel(SDVL(@"VietQR (Vietnam) · Ko-fi (International)", @"VietQR (Ngân hàng VN) · Ko-fi (Quốc tế)"), 12.0, UIFontWeightRegular, kInkSecondary)];
+        [dRow addArrangedSubview:dTxt];
+        [dRow addArrangedSubview:[UIView new]];
+        SDVAppleButton *goDonateBtn = mkIOSButton(SDVL(@"Donate", @"Ủng hộ"), @"heart.fill", rgba(0xF43F5E, 0.15), rgb(0xE11D48), 12.5, UIEdgeInsetsMake(7, 11, 7, 11));
+        [goDonateBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [goDonateBtn addTarget:self action:@selector(switchToDonateTab) forControlEvents:UIControlEventTouchUpInside];
+        [dRow addArrangedSubview:goDonateBtn];
+        [_pane addArrangedSubview:mkGroupedCard(dRow, UIEdgeInsetsMake(11, 14, 11, 14))];
     }
 
     [_pane addArrangedSubview:mkSectionTitle(SDVL(@"Open-Source Credits", @"Đội ngũ & Mã nguồn mở"))];

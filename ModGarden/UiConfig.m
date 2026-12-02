@@ -289,7 +289,26 @@ static long long sdvNextRev(void) {
 @property(nonatomic, assign) float joyDeadzone; // 0.05..0.25
 @property(nonatomic, assign) BOOL respectMuteSwitch;
 @property(nonatomic, assign) BOOL pureGamepadMode;
+
+// v2.0.3 Self-Made Custom HUD & PC Key Appearance (realtime synced with SDVMobileControls)
+@property(nonatomic, assign) NSInteger hudStyle;     // 0 = Pixel 16-bit, 1 = Smooth/Modern Glass
+@property(nonatomic, copy)   NSString *hudColorHex;  // 6-char uppercase hex e.g. "6B4423"
+@property(nonatomic, assign) float hudOpacity;       // 0.15..1.00
+@property(nonatomic, assign) float hudScale;         // 0.65..1.50
+@property(nonatomic, assign) NSInteger hudMask;      // 7-bit mask: 0=BAG,1=MAP,2=QST,3=SAVE,4=KEY,5=HIDE,6=EDIT
+@property(nonatomic, assign) float topBarX;          // 0.01..0.85
+@property(nonatomic, assign) float topBarY;          // 0.005..0.90
+
+@property(nonatomic, assign) BOOL pcKeySyncHud;      // YES = match HUD style/color/opacity
+@property(nonatomic, assign) NSInteger pcKeyStyle;   // 0 = Pixel, 1 = Smooth
+@property(nonatomic, copy)   NSString *pcKeyColorHex;// 6-char uppercase hex e.g. "693B9E"
+@property(nonatomic, assign) float pcKeyOpacity;     // 0.15..1.00
+@property(nonatomic, assign) float pcKeyScale;       // 0.65..1.50
+
 @property(nonatomic, strong) NSMutableArray<SDVCustomKeyEntry *> *customKeys;
+
++(NSString *)normalizeHex:(NSString *)raw fallback:(NSString *)fallback;
+-(void)resetHudAppearanceDefaults;
 
 +(instancetype)defaults;
 +(instancetype)loadFromDocuments:(NSString *)docsPath;
@@ -300,6 +319,34 @@ static long long sdvNextRev(void) {
 @end
 
 @implementation SDVMobileCtrlConfig
+
++(NSString *)normalizeHex:(NSString *)raw fallback:(NSString *)fallback {
+    if (![raw isKindOfClass:NSString.class]) return fallback;
+    NSString *s = [[raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] uppercaseString];
+    if ([s hasPrefix:@"#"]) s = [s substringFromIndex:1];
+    if (s.length != 6) return fallback;
+    for (NSUInteger i = 0; i < 6; i++) {
+        unichar ch = [s characterAtIndex:i];
+        BOOL ok = (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F');
+        if (!ok) return fallback;
+    }
+    return s;
+}
+
+-(void)resetHudAppearanceDefaults {
+    self.hudStyle = 0;
+    self.hudColorHex = @"6B4423";
+    self.hudOpacity = 0.90f;
+    self.hudScale = 1.00f;
+    self.hudMask = 127;
+    self.topBarX = 0.055f;
+    self.topBarY = 0.028f;
+    self.pcKeySyncHud = YES;
+    self.pcKeyStyle = 0;
+    self.pcKeyColorHex = @"693B9E";
+    self.pcKeyOpacity = 0.90f;
+    self.pcKeyScale = 1.00f;
+}
 
 +(instancetype)defaults {
     SDVMobileCtrlConfig *c = [SDVMobileCtrlConfig new];
@@ -343,6 +390,7 @@ static long long sdvNextRev(void) {
     c.joyDeadzone = 0.11f;
     c.respectMuteSwitch = [NSUserDefaults.standardUserDefaults boolForKey:@"sdv_respect_mute_v1"];
     c.pureGamepadMode = NO;
+    [c resetHudAppearanceDefaults];
     c.customKeys = [NSMutableArray array];
     return c;
 }
@@ -451,6 +499,30 @@ static long long sdvNextRev(void) {
             c.respectMuteSwitch = ([v isEqualToString:@"1"] || [v.lowercaseString isEqualToString:@"true"]);
         } else if ([k isEqualToString:@"puregamepad"]) {
             c.pureGamepadMode = ([v isEqualToString:@"1"] || [v.lowercaseString isEqualToString:@"true"]);
+        } else if ([k isEqualToString:@"hudstyle"]) {
+            c.hudStyle = (v.integerValue == 1) ? 1 : 0;
+        } else if ([k isEqualToString:@"hudcolor"]) {
+            c.hudColorHex = [self normalizeHex:v fallback:@"6B4423"];
+        } else if ([k isEqualToString:@"hudopacity"]) {
+            c.hudOpacity = sdvClampf(v.floatValue, 0.15f, 1.00f);
+        } else if ([k isEqualToString:@"hudscale"]) {
+            c.hudScale = sdvClampf(v.floatValue, 0.65f, 1.50f);
+        } else if ([k isEqualToString:@"hudmask"]) {
+            c.hudMask = MAX(0, MIN(127, v.integerValue));
+        } else if ([k isEqualToString:@"topbar_x"]) {
+            c.topBarX = sdvClampf(v.floatValue, 0.01f, 0.85f);
+        } else if ([k isEqualToString:@"topbar_y"]) {
+            c.topBarY = sdvClampf(v.floatValue, 0.005f, 0.90f);
+        } else if ([k isEqualToString:@"pckeysync"]) {
+            c.pcKeySyncHud = ([v isEqualToString:@"1"] || [v.lowercaseString isEqualToString:@"true"]);
+        } else if ([k isEqualToString:@"pckeystyle"]) {
+            c.pcKeyStyle = (v.integerValue == 1) ? 1 : 0;
+        } else if ([k isEqualToString:@"pckeycolor"]) {
+            c.pcKeyColorHex = [self normalizeHex:v fallback:@"693B9E"];
+        } else if ([k isEqualToString:@"pckeyopacity"]) {
+            c.pcKeyOpacity = sdvClampf(v.floatValue, 0.15f, 1.00f);
+        } else if ([k isEqualToString:@"pckeyscale"]) {
+            c.pcKeyScale = sdvClampf(v.floatValue, 0.65f, 1.50f);
         } else if ([k isEqualToString:@"ckey"] && c.customKeys.count < 16) {
             NSArray<NSString *> *pts = [v componentsSeparatedByString:@"|"];
             if (pts.count >= 7 && pts[2].integerValue > 0) {
@@ -526,14 +598,15 @@ static long long sdvNextRev(void) {
     [NSFileManager.defaultManager createDirectoryAtPath:docsPath withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *p = [sdvHiddenGardenDir(docsPath) stringByAppendingPathComponent:@"sdv_mobile_ctrl.cfg"];
 
-    // Preserve custom Edit Layout coordinates (inv_*, vis_*, topbar_*) saved by SDVMobileControls.dll
+    // Preserve custom Edit Layout coordinates (inv_*, vis_*) saved by SDVMobileControls.dll
+    // Note: topbar_x / topbar_y are now owned 2-way by SDVMobileCtrlConfig directly below!
     NSMutableArray<NSString *> *extraLines = [NSMutableArray array];
     NSString *existing = [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
     if (existing.length) {
         for (NSString *line in [existing componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
             NSString *tr = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
             if (!tr.length) continue;
-            if ([tr hasPrefix:@"inv_"] || [tr hasPrefix:@"vis_"] || [tr hasPrefix:@"topbar_"]) {
+            if ([tr hasPrefix:@"inv_"] || [tr hasPrefix:@"vis_"]) {
                 [extraLines addObject:tr];
             }
         }
@@ -575,6 +648,19 @@ static long long sdvNextRev(void) {
         sdvClampf(self.joyDeadzone, 0.05f, 0.25f), self.respectMuteSwitch ? 1 : 0,
         self.pureGamepadMode ? 1 : 0];
     sdvSetAuroraBackdropEnabled(self.auroraBackdrop);
+    [s appendFormat:@"topbar_x=%.3f\ntopbar_y=%.3f\nhudstyle=%d\nhudcolor=%@\nhudopacity=%.2f\nhudscale=%.2f\nhudmask=%ld\npckeysync=%d\npckeystyle=%d\npckeycolor=%@\npckeyopacity=%.2f\npckeyscale=%.2f\n",
+        sdvClampf(self.topBarX, 0.01f, 0.85f),
+        sdvClampf(self.topBarY, 0.005f, 0.90f),
+        (self.hudStyle == 1) ? 1 : 0,
+        [SDVMobileCtrlConfig normalizeHex:self.hudColorHex fallback:@"6B4423"],
+        sdvClampf(self.hudOpacity, 0.15f, 1.00f),
+        sdvClampf(self.hudScale, 0.65f, 1.50f),
+        (long)MAX(0, MIN(127, self.hudMask)),
+        self.pcKeySyncHud ? 1 : 0,
+        (self.pcKeyStyle == 1) ? 1 : 0,
+        [SDVMobileCtrlConfig normalizeHex:self.pcKeyColorHex fallback:@"693B9E"],
+        sdvClampf(self.pcKeyOpacity, 0.15f, 1.00f),
+        sdvClampf(self.pcKeyScale, 0.65f, 1.50f)];
     for (NSString *ex in extraLines) {
         [s appendFormat:@"%@\n", ex];
     }

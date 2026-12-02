@@ -154,6 +154,58 @@ namespace SDVMobileControls
         public float TopBarX { get; set; }
         public float TopBarY { get; set; }
 
+        // v2.0.3 Self-Made Custom HUD & PC Key Appearance (realtime synced via .garden/sdv_mobile_ctrl.cfg)
+        // Style: 0 = 16-bit Self-Drawn Pixel Art, 1 = Modern Smooth Rounded Glass (9-slice)
+        public int HudStyle { get; set; } = 0;
+        public string HudColorHex { get; set; } = "6B4423";
+        public float HudOpacity { get; set; } = 0.90f;
+        public float HudScale { get; set; } = 1.00f;
+        // Bitmask of Top Utility Bar pills: 0=BAG, 1=MAP, 2=QST, 3=SAVE, 4=KEY, 5=HIDE, 6=EDIT
+        public int HudMask { get; set; } = 127;
+
+        public bool PcKeySyncHud { get; set; } = true;
+        public int PcKeyStyle { get; set; } = 0;
+        public string PcKeyColorHex { get; set; } = "693B9E";
+        public float PcKeyOpacity { get; set; } = 0.90f;
+        public float PcKeyScale { get; set; } = 1.00f;
+
+        public int EffectivePcKeyStyle => PcKeySyncHud ? HudStyle : PcKeyStyle;
+        public float EffectivePcKeyOpacity => PcKeySyncHud ? HudOpacity : PcKeyOpacity;
+        public float EffectivePcKeyScale => Math.Clamp(PcKeyScale, 0.65f, 1.50f);
+        public Microsoft.Xna.Framework.Color HudColorParsed => ParseHexColor(HudColorHex, new Microsoft.Xna.Framework.Color(107, 68, 35));
+        public Microsoft.Xna.Framework.Color EffectivePcKeyColorParsed => PcKeySyncHud
+            ? HudColorParsed
+            : ParseHexColor(PcKeyColorHex, new Microsoft.Xna.Framework.Color(105, 59, 158));
+
+        public bool IsHudButtonVisible(int bit) => ((HudMask >> bit) & 1) != 0;
+
+        public static string NormalizeHex(string raw, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+            string s = raw.Trim().TrimStart('#').ToUpperInvariant();
+            if (s.Length != 6) return fallback;
+            for (int i = 0; i < 6; i++)
+            {
+                char c = s[i];
+                bool ok = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+                if (!ok) return fallback;
+            }
+            return s;
+        }
+
+        public static Microsoft.Xna.Framework.Color ParseHexColor(string hex, Microsoft.Xna.Framework.Color fallback)
+        {
+            string h = NormalizeHex(hex, null);
+            if (h == null) return fallback;
+            if (int.TryParse(h.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int r) &&
+                int.TryParse(h.Substring(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int g) &&
+                int.TryParse(h.Substring(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int b))
+            {
+                return new Microsoft.Xna.Framework.Color(r, g, b, 255);
+            }
+            return fallback;
+        }
+
         // User-added custom PC keyboard buttons (movable & resizable in Edit Layout!)
         public List<CustomKeyButton> CustomKeys { get; } = new List<CustomKeyButton>();
 
@@ -205,6 +257,8 @@ namespace SDVMobileControls
             VisActX = 0.90f;  VisActY = 0.70f;  VisActR = 0.075f;
 
             TopBarX = 0.055f; TopBarY = 0.028f;
+            HudScale = 1.00f;
+            PcKeyScale = 1.00f;
             ToolbarSize = 1.00f;
             ToolbarColumns = 1;
             ToolbarVisibleRows = 0;
@@ -513,6 +567,25 @@ namespace SDVMobileControls
 
                         case "topbar_x": TopBarX = ParseFloat(v, TopBarX, 0.01f, 0.85f); break;
                         case "topbar_y": TopBarY = ParseFloat(v, TopBarY, 0.005f, 0.90f); break;
+                        case "hudstyle":
+                            if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hs))
+                                HudStyle = hs == 1 ? 1 : 0;
+                            break;
+                        case "hudcolor": HudColorHex = NormalizeHex(v, "6B4423"); break;
+                        case "hudopacity": HudOpacity = ParseFloat(v, 0.90f, 0.15f, 1.00f); break;
+                        case "hudscale": HudScale = ParseFloat(v, 1.00f, 0.65f, 1.50f); break;
+                        case "hudmask":
+                            if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int hm))
+                                HudMask = Math.Clamp(hm, 0, 127);
+                            break;
+                        case "pckeysync": PcKeySyncHud = ParseBool(v, true); break;
+                        case "pckeystyle":
+                            if (int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ps))
+                                PcKeyStyle = ps == 1 ? 1 : 0;
+                            break;
+                        case "pckeycolor": PcKeyColorHex = NormalizeHex(v, "693B9E"); break;
+                        case "pckeyopacity": PcKeyOpacity = ParseFloat(v, 0.90f, 0.15f, 1.00f); break;
+                        case "pckeyscale": PcKeyScale = ParseFloat(v, 1.00f, 0.65f, 1.50f); break;
 
                         case "ckey":
                             TryParseCustomKey(v);
@@ -625,6 +698,16 @@ namespace SDVMobileControls
                 sb.AppendLine($"vis_act_r={F(VisActR)}");
                 sb.AppendLine($"topbar_x={F(TopBarX)}");
                 sb.AppendLine($"topbar_y={F(TopBarY)}");
+                sb.AppendLine($"hudstyle={(HudStyle == 1 ? 1 : 0)}");
+                sb.AppendLine($"hudcolor={NormalizeHex(HudColorHex, "6B4423")}");
+                sb.AppendLine($"hudopacity={HudOpacity.ToString("0.00", CultureInfo.InvariantCulture)}");
+                sb.AppendLine($"hudscale={HudScale.ToString("0.00", CultureInfo.InvariantCulture)}");
+                sb.AppendLine($"hudmask={Math.Clamp(HudMask, 0, 127)}");
+                sb.AppendLine($"pckeysync={(PcKeySyncHud ? 1 : 0)}");
+                sb.AppendLine($"pckeystyle={(PcKeyStyle == 1 ? 1 : 0)}");
+                sb.AppendLine($"pckeycolor={NormalizeHex(PcKeyColorHex, "693B9E")}");
+                sb.AppendLine($"pckeyopacity={PcKeyOpacity.ToString("0.00", CultureInfo.InvariantCulture)}");
+                sb.AppendLine($"pckeyscale={PcKeyScale.ToString("0.00", CultureInfo.InvariantCulture)}");
 
                 foreach (var kv in _preservedNativeKeys)
                 {

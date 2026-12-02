@@ -188,7 +188,7 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         prepare_binary(fw/FRAMEWORK, sig_capacity=48*1024)
         (fw/"Info.plist").write_bytes(plistlib.dumps(dict(CFBundleExecutable=FRAMEWORK,
             CFBundleName=FRAMEWORK,CFBundleIdentifier="dev.stardewmobile.gardenkit",
-            CFBundlePackageType="FMWK",CFBundleVersion="202",CFBundleShortVersionString="2.0.2",
+            CFBundlePackageType="FMWK",CFBundleVersion="203",CFBundleShortVersionString="2.0.3",
             MinimumOSVersion=min_ios,CFBundleSupportedPlatforms=["iPhoneOS"])))
         # Remove stale debug get-task-allow archived-expanded-entitlements.xcent (can conflict with Enterprise/TXM signers on iOS 26/27)
         stale_xcent = app / "archived-expanded-entitlements.xcent"
@@ -204,10 +204,10 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         mc_dst.mkdir(parents=True, exist_ok=True)
         (mc_dst / "manifest.json").write_bytes(mc_man.read_bytes())
         (mc_dst / "SDVMobileControls.dll").write_bytes(mc_dll.read_bytes())
-        for boot_asset in ("boot_bg.jpg", "boot_title_main.png", "boot_title_sub.png"):
+        for boot_asset in ("boot_bg.jpg", "boot_title_main.png", "boot_title_sub.png", "donate_haley.png", "donate_abigail.png"):
             ba_path = mod_root / boot_asset
             if not ba_path.is_file():
-                raise FileNotFoundError(f"Missing required boot screen asset: {ba_path}")
+                raise FileNotFoundError(f"Missing required framework asset: {ba_path}")
             (fw / boot_asset).write_bytes(ba_path.read_bytes())
         (app/"orchard.png").write_bytes((mod_root/"orchard.png").read_bytes())
         if host_dll:
@@ -238,12 +238,13 @@ def build(base, library, signer, output, host_dll=None, touch_dll=None, lidgren_
         ls_env["MONO_GC_PARAMS"] = "nursery-size=4m,evacuation-threshold=66"
         info.update(
             MinimumOSVersion=min_ios,
-            CFBundleShortVersionString="2.0.2",
-            CFBundleVersion="2.0.2",
+            CFBundleShortVersionString="2.0.3",
+            CFBundleVersion="2.0.3",
             UIFileSharingEnabled=True,
             LSSupportsOpeningDocumentsInPlace=True,
             UIApplicationSupportsIndirectInputEvents=True,
             NSPhotoLibraryUsageDescription="Garden Launcher uses Photos access only when you attach screenshots or clips to a Bug Report.",
+            NSPhotoLibraryAddUsageDescription="Garden Launcher uses Photos access only when you choose to save the VietQR donation image to your Photo Library.",
             LSEnvironment=ls_env,
             NSLocalNetworkUsageDescription="Garden Launcher uses Local Network access to host and join Stardew Valley Co-op sessions over LAN or direct IP.",
             NSBonjourServices=["_stardew._udp", "_lidgren._udp"],

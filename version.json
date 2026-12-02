@@ -1,30 +1,31 @@
 {
-  "version": "2.0.2",
-  "build": 20200,
-  "min_ipa_build": 20200,
-  "date": "2026-12-01",
+  "version": "2.0.3",
+  "build": 20300,
+  "min_ipa_build": 20300,
+  "date": "2026-12-02",
   "discord_url": "https://discord.gg/tuTKv9xQ2Z",
-  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.2",
-  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa",
-  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa",
-  "ios16_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa",
-  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa",
+  "kofi_url": "https://ko-fi.com/gardenlc/",
+  "release_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.3",
+  "ipa_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa",
+  "ios14_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS14-15.ipa",
+  "ios16_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa",
+  "ios26_url": "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa",
   "hotpatch_url": "",
   "hotpatch_sha256": "",
   "hotpatch_size": 0,
   "summary": [
-    "Restored dedicated Dual-IPA builds covering every iPhone & iPad: Garden-Launcher-2.0.2-iOS14-15.ipa (Classic UIApplicationDelegate for iOS / iPadOS 14–15) and Garden-Launcher-2.0.2-iOS16-27.ipa (Modern UIScene / SDVSceneDelegate for iOS / iPadOS 16–27+).",
-    "Added an automatic iOS 14 SF Symbols compatibility fallback map across all 16 modern iOS 15–17 symbols in Mod Garden so every icon renders crisply on iOS 14 & iOS 15 with zero blank icons.",
-    "Updated the built-in Mod Garden Update Checker to automatically recommend the exact matching IPA for your device (iOS 14–15 vs iOS 16–27+) and synced GitHub, Docs, Website & Discord."
+    "Self-Made Custom HUD & PC Keys Studio: Top Utility Bar (BAG, MAP, QST, SAVE, KEY, Emote, HIDE, EDIT) and all 16 Custom PC Keys now use a 100% custom self-rendered UI with live Pixel 16-bit vs Smooth Modern modes, 8 color presets + custom #HEX, opacity (15%–100%), scale (65%–150%), free X/Y positioning, per-button toggles, and realtime Live Preview.",
+    "New Donate Tab (Ko-fi International + VietQR Vietnam): full-width cards featuring shimmering Buy me a Coffee (ko-fi.com/gardenlc) and crisp offline VietQR (VietinBank 14270686, Copy STK, Tap-to-Zoom & Save QR) with pixel-anime Abigail & Haley portraits.",
+    "Upgraded Mod Garden animations & icons across all 9 tabs, redesigned landscape 2-column Bug Report tab with sticky Send bar & 3-slot visual thumbnail grid, and removed all external Facebook page links."
   ],
   "summary_en": [
-    "Restored dedicated Dual-IPA builds covering every iPhone & iPad: Garden-Launcher-2.0.2-iOS14-15.ipa (Classic UIApplicationDelegate for iOS / iPadOS 14–15) and Garden-Launcher-2.0.2-iOS16-27.ipa (Modern UIScene / SDVSceneDelegate for iOS / iPadOS 16–27+).",
-    "Added an automatic iOS 14 SF Symbols compatibility fallback map across all 16 modern iOS 15–17 symbols in Mod Garden so every icon renders crisply on iOS 14 & iOS 15 with zero blank icons.",
-    "Updated the built-in Mod Garden Update Checker to automatically recommend the exact matching IPA for your device (iOS 14–15 vs iOS 16–27+) and synced GitHub, Docs, Website & Discord."
+    "Self-Made Custom HUD & PC Keys Studio: Top Utility Bar (BAG, MAP, QST, SAVE, KEY, Emote, HIDE, EDIT) and all 16 Custom PC Keys now use a 100% custom self-rendered UI with live Pixel 16-bit vs Smooth Modern modes, 8 color presets + custom #HEX, opacity (15%–100%), scale (65%–150%), free X/Y positioning, per-button toggles, and realtime Live Preview.",
+    "New Donate Tab (Ko-fi International + VietQR Vietnam): full-width cards featuring shimmering Buy me a Coffee (ko-fi.com/gardenlc) and crisp offline VietQR (VietinBank 14270686, Copy STK, Tap-to-Zoom & Save QR) with pixel-anime Abigail & Haley portraits.",
+    "Upgraded Mod Garden animations & icons across all 9 tabs, redesigned landscape 2-column Bug Report tab with sticky Send bar & 3-slot visual thumbnail grid, and removed all external Facebook page links."
   ],
   "summary_vi": [
-    "Khôi phục lại 2 bản IPA chuyên biệt hỗ trợ đầy đủ mọi đời máy: Garden-Launcher-2.0.2-iOS14-15.ipa (vòng đời Classic cho iOS / iPadOS 14–15) và Garden-Launcher-2.0.2-iOS16-27.ipa (chuẩn UIScene / SDVSceneDelegate cho iOS / iPadOS 16–27+).",
-    "Bổ sung bảng ánh xạ dự phòng SF Symbols cho iOS 14 (16 biểu tượng iOS 15–17 mới) để toàn bộ biểu tượng trong Mod Garden hiển thị đầy đủ sắc nét trên iOS 14 & iOS 15.",
-    "Trình kiểm tra cập nhật trong Mod Garden tự động nhận diện phiên bản iOS của máy để gợi ý đúng bản IPA (iOS 14–15 hoặc iOS 16–27+), đồng bộ hoàn toàn trên GitHub, Web tài liệu & Discord."
+    "UI Tự Làm toàn diện cho Thanh tiện ích trên (BAG, MAP, QST, SAVE, KEY, Emote, HIDE, EDIT) & 16 phím PC: chuyển chế độ Pixel 16-bit ↔ Thường (Mượt), 8 bảng màu + mã #HEX tùy ý, chỉnh độ trong suốt (15%–100%), kích cỡ (65%–150%), vị trí X/Y, bật/tắt từng nút & xem trước trực tiếp trong Mod Garden.",
+    "Thêm tab Ủng hộ (Donate) bố cục rộng thoáng: Quốc tế (Ko-fi · ko-fi.com/gardenlc, thanh Buy me a Coffee phát sáng) & Việt Nam (VietQR ngoại tuyến VietinBank 14270686, sao chép STK, chạm phóng to & lưu ảnh QR) kèm chân dung pixel anime Abigail & Haley.",
+    "Nâng cấp toàn diện icon badge động & hoạt ảnh cho cả 9 tab Mod Garden, làm lại trang Báo lỗi 2 cột ngang siêu gọn kèm lưới thumbnail ảnh/video & thanh Gửi cố định dưới đáy, và loại bỏ toàn bộ các trang Facebook khỏi menu."
   ]
 }

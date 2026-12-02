@@ -32,17 +32,20 @@
   <a href="https://discord.gg/tuTKv9xQ2Z">
     <img src="https://img.shields.io/badge/Discord-Tham%20gia-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" />
   </a>
+  <a href="https://ko-fi.com/gardenlc/">
+    <img src="https://img.shields.io/badge/Ko--fi-Ủng%20hộ-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ko-fi" />
+  </a>
 </p>
 
 <br />
 
 <p>
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2014–15-22c55e?style=for-the-badge" alt="Tải IPA iOS 14-15" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS14-15.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.3)-iOS%20%2F%20iPadOS%2014–15-22c55e?style=for-the-badge" alt="Tải IPA iOS 14-15" />
   </a>
   &nbsp;
-  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa">
-    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.2)-iOS%20%2F%20iPadOS%2016–27+-0ea5e9?style=for-the-badge" alt="Tải IPA iOS 16-27+" />
+  <a href="https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa">
+    <img src="https://img.shields.io/badge/⬇%20Tải%20IPA%20(v2.0.3)-iOS%20%2F%20iPadOS%2016–27+-0ea5e9?style=for-the-badge" alt="Tải IPA iOS 16-27+" />
   </a>
 </p>
 
@@ -99,7 +102,7 @@
 
 | Bước | Thao tác | Chi tiết |
 | :--- | :--- | :--- |
-| **1. Cài IPA** | Tải [`IPA iOS 14–15`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS14-15.ipa) hoặc [`IPA iOS 16–27+`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.2/Garden-Launcher-2.0.2-iOS16-27.ipa) | Chọn **iOS 14–15** (Classic) hoặc **iOS 16–27+** (Scene mới) rồi ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. |
+| **1. Cài IPA** | Tải [`IPA iOS 14–15`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS14-15.ipa) hoặc [`IPA iOS 16–27+`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa) | Chọn **iOS 14–15** (Classic) hoặc **iOS 16–27+** (Scene mới) rồi ký và cài bằng **TrollStore, SideStore, AltStore, Sideloadly, KSign hoặc ESign**. |
 | **2. Nạp dữ liệu PC** | Chuẩn bị dữ liệu **Stardew Valley PC 1.6.15** bản quyền của bạn | Mở Garden Launcher → chọn ngôn ngữ (`English` / `Tiếng Việt`) → bấm **Nhập dữ liệu game** rồi chọn file `.zip`/`.rar`/`.7z` hoặc thư mục game PC (`Content/` + 4 DLL lõi PC). |
 | **3. Cài Mod &amp; Chơi** | Đóng rồi mở lại app, sau đó **chạm 3 ngón × 2** sau khi tải xong | Mở **Mod Garden** sau khi vào game để cài Mod, đổi Hồ sơ, tinh chỉnh điều khiển & tỉ lệ UI thông minh tới 200%, quản lý Save hoặc xem Nhật ký SMAPI. |
 
@@ -114,7 +117,30 @@
 - 🧩 **[Hướng dẫn cài Mod (EN)](docs/modding.md)** — Mod SMAPI, Content Patcher, Việt hóa `.XNB`, Hồ sơ & Chẩn đoán lỗi
 - 🤝 **[Hướng dẫn chơi chung Co-op (EN)](docs/coop.md)** — Tạo phòng và kết nối qua Wi-Fi LAN, Tailscale, ZeroTier
 - ❓ **[Câu hỏi thường gặp & Sửa lỗi (EN)](docs/faq.md)** — Khắc phục lỗi phổ biến, tối ưu RAM cho máy 4GB/6GB
-- 📋 **[Lịch sử phiên bản](CHANGELOG.md)** — Toàn bộ thay đổi từ `v1.0.0` đến `v2.0.2`
+- 📋 **[Lịch sử phiên bản](CHANGELOG.md)** — Toàn bộ thay đổi từ `v1.0.0` đến `v2.0.3`
+
+---
+
+## 💖 Ủng hộ phát triển (Donate)
+
+Garden Launcher iOS hoàn toàn **miễn phí 100%, mã nguồn mở và không quảng cáo**. Nếu bạn yêu thích dự án, bạn có thể mời tác giả một ly cà phê tiếp lửa cập nhật:
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <h3>🇻🇳 Việt Nam — VietQR (NAPAS 24/7)</h3>
+      <p><strong>VietinBank</strong> · STK: <code>14270686</code></p>
+      <img src="docs/assets/vietqr-garden.png" alt="VietQR VietinBank 14270686" width="210" />
+    </td>
+    <td width="50%" align="center" valign="top">
+      <h3>🌍 Quốc tế — Ko-fi</h3>
+      <p>Hỗ trợ PayPal, Thẻ Visa/Master hoặc Apple Pay.</p>
+      <a href="https://ko-fi.com/gardenlc/">
+        <img src="https://img.shields.io/badge/☕%20Buy%20me%20a%20Coffee-ko--fi.com%2Fgardenlc-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Ủng hộ qua Ko-fi" />
+      </a>
+    </td>
+  </tr>
+</table>
 
 ---
 

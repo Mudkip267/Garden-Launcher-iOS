@@ -88,7 +88,24 @@ namespace SDVMobileControls
                     }
                 }
                 if (!alreadyPresent)
+                {
+                    if (_hiddenPcToolbar is Toolbar pcTb)
+                    {
+                        try
+                        {
+                            int uiW = Game1.uiViewport.Width;
+                            int uiH = Game1.uiViewport.Height;
+                            if (uiW > 0 && uiH > 0)
+                            {
+                                pcTb.xPositionOnScreen = uiW / 2 - 384 - 64;
+                                pcTb.yPositionOnScreen = uiH;
+                                pcTb.gameWindowSizeChanged(Rectangle.Empty, new Rectangle(0, 0, uiW, uiH));
+                            }
+                        }
+                        catch { }
+                    }
                     menus.Insert(0, _hiddenPcToolbar);
+                }
                 _hiddenPcToolbar = null;
             }
         }

@@ -816,12 +816,20 @@ namespace SDVMobileControls
         /// ALWAYS clear the Vertical Toolbar (left or right, 1-3 cols), Top Utility Bar, and Joystick
         /// regardless of ZoomLevel, UIScale, or BackBuffer vs uiScreen!
         /// </summary>
+        private bool IsGamepadUsingPcHorizontalToolbar =>
+            IsPureGamepadMode ||
+            (ModEntry.ExternalInput != null && ModEntry.ExternalInput.IsPhysicalGamepadActive) ||
+            _gamepadHideHud;
+
+        private bool IsVerticalToolbarActiveNow =>
+            IsMobileModeActive && _cfg.VerticalToolbar && !_guiHidden && !IsGamepadUsingPcHorizontalToolbar;
+
         public bool TryGetHudMessageRelocation(Rectangle tsarea, out float targetX, out float topStartY, out float maxRightX)
         {
             targetX = 0f;
             topStartY = 0f;
             maxRightX = tsarea.Right - 16f;
-            if (!IsMobileModeActive || !_cfg.VerticalToolbar || _guiHidden || _gamepadHideHud)
+            if (!IsVerticalToolbarActiveNow)
                 return false;
             if (!Context.IsWorldReady || Game1.activeClickableMenu != null)
                 return false;
@@ -894,7 +902,7 @@ namespace SDVMobileControls
 
                 // Safe left margin: clear iPhone notch/Dynamic Island + rounded corner + left Vertical Toolbar if active
                 float leftFrac = Math.Max((_safeLeftPx + 22f) / vw, 0.032f);
-                if (touchHudVisible && _cfg.VerticalToolbar && _cfg.ToolbarSide == 0 && !_verticalToolbar.Bounds.IsEmpty)
+                if (IsVerticalToolbarActiveNow && _cfg.ToolbarSide == 0 && !_verticalToolbar.Bounds.IsEmpty)
                 {
                     float rightOfTb = (_verticalToolbar.Bounds.Right + 14f) / vw;
                     if (rightOfTb > leftFrac)
@@ -1648,11 +1656,13 @@ namespace SDVMobileControls
             _wasFishNibbling = nibblingNow;
 
             // 3. Vertical Scrollable Toolbar visibility sync & HIDE GUI cleanup on Menu / Cutscene / Return to Title!
+            //    When Gamepad mode is active (Pure Gamepad or physical controller), ALWAYS switch back to vanilla PC horizontal Toolbar!
             if (Context.IsWorldReady)
             {
                 if (_guiHidden && (Game1.activeClickableMenu != null || IsBlockingCutsceneActive() || Game1.currentMinigame != null))
                     SetGuiHidden(false);
-                _verticalToolbar.SyncHorizontalToolbarVisibility(IsMobileModeActive && ((_cfg.VerticalToolbar && (!_gamepadHideHud || _editMode)) || _guiHidden));
+                bool hideHorizontalPcToolbar = IsMobileModeActive && ((_cfg.VerticalToolbar && (!IsGamepadUsingPcHorizontalToolbar || _editMode)) || _guiHidden);
+                _verticalToolbar.SyncHorizontalToolbarVisibility(hideHorizontalPcToolbar);
             }
             else
             {
@@ -1718,7 +1728,7 @@ namespace SDVMobileControls
             if (!Context.IsWorldReady || Game1.dayTimeMoneyBox == null || _vpW <= 0)
                 return;
             int rightPadVp = ComputeSafeRightPx();
-            if (IsMobileModeActive && _cfg.VerticalToolbar && _cfg.ToolbarSide == 1 && !_guiHidden && _verticalToolbar.Bounds.Width > 0)
+            if (IsVerticalToolbarActiveNow && _cfg.ToolbarSide == 1 && _verticalToolbar.Bounds.Width > 0)
             {
                 int tbRightNeed = (_vpW - _verticalToolbar.Bounds.Left) + 10;
                 if (tbRightNeed > rightPadVp) rightPadVp = tbRightNeed;
@@ -1831,6 +1841,7 @@ namespace SDVMobileControls
 
         public void OnExternalInputModeChanged(ExternalInputMode mode)
         {
+            _layoutValid = false;
             double nowSec = Environment.TickCount64 / 1000.0;
             if (mode == ExternalInputMode.Gamepad)
             {
@@ -1918,38 +1929,6 @@ namespace SDVMobileControls
             return true;
         }
 
-        private static bool ShouldAutoFitTallMenu(IClickableMenu menu)
-        {
-            if (menu == null) return false;
-            if (menu is DialogueBox || menu is BobberBar || menu is EmoteMenu ||
-                menu is ConfirmationDialog || menu is NamingMenu)
-                return false;
-            return true;
-        }
-
-        private float ComputeSafeMenuMaxUiScale()
-        {
-            try
-            {
-                var pp = Game1.graphics?.GraphicsDevice?.PresentationParameters;
-                int bbW = pp != null ? pp.BackBufferWidth : _vpW;
-                int bbH = pp != null ? pp.BackBufferHeight : _vpH;
-                if (bbW < 320 || bbH < 240)
-                    return 1.35f;
-                // Tall PC menus (GameMenu, ShopMenu, ItemGrabMenu, CJB, GMCM) need ~610px height & ~940px width in UI space
-                // so the top tabs, bottom inventory row, and close 'X' button never clip off-screen!
-                float maxByH = bbH / 610f;
-                float maxByW = bbW / 940f;
-                float raw = Math.Min(maxByH, maxByW);
-                float stepped = (float)Math.Floor(raw * 20f) / 20f;
-                return Math.Clamp(stepped, 1.00f, 2.00f);
-            }
-            catch
-            {
-                return 1.35f;
-            }
-        }
-
         private void ApplyLiveUiScaleAndWeather()
         {
             if (Game1.options != null)
@@ -1961,19 +1940,11 @@ namespace SDVMobileControls
                         _origDesiredUiScale = Game1.options.desiredUIScale > 0.1f ? Game1.options.desiredUIScale : 1.0f;
                         _appliedUiScaleOverride = true;
                     }
-                    // Smart Auto-Fit Mode:
-                    // Keep HUD, clock, energy/health bars, toolbar & DialogueBox at full user scale (up to 200%),
-                    // and smoothly fit tall PC/Mod menus (Inventory, Shops, Chests, CJB, GMCM) to screen height!
+                    // Apply user's full UI scale directly up to 250% with NO dialogue or menu auto-fit lock
                     bool canAdjustNow = Game1.gameMode == 3 && !Game1.eventUp && !Game1.isWarping && Game1.currentMinigame == null;
                     if (canAdjustNow)
                     {
-                        float targetScale = _cfg.UiScaleOverride;
-                        if (targetScale > 1.0f && ShouldAutoFitTallMenu(Game1.activeClickableMenu))
-                        {
-                            float safeMenuMax = ComputeSafeMenuMaxUiScale();
-                            if (targetScale > safeMenuMax)
-                                targetScale = safeMenuMax;
-                        }
+                        float targetScale = Math.Clamp(_cfg.UiScaleOverride, 0.75f, 2.50f);
                         if (Math.Abs(Game1.options.desiredUIScale - targetScale) > 0.01f)
                             Game1.options.desiredUIScale = targetScale;
                     }
@@ -4357,7 +4328,7 @@ namespace SDVMobileControls
             }
 
             TickCustomButtonPulses();
-            if (_cfg.VerticalToolbar)
+            if (IsVerticalToolbarActiveNow)
                 _verticalToolbar.UpdateInertia();
 
             string curLocName = Game1.currentLocation?.NameOrUniqueName;
@@ -4656,8 +4627,8 @@ namespace SDVMobileControls
                     }
                 }
 
-                // Optional Mobile Vertical Scrollable 36-Slot Toolbar (left edge)
-                if (_cfg.VerticalToolbar && _verticalToolbar.HandleTouch(tl, vp, out bool vSel))
+                // Optional Mobile Vertical Scrollable 36-Slot Toolbar (auto-switches to PC Horizontal Toolbar in Gamepad mode)
+                if (IsVerticalToolbarActiveNow && _verticalToolbar.HandleTouch(tl, vp, out bool vSel))
                 {
                     sawVertTb = true;
                     if (vSel)
@@ -7429,8 +7400,8 @@ namespace SDVMobileControls
                 return;
             }
 
-            // 1b. Optional Full-Height Stardew Mobile Vertical Scrollable 36-Slot Toolbar
-            if (_cfg.VerticalToolbar && !_saveMenuOpen)
+            // 1b. Optional Full-Height Stardew Mobile Vertical Scrollable 36-Slot Toolbar (hidden when Gamepad uses PC Horizontal Toolbar)
+            if (IsVerticalToolbarActiveNow && !_saveMenuOpen)
             {
                 _verticalToolbar.Draw(sb, _pixel, _vpH, _cfg.ToolbarOpacity);
             }
@@ -7528,7 +7499,7 @@ namespace SDVMobileControls
                 DrawCustomKeyButtons(sb);
 
             // 4b. Compact ROW button beside Horizontal PC Toolbar (hidden when Vertical Toolbar is active)
-            if (!_cfg.VerticalToolbar && !_btnToolbarRowRect.IsEmpty && !_saveMenuOpen)
+            if (!IsVerticalToolbarActiveNow && !_btnToolbarRowRect.IsEmpty && !_saveMenuOpen)
             {
                 DrawMinimalPill(sb, _btnToolbarRowRect, "ROW", false);
             }
@@ -7877,7 +7848,8 @@ namespace SDVMobileControls
             int maxItems = Game1.player != null ? Game1.player.MaxItems : 0;
             int uiW = Game1.uiViewport.Width;
             int uiH = Game1.uiViewport.Height;
-            int tbTopY = (!_cfg.VerticalToolbar && maxItems > 12) ? PeekToolbarTopUiY() : -1;
+            bool verticalTbLayout = IsVerticalToolbarActiveNow || (_editMode && _cfg.VerticalToolbar);
+            int tbTopY = (!verticalTbLayout && maxItems > 12) ? PeekToolbarTopUiY() : -1;
 
             if (!force && !_editMode && _layoutValid &&
                 _layoutVpW == _vpW && _layoutVpH == _vpH &&
@@ -7933,7 +7905,7 @@ namespace SDVMobileControls
             // 3. Safe Area + Multi-Column Vertical Toolbar FIRST (so Top Bar, Clock, Joystick & Action Buttons adapt dynamically to Left/Right edge & thickness!)
             _safeLeftPx = ComputeSafeLeftPx();
             _safeRightPx = ComputeSafeRightPx();
-            if (_cfg.VerticalToolbar)
+            if (verticalTbLayout)
             {
                 _verticalToolbar.ComputeLayout(
                     _vpW, _vpH,
@@ -7946,7 +7918,7 @@ namespace SDVMobileControls
             }
 
             // Collapsible Top Utility Bar — scales with HudScale, respects per-button HudMask, dynamically clears Vertical Toolbar & Clock!
-            int minLeftClear = (_cfg.VerticalToolbar && _cfg.ToolbarSide == 0) ? (_verticalToolbar.Bounds.Right + 10) : (_safeLeftPx + 8);
+            int minLeftClear = (verticalTbLayout && _cfg.ToolbarSide == 0) ? (_verticalToolbar.Bounds.Right + 10) : (_safeLeftPx + 8);
             int leftX = Math.Max(minLeftClear, (int)(_cfg.TopBarX * _vpW));
             int topY = (int)(_cfg.TopBarY * _vpH);
             float hudScale = Math.Clamp(_cfg.HudScale, 0.65f, 1.50f);
@@ -7962,7 +7934,7 @@ namespace SDVMobileControls
 
             // Auto-fit Top Bar width so it NEVER collides with DayTimeMoneyBox (or Right-docked Vertical Toolbar!)
             int rightClockAndTb = _safeRightPx + Math.Max(215, (int)(_vpW * 0.21f));
-            if (_cfg.VerticalToolbar && _cfg.ToolbarSide == 1 && _verticalToolbar.Bounds.Width > 0)
+            if (verticalTbLayout && _cfg.ToolbarSide == 1 && _verticalToolbar.Bounds.Width > 0)
                 rightClockAndTb += _verticalToolbar.Bounds.Width + 12;
             int maxTopBarRight = _vpW - rightClockAndTb;
             if (!_topBarCollapsed && maxTopBarRight > leftX + 140)
@@ -8076,7 +8048,7 @@ namespace SDVMobileControls
             }
 
             // Auto-clear VerticalToolbar (BOTH Left and Right docking!) so NEITHER Joystick NOR Action Buttons overlap it!
-            if (_cfg.VerticalToolbar && !_editMode && _verticalToolbar.Bounds.Width > 0)
+            if (verticalTbLayout && !_editMode && _verticalToolbar.Bounds.Width > 0)
             {
                 if (_cfg.ToolbarSide == 0)
                 {
@@ -8145,7 +8117,7 @@ namespace SDVMobileControls
 
             // Compact ROW quick-switch pill right beside Toolbar (only when player has > 12 inventory slots & Horizontal PC Toolbar!)
             _btnToolbarRowRect = Rectangle.Empty;
-            if (!_cfg.VerticalToolbar && Game1.player != null && Game1.player.MaxItems > 12 && TryGetToolbarViewportBounds(out Rectangle tbR))
+            if (!verticalTbLayout && Game1.player != null && Game1.player.MaxItems > 12 && TryGetToolbarViewportBounds(out Rectangle tbR))
             {
                 int rowW = Math.Max(42, (int)(tbR.Height * 0.92f));
                 int rowH = Math.Max(30, (int)(tbR.Height * 0.78f));

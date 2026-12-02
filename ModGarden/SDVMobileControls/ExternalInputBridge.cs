@@ -67,6 +67,9 @@ namespace SDVMobileControls
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void SetRumbleDelegate(float leftMotor, float rightMotor);
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void SetRumbleExDelegate(float leftMotor, float rightMotor, float durationSec);
+
         [DllImport("/usr/lib/libSystem.dylib", EntryPoint = "dlsym")]
         private static extern IntPtr DarwinDlsym(IntPtr handle, [MarshalAs(UnmanagedType.LPStr)] string symbol);
 
@@ -113,9 +116,15 @@ namespace SDVMobileControls
         private SetMouseNormDelegate _nativeSetMouseNorm;
         private GetDirectTouchCountDelegate _nativeDirectTouches;
         private SetRumbleDelegate _nativeSetRumble;
+        private SetRumbleExDelegate _nativeSetRumbleEx;
         private float _lastSentRumbleL;
         private float _lastSentRumbleR;
-        private bool _ensuredDefaultRumbleOnce;
+        private long _lastRumbleHeartbeatMs;
+        private bool _prevRumbleActive;
+        private float _prevRumbleTimerCur;
+        private float _prevRumbleTimerMax;
+        private long _rumbleWallDeadlineMs;
+        private int _lastSetVibrationTick = -1;
         private bool _nativeResolved;
         private bool _nativeAvailable;
         private bool _abiMismatchLogged;
@@ -147,6 +156,11 @@ namespace SDVMobileControls
         public bool IsNativeBridgeAvailable => _nativeAvailable;
         public bool IsRightStickSteeringGameplayCursor { get; private set; }
         public bool IsRightStickMenuCursorActive { get; private set; }
+        public bool IsSyntheticMouseClickActive =>
+            _menuSyntheticLeftClickFrames > 0 ||
+            _menuSyntheticRightClickFrames > 0 ||
+            _rStickModHoldLeftDown ||
+            _rStickModHoldRightDown;
         public bool SuppressGamepadAButtonThisFrame { get; private set; }
         public bool SuppressGamepadXButtonThisFrame { get; private set; }
         public bool SuppressGamepadShoulderThisFrame { get; private set; }
@@ -260,6 +274,7 @@ namespace SDVMobileControls
                 IntPtr pSetMouse = IntPtr.Zero;
                 IntPtr pDirectTouch = IntPtr.Zero;
                 IntPtr pSetRumble = IntPtr.Zero;
+                IntPtr pSetRumbleEx = IntPtr.Zero;
 
                 string[] libNames =
                 {
@@ -275,6 +290,7 @@ namespace SDVMobileControls
                         NativeLibrary.TryGetExport(h, "sdv_ext_set_mouse_norm", out pSetMouse);
                         NativeLibrary.TryGetExport(h, "sdv_ext_get_direct_touch_count", out pDirectTouch);
                         NativeLibrary.TryGetExport(h, "sdv_ext_set_rumble", out pSetRumble);
+                        NativeLibrary.TryGetExport(h, "sdv_ext_set_rumble_ex", out pSetRumbleEx);
                         if (pPoll != IntPtr.Zero) break;
                     }
                 }
@@ -287,12 +303,16 @@ namespace SDVMobileControls
                         pSetMouse = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_set_mouse_norm");
                         pDirectTouch = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_get_direct_touch_count");
                         pSetRumble = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_set_rumble");
+                        pSetRumbleEx = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_set_rumble_ex");
                     }
                     catch { }
                 }
-                else if (pSetRumble == IntPtr.Zero)
+                else
                 {
-                    try { pSetRumble = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_set_rumble"); } catch { }
+                    if (pSetRumble == IntPtr.Zero)
+                        try { pSetRumble = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_set_rumble"); } catch { }
+                    if (pSetRumbleEx == IntPtr.Zero)
+                        try { pSetRumbleEx = DarwinDlsym(RTLD_DEFAULT, "sdv_ext_set_rumble_ex"); } catch { }
                 }
 
                 if (pPoll != IntPtr.Zero)
@@ -304,8 +324,10 @@ namespace SDVMobileControls
                         _nativeDirectTouches = Marshal.GetDelegateForFunctionPointer<GetDirectTouchCountDelegate>(pDirectTouch);
                     if (pSetRumble != IntPtr.Zero)
                         _nativeSetRumble = Marshal.GetDelegateForFunctionPointer<SetRumbleDelegate>(pSetRumble);
+                    if (pSetRumbleEx != IntPtr.Zero)
+                        _nativeSetRumbleEx = Marshal.GetDelegateForFunctionPointer<SetRumbleExDelegate>(pSetRumbleEx);
                     _nativeAvailable = true;
-                    _monitor?.Log($"[ExternalInput] Bound native iOS GameController bridge (Gamepad + Keyboard + Mouse + CoreHapticsRumble={_nativeSetRumble != null}, PureGamepad={PureGamepadMode}).", LogLevel.Info);
+                    _monitor?.Log($"[ExternalInput] Bound native iOS GameController bridge (Gamepad + Keyboard + Mouse + CoreHapticsRumble={_nativeSetRumble != null || _nativeSetRumbleEx != null}, FiniteWatchdog={_nativeSetRumbleEx != null}, PureGamepad={PureGamepadMode}).", LogLevel.Info);
                 }
                 else
                 {
@@ -364,7 +386,7 @@ namespace SDVMobileControls
         private void OnSuppressionTransition(bool wasSuppressed, bool nowSuppressed)
         {
             if (nowSuppressed)
-                PushRumbleToNative(0f, 0f);
+                StopRumbleImmediate();
             CurrentGamePadState = default;
             _physicalKeys.Clear();
             _prevSpecialKeys.Clear();
@@ -462,7 +484,7 @@ namespace SDVMobileControls
                 _gpDragTracking = false;
                 _gpDragMoved = false;
                 _lastRightStickStepMs = 0;
-                PushRumbleToNative(0f, 0f);
+                StopRumbleImmediate();
             }
 
             if (next == ExternalInputMode.Gamepad || prev == ExternalInputMode.Gamepad)
@@ -510,11 +532,8 @@ namespace SDVMobileControls
                         Game1.options.gamepadMode = Options.GamepadModes.ForceOn;
                     if (!Game1.options.gamepadControls)
                         Game1.options.gamepadControls = true;
-                    if (!_ensuredDefaultRumbleOnce)
-                    {
-                        _ensuredDefaultRumbleOnce = true;
+                    if (!Game1.options.rumble)
                         Game1.options.rumble = true;
-                    }
                     // CRITICAL for StardewValley.Rumble.update(): if playerOneIndex < 0, Rumble returns early!
                     if ((int)Game1.playerOneIndex < 0)
                         Game1.playerOneIndex = PlayerIndex.One;
@@ -1175,10 +1194,11 @@ namespace SDVMobileControls
 
                 try
                 {
+                    bool isRootTitleNow = rawMenu is TitleMenu && TitleMenu.subMenu == null;
                     Game1.timerUntilMouseFade = 4000;
                     Game1.mouseCursorTransparency = 1f;
                     Game1.wasMouseVisibleThisFrame = true;
-                    Game1.lastCursorMotionWasMouse = inMenu && isThirdPartyMenu;
+                    Game1.lastCursorMotionWasMouse = inMenu && (isThirdPartyMenu || isRootTitleNow);
                     Game1.lastMousePositionBeforeFade = new Point(_gamepadCursorX, _gamepadCursorY);
                     Game1.input?.SetMousePosition(_gamepadCursorX, _gamepadCursorY);
                 }
@@ -1194,17 +1214,36 @@ namespace SDVMobileControls
                 _gamepadCursorYf = _gamepadCursorY;
             }
 
+            if (!inMenu && Game1.currentMinigame == null && Game1.emoteMenu == null)
+            {
+                // During free gameplay, pressing R3 while R-stick cursor is visible clicks hovered HUD/mod icons
+                if (r3Rising && (IsRightStickSteeringGameplayCursor || Game1.timerUntilMouseFade > 0))
+                {
+                    _menuSyntheticLeftClickFrames = 2;
+                    try
+                    {
+                        Game1.lastCursorMotionWasMouse = true;
+                        Game1.input?.SetMousePosition(_gamepadCursorX, _gamepadCursorY);
+                    }
+                    catch { }
+                }
+            }
+
             if (inMenu && !isFishingBar)
             {
                 Point uiPt = RawToUiPoint(_gamepadCursorX, _gamepadCursorY, bw, bh);
                 ClickableComponent curSnap = snapTargetMenu?.currentlySnappedComponent;
                 int curSnapId = curSnap?.myID ?? int.MinValue;
 
-                // A) R-Stick free cursor clicks on 3rd-party mod menus (GMCM, CJB, Chests Anywhere, UIIS2 popups)
-                //    OR non-vanilla areas inside GameMenu (UI Info Suite 2 Calendar & Help Wanted Quest icons!)
+                // A) R-Stick free cursor clicks on:
+                //    - 3rd-party mod menus (GMCM, CJB, Chests Anywhere, UIIS2 popups)
+                //    - Root TitleMenu (ConcernedApe logo / GMCM gear icon / About / Language / Sound / NEW / LOAD / CO-OP / EXIT!)
+                //    - Non-vanilla areas inside GameMenu (UI Info Suite 2 Calendar & Help Wanted Quest icons!)
                 GameMenu gmMod = rawMenu as GameMenu;
+                bool isRootTitleScreen = rawMenu is TitleMenu && TitleMenu.subMenu == null;
+                bool isRootTitleRStick = isRootTitleScreen && IsRightStickMenuCursorActive;
                 bool isNonVanillaGameMenuSpot = gmMod != null && IsRightStickMenuCursorActive && !IsPointOnVanillaInventoryControl(gmMod, uiPt) && GetHeldItemInMenu(rawMenu) == null;
-                if (isThirdPartyMenu || isNonVanillaGameMenuSpot)
+                if (isThirdPartyMenu || isRootTitleRStick || isNonVanillaGameMenuSpot)
                 {
                     if (IsRightStickMenuCursorActive)
                     {
@@ -1213,6 +1252,11 @@ namespace SDVMobileControls
                             Game1.timerUntilMouseFade = 4000;
                             Game1.mouseCursorTransparency = 1f;
                             Game1.wasMouseVisibleThisFrame = true;
+                            if (isRootTitleRStick)
+                            {
+                                Game1.lastCursorMotionWasMouse = true;
+                                rawMenu.performHoverAction(uiPt.X, uiPt.Y);
+                            }
                         }
                         catch { }
                     }
@@ -1367,26 +1411,125 @@ namespace SDVMobileControls
             catch { }
         }
 
+        public void StopRumbleImmediate()
+        {
+            _lastSentRumbleL = 0f;
+            _lastSentRumbleR = 0f;
+            _lastRumbleHeartbeatMs = 0;
+            _prevRumbleActive = false;
+            _prevRumbleTimerCur = 0f;
+            _prevRumbleTimerMax = 0f;
+            _rumbleWallDeadlineMs = 0;
+            try
+            {
+                if (_nativeSetRumbleEx != null)
+                    _nativeSetRumbleEx(0f, 0f, 0f);
+                else
+                    _nativeSetRumble?.Invoke(0f, 0f);
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Called on SMAPI Warped event: preserves crisp vanilla door rumbles (Rumble.rumble(0.15f, 200f) / 100f)
+        /// when the warp completes quickly, while cleanly stopping any expired or long-running rumble so
+        /// slow map loads NEVER leave motors stuck vibrating after entering a building!
+        /// </summary>
+        public void OnPlayerWarped()
+        {
+            EnsureRumbleFieldsResolved();
+            try
+            {
+                bool active = _fRumbleIsRumbling != null && (bool)_fRumbleIsRumbling.GetValue(null);
+                if (!active)
+                {
+                    StopRumbleImmediate();
+                    return;
+                }
+                long nowMs = Environment.TickCount64;
+                float tMax = _fRumbleTimerMax != null ? (float)_fRumbleTimerMax.GetValue(null) : 0f;
+                if ((_rumbleWallDeadlineMs > 0 && nowMs >= _rumbleWallDeadlineMs) || tMax > 350f)
+                {
+                    try { Rumble.stopRumbling(); } catch { }
+                    StopRumbleImmediate();
+                }
+            }
+            catch
+            {
+                try { Rumble.stopRumbling(); } catch { }
+                StopRumbleImmediate();
+            }
+        }
+
+        private bool ShouldSuppressRumbleNow()
+        {
+            if (Game1.options != null && (IsPhysicalGamepadActive || _gpConnected))
+            {
+                if (!Game1.options.rumble)
+                    try { Game1.options.rumble = true; } catch { }
+                if ((int)Game1.playerOneIndex < 0)
+                    try { Game1.playerOneIndex = PlayerIndex.One; } catch { }
+            }
+            return (!IsPhysicalGamepadActive && !_gpConnected) ||
+                   IsSuppressed ||
+                   Game1.options == null ||
+                   !Game1.options.rumble ||
+                   Game1.paused;
+        }
+
+        private float GetRemainingRumbleSeconds(float fallbackSec)
+        {
+            EnsureRumbleFieldsResolved();
+            try
+            {
+                if (_fRumbleIsRumbling != null && (bool)_fRumbleIsRumbling.GetValue(null))
+                {
+                    float tCur = _fRumbleTimerCurrent != null ? (float)_fRumbleTimerCurrent.GetValue(null) : 0f;
+                    float tMax = _fRumbleTimerMax != null ? (float)_fRumbleTimerMax.GetValue(null) : 0f;
+                    float remMs = tMax - tCur;
+                    if (_rumbleWallDeadlineMs > 0)
+                    {
+                        float wallRem = _rumbleWallDeadlineMs - Environment.TickCount64;
+                        remMs = Math.Min(remMs, wallRem);
+                    }
+                    if (remMs <= 1f) return 0f;
+                    return Math.Clamp(remMs / 1000f, 0.05f, 0.24f);
+                }
+            }
+            catch { }
+            return Math.Clamp(fallbackSec, 0.05f, 0.24f);
+        }
+
         public void SetRumbleDirect(float leftMotor, float rightMotor)
         {
-            if ((!IsPhysicalGamepadActive && !_gpConnected) || IsSuppressed || Game1.options == null || !Game1.options.rumble || Game1.paused)
+            _lastSetVibrationTick = Game1.ticks;
+            if (ShouldSuppressRumbleNow())
             {
-                PushRumbleToNative(0f, 0f);
+                PushRumbleToNative(0f, 0f, 0f);
                 return;
             }
-            ShapeAndPushConsoleRumble(leftMotor, rightMotor);
+            float remSec = GetRemainingRumbleSeconds(0.16f);
+            if (remSec <= 0f && leftMotor <= 0.005f && rightMotor <= 0.005f)
+            {
+                PushRumbleToNative(0f, 0f, 0f);
+                return;
+            }
+            ShapeAndPushConsoleRumble(leftMotor, rightMotor, remSec > 0f ? remSec : 0.14f);
         }
 
         public void UpdateControllerRumble()
         {
-            if (_nativeSetRumble == null)
+            if (_nativeSetRumble == null && _nativeSetRumbleEx == null)
                 return;
 
-            if ((!IsPhysicalGamepadActive && !_gpConnected) || IsSuppressed || Game1.options == null || !Game1.options.rumble || Game1.paused)
+            if (ShouldSuppressRumbleNow())
             {
-                PushRumbleToNative(0f, 0f);
+                PushRumbleToNative(0f, 0f, 0f);
                 return;
             }
+
+            if (_lastSetVibrationTick == Game1.ticks)
+                return;
 
             EnsureRumbleFieldsResolved();
             if (_fRumbleIsRumbling == null)
@@ -1395,67 +1538,106 @@ namespace SDVMobileControls
             try
             {
                 bool active = (bool)_fRumbleIsRumbling.GetValue(null);
-                float strength = 0f;
-                if (active)
+                if (!active)
                 {
-                    float tCur = _fRumbleTimerCurrent != null ? (float)_fRumbleTimerCurrent.GetValue(null) : 0f;
-                    float tMax = _fRumbleTimerMax != null ? (float)_fRumbleTimerMax.GetValue(null) : 0f;
-                    if (tCur <= tMax)
-                    {
-                        bool fading = _fRumbleFade != null && (bool)_fRumbleFade.GetValue(null);
-                        if (fading)
-                        {
-                            float rawFade = _fRumbleDuringFade != null ? (float)_fRumbleDuringFade.GetValue(null) : 0f;
-                            strength = Math.Clamp(rawFade * 1.45f, 0f, 1f);
-                        }
-                        else
-                        {
-                            strength = _fRumbleStrength != null ? (float)_fRumbleStrength.GetValue(null) : 0f;
-                        }
-                    }
+                    _prevRumbleActive = false;
+                    _prevRumbleTimerCur = 0f;
+                    _prevRumbleTimerMax = 0f;
+                    _rumbleWallDeadlineMs = 0;
+                    PushRumbleToNative(0f, 0f, 0f);
+                    return;
                 }
+
+                long nowMs = Environment.TickCount64;
+                float tCur = _fRumbleTimerCurrent != null ? (float)_fRumbleTimerCurrent.GetValue(null) : 0f;
+                float tMax = _fRumbleTimerMax != null ? (float)_fRumbleTimerMax.GetValue(null) : 0f;
+
+                bool isNewRumble = !_prevRumbleActive ||
+                                   tCur < _prevRumbleTimerCur - 1f ||
+                                   Math.Abs(tMax - _prevRumbleTimerMax) > 1f;
+                if (isNewRumble)
+                {
+                    _prevRumbleActive = true;
+                    _rumbleWallDeadlineMs = nowMs + (long)Math.Clamp(tMax > 0f ? tMax : 200f, 50f, 2500f);
+                }
+                _prevRumbleTimerCur = tCur;
+                _prevRumbleTimerMax = tMax;
+
+                float gameRemMs = tMax - tCur;
+                float wallRemMs = _rumbleWallDeadlineMs - nowMs;
+                float effectiveRemMs = Math.Min(gameRemMs, wallRemMs);
+
+                if (effectiveRemMs <= 1f)
+                {
+                    try { Rumble.stopRumbling(); } catch { }
+                    _prevRumbleActive = false;
+                    _prevRumbleTimerCur = 0f;
+                    _prevRumbleTimerMax = 0f;
+                    _rumbleWallDeadlineMs = 0;
+                    PushRumbleToNative(0f, 0f, 0f);
+                    return;
+                }
+
+                float remSec = Math.Clamp(effectiveRemMs / 1000f, 0.05f, 0.24f);
+                float strength;
+                bool fading = _fRumbleFade != null && (bool)_fRumbleFade.GetValue(null);
+                if (fading)
+                {
+                    float rawFade = _fRumbleDuringFade != null ? (float)_fRumbleDuringFade.GetValue(null) : 0f;
+                    strength = Math.Clamp(rawFade, 0f, 1f);
+                }
+                else
+                {
+                    strength = _fRumbleStrength != null ? (float)_fRumbleStrength.GetValue(null) : 0f;
+                }
+
                 strength = Math.Clamp(strength, 0f, 1f);
-                ShapeAndPushConsoleRumble(strength, strength);
+                ShapeAndPushConsoleRumble(strength, strength, remSec);
             }
             catch
             {
-                PushRumbleToNative(0f, 0f);
+                PushRumbleToNative(0f, 0f, 0f);
             }
         }
 
-        private void ShapeAndPushConsoleRumble(float rawLeft, float rawRight)
+        private void ShapeAndPushConsoleRumble(float rawLeft, float rawRight, float durationSec)
         {
             float l = Math.Clamp(rawLeft, 0f, 1f);
             float r = Math.Clamp(rawRight, 0f, 1f);
             float peak = Math.Max(l, r);
             if (peak <= 0.005f)
             {
-                PushRumbleToNative(0f, 0f);
+                PushRumbleToNative(0f, 0f, 0f);
                 return;
             }
 
+            // Calibrated ERM/CoreHaptics gamepad rumble curve matching PC/Console Stardew Valley:
+            // - Subtle cues (<0.25: footsteps 0.10, reel 0.10, villager door 0.15/200ms, light hits):
+            //   crisp right-motor tap cleanly above ERM stall threshold (0.20..0.34), heavy left motor OFF (0.0)
+            // - Medium actions (0.25..0.60: horse dirt 0.30, fishing cast 0.50, tools): gentle balanced dual motor
+            // - Strong impacts (>=0.60: damage 0.75, fish bite 0.75-0.95, bombs 1.0): firm punch capped safely below harsh max
             float outL, outR;
-            if (peak >= 0.60f)
+            if (peak < 0.25f)
             {
-                outL = l;
-                outR = r * 0.85f;
+                outL = 0f;
+                outR = Math.Clamp(0.20f + peak * 0.55f, 0.20f, 0.34f);
             }
-            else if (peak >= 0.25f)
+            else if (peak < 0.60f)
             {
-                outL = l;
-                outR = r * 0.92f;
+                outL = Math.Clamp(0.18f + (l - 0.25f) * 0.65f, 0.18f, 0.41f);
+                outR = Math.Clamp(0.30f + (r - 0.25f) * 0.55f, 0.30f, 0.50f);
             }
             else
             {
-                outL = l * 0.72f;
-                outR = Math.Clamp(Math.Max(r * 1.28f, 0.15f), 0f, 1f);
+                outL = Math.Clamp(0.45f + (l - 0.60f) * 0.85f, 0.45f, 0.79f);
+                outR = Math.Clamp(0.50f + (r - 0.60f) * 0.65f, 0.50f, 0.76f);
             }
-            PushRumbleToNative(outL, outR);
+            PushRumbleToNative(outL, outR, durationSec);
         }
 
-        private void PushRumbleToNative(float left, float right)
+        private void PushRumbleToNative(float left, float right, float durationSec = 0.16f)
         {
-            if (_nativeSetRumble == null)
+            if (_nativeSetRumble == null && _nativeSetRumbleEx == null)
                 return;
             left = Math.Clamp(left, 0f, 1f);
             right = Math.Clamp(right, 0f, 1f);
@@ -1463,14 +1645,26 @@ namespace SDVMobileControls
             bool activePrev = _lastSentRumbleL > 0.005f || _lastSentRumbleR > 0.005f;
             if (!activeNow && !activePrev)
                 return;
+
+            long nowMs = Environment.TickCount64;
+            bool heartbeatDue = activeNow && (nowMs - _lastRumbleHeartbeatMs) >= 100;
             if (activeNow == activePrev &&
-                Math.Abs(left - _lastSentRumbleL) < 0.015f &&
-                Math.Abs(right - _lastSentRumbleR) < 0.015f)
+                !heartbeatDue &&
+                Math.Abs(left - _lastSentRumbleL) < 0.02f &&
+                Math.Abs(right - _lastSentRumbleR) < 0.02f)
                 return;
 
             _lastSentRumbleL = left;
             _lastSentRumbleR = right;
-            try { _nativeSetRumble(left, right); } catch { }
+            _lastRumbleHeartbeatMs = activeNow ? nowMs : 0;
+            try
+            {
+                if (_nativeSetRumbleEx != null)
+                    _nativeSetRumbleEx(left, right, activeNow ? Math.Clamp(durationSec, 0.05f, 0.24f) : 0f);
+                else
+                    _nativeSetRumble?.Invoke(left, right);
+            }
+            catch { }
         }
 
         public void OnGameSetMousePositionRaw(int x, int y)
@@ -1915,7 +2109,7 @@ namespace SDVMobileControls
             _lastRightStickStepMs = 0;
             _lastSnappedMenuRef = null;
             _lastGameMenuTab = -1;
-            PushRumbleToNative(0f, 0f);
+            StopRumbleImmediate();
         }
 
         private void SyncMonoGameKeyboardKeys(bool forceClear = false)

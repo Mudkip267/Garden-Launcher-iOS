@@ -452,6 +452,7 @@ namespace SDVMobileControls
 
         private void OnSaveLoaded(object sender, SaveLoadedEventArgs e)
         {
+            try { if (Game1.options != null) Game1.options.rumble = true; } catch { }
             try { RamOptimizer?.OnSaveLoaded(); } catch { }
             // Stagger portrait sync past bed wake-up fade so the player can walk immediately without hitching!
             SchedulePortraitSync(reloadAll: true, delayTicks: 35, reason: "SaveLoaded");
@@ -472,6 +473,7 @@ namespace SDVMobileControls
 
         private void OnDayStarted(object sender, DayStartedEventArgs e)
         {
+            try { if (Game1.options != null) Game1.options.rumble = true; } catch { }
             try { RamOptimizer?.OnDayStarted(); } catch { }
             SchedulePortraitSync(reloadAll: true, delayTicks: 35, reason: "DayStarted");
             ResetMailboxWatchdogSnapshot();
@@ -479,6 +481,7 @@ namespace SDVMobileControls
 
         private void OnReturnedToTitle(object sender, ReturnedToTitleEventArgs e)
         {
+            try { Rumble.stopRumbling(); ExternalInput?.StopRumbleImmediate(); } catch { }
             try { Engine?.OnReturnedToTitle(); } catch { }
             try { ExternalInput?.OnReturnedToTitle(); } catch { }
             try { RamOptimizer?.OnReturnedToTitle(); } catch { }
@@ -705,6 +708,7 @@ namespace SDVMobileControls
         {
             if (e != null && e.IsLocalPlayer)
             {
+                try { ExternalInput?.OnPlayerWarped(); } catch { }
                 try { RamOptimizer?.OnWarped(e.NewLocation); } catch { }
                 try { RamOptimizer?.RefreshLocationPortraits(e.NewLocation); } catch { }
                 if (!_shaderDiagRanOutdoor && e.NewLocation != null && e.NewLocation.IsOutdoors)
@@ -939,11 +943,47 @@ namespace SDVMobileControls
             catch { }
         }
 
+        private static void ExtendNativeOptionsPageUiScaleTo250()
+        {
+            try
+            {
+                OptionsPage op = null;
+                if (Game1.activeClickableMenu is GameMenu gm && gm.GetCurrentPage() is OptionsPage gmOp)
+                    op = gmOp;
+                else if (Game1.activeClickableMenu is OptionsPage directOp)
+                    op = directOp;
+                if (op?.options == null)
+                    return;
+
+                for (int i = 0; i < op.options.Count; i++)
+                {
+                    if (op.options[i] is not OptionsPlusMinus opm || opm.whichOption != 39 || opm.options == null)
+                        continue;
+                    if (!opm.options.Contains("250%"))
+                    {
+                        bool sameList = ReferenceEquals(opm.displayOptions, opm.options);
+                        for (int pct = 155; pct <= 250; pct += 5)
+                        {
+                            string label = pct + "%";
+                            if (!opm.options.Contains(label))
+                                opm.options.Add(label);
+                            if (!sameList && opm.displayOptions != null && !opm.displayOptions.Contains(label))
+                                opm.displayOptions.Add(label);
+                        }
+                        Game1.options?.setPlusMinusToProperValue(opm);
+                    }
+                    break;
+                }
+            }
+            catch { }
+        }
+
         private void OnUpdateTicked(object sender, UpdateTickedEventArgs e)
         {
             RestoreMineFloorRelocateIfNeeded();
             _mineFloorPendingHudDraw = false;
             RestoreStashedHudMessagesIfNeeded();
+            ExtendNativeOptionsPageUiScaleTo250();
             if (_registeredDisplayLinkPtr == IntPtr.Zero || (++_displayLinkCheckTicks >= 180))
             {
                 _displayLinkCheckTicks = 0;
@@ -1961,7 +2001,10 @@ namespace SDVMobileControls
                 // into Game1.UpdateControlInput while a physical controller is driving movement!
                 keyboardState = ext.BuildPhysicalKeyboardState();
                 gamePadState = ext.GetEffectiveGamePadStateForGame();
-                if (!ext.SuppressGamepadAButtonThisFrame)
+                bool keepMouseMotion = ext.SuppressGamepadAButtonThisFrame ||
+                                       ext.IsSyntheticMouseClickActive ||
+                                       (Game1.activeClickableMenu is TitleMenu && TitleMenu.subMenu == null && ext.IsRightStickMenuCursorActive);
+                if (!keepMouseMotion)
                     Game1.lastCursorMotionWasMouse = false;
                 // Keep cursor visible in menus AND throughout the 4-second fade window after releasing R-stick
                 // so players can comfortably hover and read UI Info Suite 2 tooltips!
@@ -2068,7 +2111,10 @@ namespace SDVMobileControls
                 ext.EnsureValidLocalMultiplayerWindow();
                 keyboardState = ext.BuildPhysicalKeyboardState();
                 gamePadState = ext.GetEffectiveGamePadStateForGame();
-                if (!ext.SuppressGamepadAButtonThisFrame)
+                bool keepMouseMotion = ext.SuppressGamepadAButtonThisFrame ||
+                                       ext.IsSyntheticMouseClickActive ||
+                                       (Game1.activeClickableMenu is TitleMenu && TitleMenu.subMenu == null && ext.IsRightStickMenuCursorActive);
+                if (!keepMouseMotion)
                     Game1.lastCursorMotionWasMouse = false;
                 if (Game1.activeClickableMenu != null || Game1.timerUntilMouseFade > 0 || ext.IsRightStickSteeringGameplayCursor || ext.IsRightStickMenuCursorActive)
                     Game1.wasMouseVisibleThisFrame = true;

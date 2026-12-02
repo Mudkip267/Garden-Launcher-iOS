@@ -3389,7 +3389,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
         float safePadVal = (_mobileCfg.safePaddingPx < 0) ? -4.0f : (float)_mobileCfg.safePaddingPx;
         [_pane addArrangedSubview:mkGroupedRows(@[
             [self mkSliderRow:SDVL(@"Dynamic Island / Notch Padding", @"Đệm lề Tai thỏ / Dynamic Island") min:-4.0f max:80.0f val:safePadVal valText:safePadTxt tag:19 info:SDVL(@"Extra horizontal inset so HUD elements stay clear of the Dynamic Island or notch.", @"Khoảng đệm ngang đẩy giao diện tránh khu vực Tai thỏ / Dynamic Island.") icon:@"iphone.gen3" color:kTintIndigo],
-            [self mkSliderRow:SDVL(@"Game & Mod UI Scale", @"Tỉ lệ giao diện Game & Mod") min:0.70f max:2.00f val:uiScVal valText:uiScTxt tag:18 info:SDVL(@"Enlarges Stardew Valley's HUD, clock, toolbar, and dialogue boxes up to 200%. Tall PC and Mod menus (Inventory, Shop, CJB, GMCM) automatically auto-fit to your screen height so close (X) buttons and bottom rows never clip off-screen.", @"Phóng to HUD, đồng hồ, thanh công cụ và hộp thoại Stardew Valley lên tới 200%. Các cửa sổ Menu PC & Mod cao (Túi đồ, Shop, CJB, GMCM) sẽ tự động co vừa chiều cao màn hình để không bao giờ bị cắt mất nút đóng (X) hay hàng dưới cùng.") icon:@"textformat.size" color:kTintBlue]
+            [self mkSliderRow:SDVL(@"Game & Mod UI Scale", @"Tỉ lệ giao diện Game & Mod") min:0.70f max:2.50f val:uiScVal valText:uiScTxt tag:18 info:SDVL(@"Scales Stardew Valley's HUD, clock, toolbar, dialogue boxes, and menus up to 250% with no menu lock.", @"Phóng to giao diện Stardew Valley (HUD, đồng hồ, thanh công cụ, hộp thoại và menu) lên tới 250%, không khóa tỉ lệ khung.") icon:@"textformat.size" color:kTintBlue]
         ], 14)];
 
     } else if (_ctrlSectionTab == 2) {
@@ -3814,7 +3814,7 @@ static void sdvSpawnDiscordSparkleBurst(UIView *hostView, CGPoint origin, CGFloa
             return;
         case 18:
             if (!_mobileCfg) _mobileCfg = [SDVMobileCtrlConfig loadFromDocuments:_root.path];
-            _mobileCfg.uiScaleOverride = (sl.value < 0.73f) ? 0.0f : sdvClampf(q, 0.75f, 2.00f);
+            _mobileCfg.uiScaleOverride = (sl.value < 0.73f) ? 0.0f : sdvClampf(q, 0.75f, 2.50f);
             [self syncLiveLabels];
             {
                 NSTimeInterval nowM = NSDate.date.timeIntervalSinceReferenceDate;

@@ -1,0 +1,197 @@
+name: Build Garden Launcher v2.0.3 Mobile UX + Rumble (iOS 16-27+ Apple Xcode)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Fork
+        uses: actions/checkout@v4
+
+      - name: Download Verified Base v2.0.3 IPA
+        run: |
+          mkdir -p work/stage
+          curl -fsSL -o work/base-v2.0.3.ipa "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa"
+          ACTUAL_SHA=$(shasum -a 256 work/base-v2.0.3.ipa | awk '{print tolower($1)}')
+          EXPECTED_SHA="e004826926e32e9d19230f1fd4cb6fc8873deefe6fc98927de1f094fea2c5e32"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "v2.0.3 SHA-256 mismatch: $ACTUAL_SHA != $EXPECTED_SHA"
+            exit 1
+          fi
+          unzip -q work/base-v2.0.3.ipa -d work/stage
+          ls -la work/stage/Payload/SDViOS.app
+
+      - name: Compile Updated SDVModGarden.framework (arm64 iOS + Finite Watchdog CoreHaptics Rumble + 250% UI Scale)
+        run: |
+          set -euo pipefail
+          IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          CLANG=$(xcrun --sdk iphoneos --find clang)
+          echo "Using SDK: $IOS_SDK"
+          mkdir -p work/native
+
+          "$CLANG" -arch arm64 -isysroot "$IOS_SDK" -miphoneos-version-min=16.0 \
+            -O2 -fvisibility=hidden -c ModGarden/vendor/miniz.c -o work/native/miniz.o
+
+          "$CLANG" -arch arm64 -isysroot "$IOS_SDK" -miphoneos-version-min=16.0 \
+            -O2 -fobjc-arc -IModGarden \
+            -Wno-deprecated-declarations \
+            -c ModGarden/Embedded.m -o work/native/Embedded.o
+
+          "$CLANG" -arch arm64 -isysroot "$IOS_SDK" -miphoneos-version-min=16.0 \
+            -dynamiclib -install_name @rpath/SDVModGarden.framework/SDVModGarden \
+            -Wl,-fixup_chains \
+            work/native/Embedded.o work/native/miniz.o \
+            -framework Foundation \
+            -framework CoreFoundation \
+            -framework CoreGraphics \
+            -framework UIKit \
+            -framework QuartzCore \
+            -framework AVFoundation \
+            -framework AVFAudio \
+            -framework PhotosUI \
+            -framework GameController \
+            -framework UniformTypeIdentifiers \
+            -weak_framework CoreHaptics \
+            -o work/native/SDVModGarden
+
+          echo "=== Exported symbols of rebuilt SDVModGarden ==="
+          nm -gU work/native/SDVModGarden | grep -E "_sdv_|SDVSceneDelegate"
+          for sym in '_OBJC_CLASS_$_SDVSceneDelegate' _sdv_ext_set_rumble _sdv_ext_set_rumble_ex _sdv_ext_poll_input _sdv_ext_set_mouse_norm _sdv_ext_get_direct_touch_count _sdv_boot_report _sdv_boot_on_log _sdv_is_boot_done _sdv_kb_show _sdv_kb_poll _sdv_kb_is_active _sdv_register_game_display_link _sdv_set_multiplayer_active _sdv_is_garden_open _sdv_garden_resume_seq; do
+            if ! nm -gU work/native/SDVModGarden | grep -Fq "$sym"; then
+              echo "MISSING EXPORTED SYMBOL: $sym"
+              exit 1
+            fi
+          done
+          echo "=== Linked frameworks ==="
+          otool -L work/native/SDVModGarden
+
+          APP="work/stage/Payload/SDViOS.app"
+          cp -f work/native/SDVModGarden "$APP/Frameworks/SDVModGarden.framework/SDVModGarden"
+
+      - name: Inject Audited SDVMobileControls.dll
+        run: |
+          APP="work/stage/Payload/SDViOS.app"
+          DST="$APP/Frameworks/SDVModGarden.framework/BundledMods/SDVMobileControls"
+          mkdir -p "$DST"
+          cp -f "ModGarden/SDVMobileControls/prebuilt/SDVMobileControls.dll" "$DST/SDVMobileControls.dll"
+          cp -f "ModGarden/SDVMobileControls/manifest.json" "$DST/manifest.json"
+          shasum -a 256 "$DST/SDVMobileControls.dll"
+
+      - name: Sign & Strictly Verify Entire App Bundle with Apple codesign
+        run: |
+          APP="work/stage/Payload/SDViOS.app"
+          rm -rf "$APP/_CodeSignature"
+          rm -rf "$APP/Frameworks/SDVModGarden.framework/_CodeSignature"
+          rm -rf "$APP/Frameworks/libSkiaSharp.framework/_CodeSignature"
+
+          chmod 755 "$APP/SDViOS"
+          chmod 755 "$APP/Frameworks/SDVModGarden.framework/SDVModGarden"
+          if [ -f "$APP/Frameworks/libSkiaSharp.framework/libSkiaSharp" ]; then
+            chmod 755 "$APP/Frameworks/libSkiaSharp.framework/libSkiaSharp"
+            codesign --force --sign - "$APP/Frameworks/libSkiaSharp.framework"
+          fi
+          codesign --force --sign - "$APP/Frameworks/SDVModGarden.framework"
+          codesign --force --sign - "$APP"
+
+          echo "=== Verifying signatures strictly with Apple codesign ==="
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Package Clean IPA & Full Mach-O / Integrity Audit
+        run: |
+          cd work/stage
+          zip -r -y -q ../../Garden-Launcher-2.0.3-iOS16-27-MobileUX.ipa Payload
+          cd ../..
+          python3 - << 'EOF'
+          import zipfile, hashlib, pathlib, struct
+
+          def validate_macho(data, label, is_dylib=False):
+              magic, cputype, cpusub, filetype, ncmds, sizeofcmds, flags, _ = struct.unpack_from("<8I", data, 0)
+              assert magic == 0xfeedfacf, f"{label}: not 64-bit Mach-O"
+              assert filetype == (6 if is_dylib else 2), f"{label}: unexpected filetype {filetype}"
+              pos = 32
+              segs = []
+              has_chained = False
+              has_sig = False
+              for _ in range(ncmds):
+                  cmd, sz = struct.unpack_from("<II", data, pos)
+                  if cmd == 0xe and is_dylib:
+                      raise AssertionError(f"{label}: illegal LC_LOAD_DYLINKER in MH_DYLIB")
+                  if cmd == 0x80000034:
+                      has_chained = True
+                  if cmd == 0x1d:
+                      off, csz = struct.unpack_from("<2I", data, pos + 8)
+                      assert off + csz == len(data), f"{label}: LC_CODE_SIGNATURE end mismatch"
+                      has_sig = True
+                  if cmd == 0x19:
+                      seg = data[pos+8:pos+24].rstrip(b"\0").decode()
+                      va, vs, fo, fs = struct.unpack_from("<4Q", data, pos + 24)
+                      assert vs % 0x4000 == 0, f"{label}: segment {seg} vmsize not 16KB aligned"
+                      if seg not in ("__PAGEZERO", "__LINKEDIT"):
+                          assert fs % 0x4000 == 0, f"{label}: segment {seg} filesize not 16KB aligned"
+                          segs.append((seg, va, vs))
+                      elif seg == "__LINKEDIT":
+                          assert fo + fs == len(data), f"{label}: __LINKEDIT end mismatch"
+                          segs.append((seg, va, vs))
+                  pos += sz
+              for a, b in zip(segs, segs[1:]):
+                  assert a[1] + a[2] == b[1], f"{label}: VM gap between {a[0]} and {b[0]}"
+              assert has_chained, f"{label}: missing LC_DYLD_CHAINED_FIXUPS"
+              assert has_sig, f"{label}: missing LC_CODE_SIGNATURE"
+
+          ipa = pathlib.Path("Garden-Launcher-2.0.3-iOS16-27-MobileUX.ipa")
+          with zipfile.ZipFile(ipa) as z:
+              names = set(z.namelist())
+              for req in [
+                  "Payload/SDViOS.app/SDViOS",
+                  "Payload/SDViOS.app/SDViOS.dll",
+                  "Payload/SDViOS.app/MonoGame.Framework.dll",
+                  "Payload/SDViOS.app/Frameworks/SDVModGarden.framework/SDVModGarden",
+                  "Payload/SDViOS.app/Frameworks/SDVModGarden.framework/BundledMods/SDVMobileControls/SDVMobileControls.dll",
+                  "Payload/SDViOS.app/_CodeSignature/CodeResources",
+                  "Payload/SDViOS.app/Frameworks/SDVModGarden.framework/_CodeSignature/CodeResources",
+              ]:
+                  assert req in names, f"Missing {req}"
+              validate_macho(z.read("Payload/SDViOS.app/SDViOS"), "SDViOS", is_dylib=False)
+              mg_bin = z.read("Payload/SDViOS.app/Frameworks/SDVModGarden.framework/SDVModGarden")
+              validate_macho(mg_bin, "SDVModGarden", is_dylib=True)
+              assert b"_OBJC_CLASS_$_SDVSceneDelegate" in mg_bin, "SDVModGarden missing exported SDVSceneDelegate!"
+              assert b"_sdv_ext_set_rumble_ex" in mg_bin, "SDVModGarden missing _sdv_ext_set_rumble_ex!"
+              assert b"_sdv_ext_set_rumble" in mg_bin, "SDVModGarden missing _sdv_ext_set_rumble!"
+          print(f"VERIFIED CLEAN IPA: {ipa} ({ipa.stat().st_size:,} bytes, sha256={hashlib.sha256(ipa.read_bytes()).hexdigest()})")
+          EOF
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Garden-Launcher-2.0.3-iOS16-27-MobileUX
+          path: Garden-Launcher-2.0.3-iOS16-27-MobileUX.ipa
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Garden-Launcher-2.0.3-iOS16-27-MobileUX.ipa
+          tag_name: v2.0.3-mobileux
+          name: Garden Launcher v2.0.3 + Auto-Rumble, 250% UI Scale, R-Stick TitleMenu & Gamepad PC Toolbar (iOS 16–27+)
+          body: |
+            Bản tùy chỉnh sạch trên nền gốc mới nhất [`hanprm9-dot/Garden-Launcher-iOS@v2.0.3`](https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/tag/v2.0.3) (giữ nguyên 100% runtime DLL gốc của v2.0.3):
+
+            1. **Khôi phục rung tay cầm chuẩn Console + Tự động bật chế độ rung**:
+               - Rung CoreHaptics 2 mô-tơ thời lượng hữu hạn (`sdv_ext_set_rumble_ex`, `<= 0.28s`) kèm GCD watchdog + wall-clock deadline chống kẹt rung khi qua cửa/load map.
+               - Tự động bật `Game1.options.rumble = true` khi vào game, tải save, sang ngày mới hoặc khi kết nối tay cầm.
+            2. **Nâng tỉ lệ giao diện lên 250% & Bỏ hoàn toàn khóa tỉ lệ hộp thoại / menu**:
+               - Mở rộng thanh trượt Mod Garden và tùy chọn UI Scale trong Stardew lên tối đa **250%** (sửa cả lỗi lưu bị cắt ở 150% trong `UiConfig.m`).
+               - Gỡ bỏ cơ chế Auto-Fit / khóa tỉ lệ các khung trò chuyện và menu.
+            3. **Con trỏ Joystick phải (R-Stick) đầy đủ + Click trực tiếp tại Menu chính (`TitleMenu`)**:
+               - Dùng cần gạt phải di chuyển con trỏ chuột mượt mà trong game, menu và tại **Menu chính**; bấm `A` hoặc `R3` để click trực tiếp vào biểu tượng **Developed by ConcernedApe** / nút cấu hình mod (GMCM) / các nút trên màn hình tiêu đề.
+            4. **Tự động chuyển thanh Item sang dạng ngang chuẩn PC khi bật chế độ tay cầm**:
+               - Nếu đang bật thanh item dọc kiểu mobile (`VerticalToolbar`), khi bật chế độ tay cầm (hoặc dùng tay cầm vật lý) sẽ tự động ẩn thanh dọc và khôi phục thanh item ngang ở đúng vị trí chuẩn Stardew Valley gốc trên PC.
+          draft: false
+          prerelease: false
+          make_latest: true

@@ -7,6 +7,8 @@ using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewValley;
+using StardewValley.BellsAndWhistles;
+using StardewValley.Menus;
 using xTile;
 using xTile.Tiles;
 
@@ -60,12 +62,14 @@ namespace SDVMobileControls
         private FieldInfo _fBaseDisposables;
         private FieldInfo _fContentManagers;
         private FieldInfo _fVanillaContentMgr;
+        private PropertyInfo _pLocalizedAssetNames;
         private FieldInfo _fModName;
         private PropertyInfo _pFullRootDir;
         private FieldInfo _fMgLoadedAssets;
         private FieldInfo _fMgDisposableAssets;
         private FieldInfo _fTileSheetTextures;
         private FieldInfo _fNpcPortrait;
+        private FieldInfo _fTitleMenuContent;
         private FieldInfo[] _game1StaticTexFields;
 
         public MapRamOptimizer(IModHelper helper, IMonitor monitor)
@@ -356,6 +360,343 @@ namespace SDVMobileControls
 
         public static string NormalizePortraitKey(string raw) => NormalizeAssetKey(raw);
 
+        public static string NormalizeUiTextureKey(string raw) => NormalizeAssetKey(raw);
+
+        public static bool IsTrackedCoreUiTextureKey(string norm)
+        {
+            if (string.IsNullOrEmpty(norm))
+                return false;
+            return norm.StartsWith("loosesprites/", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "maps/menutiles", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "maps/menutilesuncolored", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "minigames/titlebuttons", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "minigames/clouds", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "maps/springobjects", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "tilesheets/objects_2", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(norm, "tilesheets/bobbers", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static readonly string[] CoreBootUiKeys = new[]
+        {
+            "maps/menutiles",
+            "maps/menutilesuncolored",
+            "minigames/titlebuttons",
+            "minigames/clouds",
+            "loosesprites/cursors",
+            "loosesprites/cursors2",
+            "loosesprites/cursors_1_6",
+            "loosesprites/daybg",
+            "loosesprites/nightbg",
+            "loosesprites/giftbox",
+            "loosesprites/controllermaps",
+            "loosesprites/font_bold",
+            "loosesprites/font_colored",
+            "loosesprites/chatbox",
+            "loosesprites/textbox",
+            "loosesprites/hoverbox",
+            "loosesprites/letterbg",
+            "loosesprites/billboard",
+            "loosesprites/junimonote",
+            "loosesprites/jojacdform",
+            "loosesprites/specialordersboard"
+        };
+
+        /// <summary>
+        /// Safely refreshes core UI / TitleMenu / Menu / Cursor / Font Texture2Ds directly through SMAPI's
+        /// ContentManager pipeline (without relying on MonoGame iOS Texture2D.CopyFromTexture() FBO glReadPixels,
+        /// which can silently fail on iOS and leave Cat Valley UI / Earthy Interface / Vintage Interface / etc.
+        /// stuck on vanilla MenuTiles, TitleButtons, Clouds, Cursors, and fonts!).
+        /// Never disposes old Texture2Ds so lingering references never throw ObjectDisposedException.
+        /// </summary>
+        public int RefreshCoreUiTextures(HashSet<string> invalidatedNormKeys, bool reloadAll, string reason)
+        {
+            if (Game1.content == null || Game1.graphics?.GraphicsDevice == null)
+                return 0;
+            if (!EnsureReflection(Game1.content))
+                return 0;
+
+            var targetSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (reloadAll)
+            {
+                for (int i = 0; i < CoreBootUiKeys.Length; i++)
+                    targetSet.Add(CoreBootUiKeys[i]);
+            }
+            if (invalidatedNormKeys != null)
+            {
+                foreach (string k in invalidatedNormKeys)
+                {
+                    if (!string.IsNullOrEmpty(k))
+                        targetSet.Add(k);
+                }
+            }
+            if (targetSet.Count == 0)
+                return 0;
+
+            int unlinkedKeys = 0;
+            int reloadedFields = 0;
+            try
+            {
+                object coordinator = _fCoordinator.GetValue(Game1.content);
+                var mgrListObj = coordinator != null ? (_fContentManagers.GetValue(coordinator) as IEnumerable) : null;
+
+                // 1. Unlink stale Texture2D entries from ALL SMAPI GameContentManagers + VanillaContentManager + LocalizedAssetNames
+                if (mgrListObj != null)
+                {
+                    var gameManagers = new List<object>(8);
+                    foreach (object m in mgrListObj)
+                    {
+                        if (m != null && m.GetType().Name.IndexOf("GameContentManager", StringComparison.Ordinal) >= 0)
+                            gameManagers.Add(m);
+                    }
+
+                    var unlinkedTex = new HashSet<Texture2D>(ReferenceComparer.Instance);
+                    foreach (object gm in gameManagers)
+                    {
+                        var dict = GetCacheDict(gm);
+                        if (dict == null || dict.Count == 0)
+                            continue;
+                        List<string> rmKeys = null;
+                        foreach (var kv in dict)
+                        {
+                            if (!(kv.Value is Texture2D tex))
+                                continue;
+                            string norm = NormalizeAssetKey(kv.Key);
+                            if (targetSet.Contains(norm))
+                            {
+                                if (rmKeys == null) rmKeys = new List<string>(16);
+                                rmKeys.Add(kv.Key);
+                                unlinkedTex.Add(tex);
+                            }
+                        }
+                        if (rmKeys != null)
+                        {
+                            for (int i = 0; i < rmKeys.Count; i++)
+                            {
+                                if (dict.TryGetValue(rmKeys[i], out object v) && v is Texture2D t)
+                                    RemoveFromBaseDisposables(gm, t);
+                                dict.Remove(rmKeys[i]);
+                                unlinkedKeys++;
+                            }
+                        }
+                    }
+
+                    if (unlinkedTex.Count > 0)
+                        PurgeFromMonoGameContentManager(_fVanillaContentMgr?.GetValue(coordinator), unlinkedTex);
+
+                    // Also clear LocalizedAssetNames cache for these keys so language switches (e.g. en -> vi) resolve fresh localized files!
+                    try
+                    {
+                        object perScreenObj = _pLocalizedAssetNames?.GetValue(coordinator);
+                        PropertyInfo pVal = perScreenObj?.GetType().GetProperty("Value", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                        if (pVal?.GetValue(perScreenObj) is Dictionary<string, string> locMap && locMap.Count > 0)
+                        {
+                            List<string> locRm = null;
+                            foreach (var kv in locMap)
+                            {
+                                if (targetSet.Contains(NormalizeAssetKey(kv.Key)) || targetSet.Contains(NormalizeAssetKey(kv.Value)))
+                                {
+                                    if (locRm == null) locRm = new List<string>(8);
+                                    locRm.Add(kv.Key);
+                                }
+                            }
+                            if (locRm != null)
+                            {
+                                for (int i = 0; i < locRm.Count; i++)
+                                    locMap.Remove(locRm[i]);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                // 2. Reload static Game1 & SpriteText UI textures directly from Game1.content (fresh Content Patcher pipeline!)
+                Texture2D TryReload(LocalizedContentManager cm, string asset)
+                {
+                    if (cm == null) return null;
+                    try
+                    {
+                        Texture2D tex = cm.Load<Texture2D>(asset);
+                        if (tex != null && !tex.IsDisposed)
+                            return tex;
+                    }
+                    catch { }
+                    return null;
+                }
+
+                if (targetSet.Contains("maps/menutiles"))
+                {
+                    var t = TryReload(Game1.content, "Maps\\MenuTiles");
+                    if (t != null) { Game1.menuTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("maps/menutilesuncolored"))
+                {
+                    var t = TryReload(Game1.content, "Maps\\MenuTilesUncolored");
+                    if (t != null) { Game1.uncoloredMenuTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/cursors"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\Cursors");
+                    if (t != null) { Game1.mouseCursors = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/cursors2"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\Cursors2");
+                    if (t != null) { Game1.mouseCursors2 = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/cursors_1_6"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\Cursors_1_6");
+                    if (t != null) { Game1.mouseCursors_1_6 = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/daybg"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\daybg");
+                    if (t != null) { Game1.daybg = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/nightbg"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\nightbg");
+                    if (t != null) { Game1.nightbg = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/giftbox"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\Giftbox");
+                    if (t != null) { Game1.giftboxTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/controllermaps"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\ControllerMaps");
+                    if (t != null) { Game1.controllerMaps = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/font_bold"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\font_bold");
+                    if (t != null) { SpriteText.spriteTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/font_colored"))
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\font_colored");
+                    if (t != null) { SpriteText.coloredTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("maps/springobjects"))
+                {
+                    var t = TryReload(Game1.content, "Maps\\springobjects");
+                    if (t != null) { Game1.objectSpriteSheet = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("tilesheets/objects_2"))
+                {
+                    var t = TryReload(Game1.content, "TileSheets\\Objects_2");
+                    if (t != null) { Game1.objectSpriteSheet_2 = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("tilesheets/bobbers"))
+                {
+                    var t = TryReload(Game1.content, "TileSheets\\bobbers");
+                    if (t != null) { Game1.bobbersTexture = t; reloadedFields++; }
+                }
+
+                // 3. Rebind active TitleMenu textures & clickable button components live (fixes Cat Valley logo/buttons/clouds!)
+                if (Game1.activeClickableMenu is TitleMenu tm)
+                {
+                    LocalizedContentManager titleCm = (_fTitleMenuContent?.GetValue(tm) as LocalizedContentManager) ?? Game1.content;
+                    if (targetSet.Contains("minigames/clouds"))
+                    {
+                        var clouds = TryReload(titleCm, "Minigames\\Clouds");
+                        if (clouds != null)
+                        {
+                            tm.cloudsTexture = clouds;
+                            reloadedFields++;
+                        }
+                    }
+                    if (targetSet.Contains("minigames/titlebuttons"))
+                    {
+                        Texture2D oldTb = tm.titleButtonsTexture;
+                        var newTb = TryReload(titleCm, "Minigames\\TitleButtons");
+                        if (newTb != null)
+                        {
+                            tm.titleButtonsTexture = newTb;
+                            reloadedFields++;
+
+                            void RebindBtn(ClickableTextureComponent btn)
+                            {
+                                if (btn != null && (btn.texture == null || ReferenceEquals(btn.texture, oldTb)))
+                                    btn.texture = newTb;
+                            }
+                            if (tm.buttons != null)
+                            {
+                                for (int i = 0; i < tm.buttons.Count; i++)
+                                    RebindBtn(tm.buttons[i]);
+                            }
+                            RebindBtn(tm.backButton);
+                            RebindBtn(tm.aboutButton);
+                            RebindBtn(tm.languageButton);
+
+                            void RebindSprites(TemporaryAnimatedSpriteList list)
+                            {
+                                if (list == null) return;
+                                for (int i = 0; i < list.Count; i++)
+                                {
+                                    TemporaryAnimatedSprite sp = list[i];
+                                    if (sp == null) continue;
+                                    if (ReferenceEquals(sp.texture, oldTb) ||
+                                        (!string.IsNullOrEmpty(sp.textureName) && sp.textureName.IndexOf("TitleButtons", StringComparison.OrdinalIgnoreCase) >= 0))
+                                    {
+                                        sp.texture = newTb;
+                                    }
+                                }
+                            }
+                            const BindingFlags tmAny = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                            RebindSprites(tm.birds);
+                            RebindSprites(typeof(TitleMenu).GetField("tempSprites", tmAny)?.GetValue(tm) as TemporaryAnimatedSpriteList);
+                            RebindSprites(typeof(TitleMenu).GetField("behindSignTempSprites", tmAny)?.GetValue(tm) as TemporaryAnimatedSpriteList);
+                        }
+                    }
+                    if (targetSet.Contains("loosesprites/cursors") && Game1.mouseCursors != null)
+                    {
+                        if (tm.muteMusicButton != null) tm.muteMusicButton.texture = Game1.mouseCursors;
+                        if (tm.windowedButton != null) tm.windowedButton.texture = Game1.mouseCursors;
+                    }
+                }
+
+                // 4. Rebind open UI menus (Billboard / Letter / JunimoNote / JojaCD / SpecialOrdersBoard) if currently displayed
+                const BindingFlags instAny = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                if (targetSet.Contains("loosesprites/billboard") && Game1.activeClickableMenu is Billboard bb)
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\Billboard");
+                    if (t != null) { typeof(Billboard).GetField("billboardTexture", instAny)?.SetValue(bb, t); reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/letterbg") && Game1.activeClickableMenu is LetterViewerMenu lvm)
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\letterBG");
+                    if (t != null) { lvm.letterTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/junimonote") && Game1.activeClickableMenu is JunimoNoteMenu jnm)
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\JunimoNote");
+                    if (t != null) { jnm.noteTexture = t; reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/jojacdform") && Game1.activeClickableMenu is JojaCDMenu jcd)
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\JojaCDForm");
+                    if (t != null) { typeof(JojaCDMenu).GetField("noteTexture", instAny)?.SetValue(jcd, t); reloadedFields++; }
+                }
+                if (targetSet.Contains("loosesprites/specialordersboard") && Game1.activeClickableMenu is SpecialOrdersBoard sob)
+                {
+                    var t = TryReload(Game1.content, "LooseSprites\\SpecialOrdersBoard");
+                    if (t != null) { typeof(SpecialOrdersBoard).GetField("billboardTexture", instAny)?.SetValue(sob, t); reloadedFields++; }
+                }
+
+                if (reloadedFields > 0 || unlinkedKeys > 0)
+                {
+                    _monitor?.Log($"[UiTextureSync:{reason}] Refreshed {reloadedFields} core UI textures ({unlinkedKeys} cached entries reset for fresh Content Patcher load).", LogLevel.Info);
+                }
+            }
+            catch (Exception ex)
+            {
+                _monitor?.Log($"[UiTextureSync:{reason}] Error: {ex.Message}", LogLevel.Trace);
+            }
+            return reloadedFields;
+        }
+
         private readonly HashSet<string> _noPortraitNpcNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
@@ -509,6 +850,7 @@ namespace SDVMobileControls
                     {
                         _fContentManagers = _fCoordinator.FieldType.GetField("ContentManagers", any);
                         _fVanillaContentMgr = _fCoordinator.FieldType.GetField("VanillaContentManager", any);
+                        _pLocalizedAssetNames = _fCoordinator.FieldType.GetProperty("LocalizedAssetNames", any);
                     }
 
                     Assembly smapiAsm = bcmType.Assembly;
@@ -523,6 +865,7 @@ namespace SDVMobileControls
                 Type xnaDispType = typeof(xTile.Display.XnaDisplayDevice);
                 _fTileSheetTextures = xnaDispType.GetField("m_tileSheetTextures", any);
                 _fNpcPortrait = typeof(NPC).GetField("portrait", any);
+                _fTitleMenuContent = typeof(TitleMenu).GetField("menuContent", any);
 
                 var texFields = new List<FieldInfo>();
                 foreach (FieldInfo fi in typeof(Game1).GetFields(stat))

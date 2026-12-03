@@ -5658,6 +5658,7 @@ static BOOL sdvResolveXnaKeyString(NSString *rawKey, NSString **outLabel, NSInte
         [self access:YES block:^(NSURL *r) {
             res = sdvHealInstalledCaseSensitivity(r.path);
             syncContentPackLocaleFallbacks(r.path);
+            syncModI18nVietnameseAliases(r.path);
             [self scan:r];
         }];
     } done:^{
@@ -5981,6 +5982,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
     syncBundledSmapi(_root.path);
     syncBundledMobileControls(_root.path);
     syncContentPackLocaleFallbacks(_root.path);
+    syncModI18nVietnameseAliases(_root.path);
     NSDictionary *st = gameDataStatus(_root.path);
     if ([st[@"ready"] boolValue]) {
         [self refresh];
@@ -6129,10 +6131,24 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
         if (p[@"translationOwner"] != NSNull.null) {
             NSString *owner = p[@"translationOwner"];
             NSDictionary *combined = p[@"combinedLibrary"] ?: self->_library;
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Select Target Mod for Translation", @"Chọn mod nhận bản dịch") message:owner.length ? owner : SDVL(@"This package contains i18n files only. Choose the base mod to merge into.", @"Gói chỉ chứa i18n. Chọn đúng mod gốc cho bản dịch này.") preferredStyle:UIAlertControllerStyleAlert];
-            for (NSString *key in [combined.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
+            NSMutableArray<NSString *> *selectableKeys = [NSMutableArray array];
+            for (NSString *k in combined.allKeys) {
+                if (!sdvIsProtectedSystemModKey(k.lowercaseString)) [selectableKeys addObject:k];
+            }
+            if (!selectableKeys.count) [selectableKeys addObjectsFromArray:combined.allKeys];
+            [selectableKeys sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
+                NSString *na = field(combined[a][@"manifest"], @"Name").length ? field(combined[a][@"manifest"], @"Name") : a;
+                NSString *nb = field(combined[b][@"manifest"], @"Name").length ? field(combined[b][@"manifest"], @"Name") : b;
+                return [na localizedCaseInsensitiveCompare:nb];
+            }];
+            NSString *msg = owner.length
+                ? [NSString stringWithFormat:SDVL(@"Select the base mod to merge translation / overlay from \"%@\":", @"Chọn đúng mod gốc để chép đè / thêm bản dịch từ \"%@\":"), owner]
+                : SDVL(@"This package contains overlay / i18n files only. Choose the base mod to merge into:", @"Gói chỉ chứa tệp ghi đè / i18n. Chọn đúng mod gốc để cài vào:");
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:SDVL(@"Select Target Mod for Overlay / Translation", @"Chọn mod nhận Việt hóa / ghi đè") message:msg preferredStyle:UIAlertControllerStyleAlert];
+            for (NSString *key in selectableKeys) {
                 NSDictionary *m = combined[key][@"manifest"];
-                [a addAction:[UIAlertAction actionWithTitle:field(m, @"Name").length ? field(m, @"Name") : key style:UIAlertActionStyleDefault handler:^(UIAlertAction *ac) {
+                NSString *title = field(m, @"Name").length ? field(m, @"Name") : key;
+                [a addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *ac) {
                     (void)ac;
                     self->_translations[owner] = key;
                     [self prepare];
@@ -6223,6 +6239,7 @@ static NSArray<UTType *> *sdvAllArchivePickerTypes(void) {
             NSDictionary *p = plan(r.path, self->_stage, self->_prefs, self->_translations, self->_stagedFiles);
             written = installBatch(r, self->_stage, p[@"map"], p[@"obsoleteDisabled"], batchLabel);
             syncContentPackLocaleFallbacks(r.path);
+            syncModI18nVietnameseAliases(r.path);
             self->_plan = nil;
             [self->_stagedFiles removeAllObjects];
             self->_nextPkgIdx = 0;

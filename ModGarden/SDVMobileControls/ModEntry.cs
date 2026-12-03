@@ -95,6 +95,12 @@ namespace SDVMobileControls
         private static bool _pendingReloadAllPortraits;
         private static int _portraitSyncDelayTicks = -1;
         private static string _portraitSyncReason;
+        private static readonly HashSet<string> _pendingUiTextureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static bool _pendingReloadAllUiTextures;
+        private static int _uiTextureSyncDelayTicks = -1;
+        private static int _uiTextureBootFollowupTicks = -1;
+        private static string _uiTextureSyncReason;
+        private static bool _languageChangeHooked;
         private static int _openAlWatchdogTicks;
         private static bool _openAlWatchdogResolved;
         private static PropertyInfo _oalInstProp;
@@ -443,6 +449,28 @@ namespace SDVMobileControls
             InstallExternalInputHarmonyPatches("GameLaunched");
             TryRegisterGameDisplayLinkWithNative();
             try { RamOptimizer?.OnGameLaunched(); } catch { }
+            HookLanguageChangeForUiSync();
+            // Guarantee Content Patcher UI packs (Cat Valley UI, Earthy Interface, Vintage Interface, Vietnamese overlays)
+            // refresh TitleMenu & Game1 core UI textures cleanly even when iOS OpenGL ES CopyFromTexture silently fails!
+            ScheduleUiTextureSync(reloadAll: true, delayTicks: 4, reason: "GameLaunched");
+            _uiTextureBootFollowupTicks = 45;
+        }
+
+        private static void HookLanguageChangeForUiSync()
+        {
+            if (_languageChangeHooked)
+                return;
+            _languageChangeHooked = true;
+            try
+            {
+                LocalizedContentManager.OnLanguageChange += OnStardewLanguageChangedForUiSync;
+            }
+            catch { }
+        }
+
+        private static void OnStardewLanguageChangedForUiSync(LocalizedContentManager.LanguageCode code)
+        {
+            ScheduleUiTextureSync(reloadAll: true, delayTicks: 3, reason: "LanguageChanged:" + code);
         }
 
         private void OnSaved(object sender, SavedEventArgs e)
@@ -456,6 +484,7 @@ namespace SDVMobileControls
             try { RamOptimizer?.OnSaveLoaded(); } catch { }
             // Stagger portrait sync past bed wake-up fade so the player can walk immediately without hitching!
             SchedulePortraitSync(reloadAll: true, delayTicks: 35, reason: "SaveLoaded");
+            ScheduleUiTextureSync(reloadAll: true, delayTicks: 15, reason: "SaveLoaded");
             // Automatically recover any missed Level 5 / Level 10 profession choices (#GL-LTQ82M)
             try
             {
@@ -489,6 +518,7 @@ namespace SDVMobileControls
             _pendingReloadAllPortraits = false;
             _pendingPortraitKeys.Clear();
             _portraitSyncReason = null;
+            ScheduleUiTextureSync(reloadAll: true, delayTicks: 4, reason: "ReturnedToTitle");
             _lastMailboxSnapshot.Clear();
             _lastMailboxDayKey = -1;
             _stuckReelingTicks = 0;
@@ -589,9 +619,19 @@ namespace SDVMobileControls
                 _portraitSyncReason = reason;
         }
 
+        private static void ScheduleUiTextureSync(bool reloadAll, int delayTicks, string reason)
+        {
+            if (reloadAll)
+                _pendingReloadAllUiTextures = true;
+            if (_uiTextureSyncDelayTicks < 0 || delayTicks < _uiTextureSyncDelayTicks)
+                _uiTextureSyncDelayTicks = delayTicks;
+            if (string.IsNullOrEmpty(_uiTextureSyncReason) || reloadAll)
+                _uiTextureSyncReason = reason;
+        }
+
         private void OnAssetsInvalidatedPortraits(object sender, AssetsInvalidatedEventArgs e)
         {
-            if (!Context.IsWorldReady || e?.NamesWithoutLocale == null)
+            if (e?.NamesWithoutLocale == null)
                 return;
             try
             {
@@ -599,12 +639,22 @@ namespace SDVMobileControls
                 {
                     if (asset == null || string.IsNullOrEmpty(asset.Name))
                         continue;
+                    string raw = asset.Name;
+                    string normUi = MapRamOptimizer.NormalizeUiTextureKey(raw);
+                    if (MapRamOptimizer.IsTrackedCoreUiTextureKey(normUi))
+                    {
+                        _pendingUiTextureKeys.Add(normUi);
+                        ScheduleUiTextureSync(reloadAll: false, delayTicks: 1, reason: "AssetsInvalidated");
+                    }
+
+                    if (!Context.IsWorldReady)
+                        continue;
+
                     if (asset.IsEquivalentTo("Data/Characters"))
                     {
                         SchedulePortraitSync(reloadAll: true, delayTicks: 1, reason: "Data/Characters");
                         continue;
                     }
-                    string raw = asset.Name;
                     if (raw.StartsWith("Portraits/", StringComparison.OrdinalIgnoreCase) ||
                         raw.StartsWith("Portraits\\", StringComparison.OrdinalIgnoreCase))
                     {
@@ -618,6 +668,32 @@ namespace SDVMobileControls
                 }
             }
             catch { }
+        }
+
+        private static void FlushPendingUiTextureSync()
+        {
+            if (_uiTextureBootFollowupTicks >= 0)
+            {
+                if (--_uiTextureBootFollowupTicks < 0)
+                {
+                    ScheduleUiTextureSync(reloadAll: true, delayTicks: 0, reason: "PostBootFollowup");
+                }
+            }
+            if (_uiTextureSyncDelayTicks < 0)
+                return;
+            if (--_uiTextureSyncDelayTicks >= 0)
+                return;
+
+            bool reloadAll = _pendingReloadAllUiTextures;
+            string reason = _uiTextureSyncReason ?? "Sync";
+            HashSet<string> keys = (!reloadAll && _pendingUiTextureKeys.Count > 0)
+                ? new HashSet<string>(_pendingUiTextureKeys, StringComparer.OrdinalIgnoreCase)
+                : null;
+            _pendingReloadAllUiTextures = false;
+            _pendingUiTextureKeys.Clear();
+            _uiTextureSyncReason = null;
+
+            try { RamOptimizer?.RefreshCoreUiTextures(keys, reloadAll, reason); } catch { }
         }
 
         private static void FlushPendingPortraitSync()
@@ -1037,6 +1113,7 @@ namespace SDVMobileControls
             }
             catch { }
             try { RamOptimizer?.PollManualPruneFlag(); } catch { }
+            FlushPendingUiTextureSync();
             FlushPendingPortraitSync();
             PollMailboxWatchdog();
             PollOpenAlAudioResumeWatchdog();

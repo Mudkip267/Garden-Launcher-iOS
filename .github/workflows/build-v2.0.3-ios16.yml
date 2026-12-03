@@ -192,6 +192,10 @@ jobs:
                - Dùng cần gạt phải di chuyển con trỏ chuột mượt mà trong game, menu và tại **Menu chính**; bấm `A` hoặc `R3` để click trực tiếp vào biểu tượng **Developed by ConcernedApe** / nút cấu hình mod (GMCM) / các nút trên màn hình tiêu đề.
             4. **Tự động chuyển thanh Item sang dạng ngang chuẩn PC khi bật chế độ tay cầm**:
                - Nếu đang bật thanh item dọc kiểu mobile (`VerticalToolbar`), khi bật chế độ tay cầm (hoặc dùng tay cầm vật lý) sẽ tự động ẩn thanh dọc và khôi phục thanh item ngang ở đúng vị trí chuẩn Stardew Valley gốc trên PC.
+            5. **Sửa tương thích Mod giao diện (Cat Valley UI / Content Patcher) & gói Việt hóa / i18n**:
+               - Đồng bộ làm mới trực tiếp toàn bộ texture UI cốt lõi (`Maps/MenuTiles`, `Minigames/TitleButtons`, `Minigames/Clouds`, `LooseSprites/Cursors*`, `daybg/nightbg`, `font_bold/font_colored`, `ControllerMaps`, `Giftbox`, nút `TitleMenu`, hộp thoại/thư/bảng thông báo) qua pipeline Content Patcher khi `AssetsInvalidated`, `GameLaunched`, đổi ngôn ngữ và quay về Title — không bị lệ thuộc `CopyFromTexture` OpenGL ES FBO vốn dễ im lặng bỏ qua trên iOS.
+               - Khôi phục nút Skip cutscene dùng sprite gốc `Game1.mouseCursors` chuẩn gói giao diện (Cat Valley UI).
+               - Khôi phục đầy đủ bộ cài gói ghi đè không có `manifest.json` (Pass 3c: `Cat Valley(Interface) - (VH)(PC)`), bảo vệ `EntryDll` khi ghi đè manifest cục bộ, tự đồng bộ `i18n/vi.json` ↔ `vi-VN.json`, và làm mới tự động bản sao `.vi.` theo `.garden_locale_fallbacks.plist`.
           draft: false
           prerelease: false
           make_latest: true

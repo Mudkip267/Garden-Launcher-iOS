@@ -1103,6 +1103,17 @@ namespace SDVMobileControls
             EnsureTextures(sb.GraphicsDevice);
             if (!RefreshViewport()) return;
             ComputeLayout();
+            // Draw Stardew's native Skip Cutscene sprite from Game1.mouseCursors (205, 406, 22, 15)
+            // so UI theme packs like Cat Valley UI / Overgrown Flowery Interface render their exact custom Skip button!
+            Texture2D cursors = Game1.mouseCursors;
+            if (cursors != null && !cursors.IsDisposed)
+            {
+                Rectangle src = new Rectangle(205, 406, 22, 15);
+                Rectangle shadow = new Rectangle(_btnSkipEventRect.X + 3, _btnSkipEventRect.Y + 3, _btnSkipEventRect.Width, _btnSkipEventRect.Height);
+                sb.Draw(cursors, shadow, src, Color.Black * 0.32f);
+                sb.Draw(cursors, _btnSkipEventRect, src, Color.White);
+                return;
+            }
             SyncCustomUiTheme();
             PixelUi.DrawPixelPill(sb, _pixel, EnsureBridge(pad), _btnSkipEventRect, "SKIP", PixelRole.Special, false, _vpH, -1, 0.96f);
         }

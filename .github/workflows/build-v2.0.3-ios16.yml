@@ -19,7 +19,7 @@ jobs:
           mkdir -p work/stage
           curl -fsSL -o work/base-v2.0.3.ipa "https://github.com/hanprm9-dot/Garden-Launcher-iOS/releases/download/v2.0.3/Garden-Launcher-2.0.3-iOS16-27.ipa"
           ACTUAL_SHA=$(shasum -a 256 work/base-v2.0.3.ipa | awk '{print tolower($1)}')
-          EXPECTED_SHA="e004826926e32e9d19230f1fd4cb6fc8873deefe6fc98927de1f094fea2c5e32"
+          EXPECTED_SHA="dcfaa1b75a48bab93561b80b2947d24783c71889052ab5cb0cf265f51087d0c6"
           if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
             echo "v2.0.3 SHA-256 mismatch: $ACTUAL_SHA != $EXPECTED_SHA"
             exit 1

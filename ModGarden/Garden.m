@@ -3479,7 +3479,7 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
     NSMutableSet *addedExtraNames = [NSMutableSet set];
     NSMutableArray<NSString *> *postI18nRemaining = [NSMutableArray array];
     for (NSString *r in remaining) { @autoreleasepool {
-        NSArray *parts = r.pathComponents;
+        NSArray<NSString *> *parts = r.pathComponents;
         NSString *extLow = r.pathExtension.lowercaseString;
         NSString *fnLow = r.lastPathComponent.lowercaseString;
 
@@ -3673,7 +3673,7 @@ static NSDictionary *plan(NSString *root, NSString *stage, NSArray *preferences,
     NSArray *assets = nil;
     for (NSString *r in looseXnbCandidates) { @autoreleasepool {
         if (translationOwner != nil) break;
-        NSArray *parts = r.pathComponents;
+        NSArray<NSString *> *parts = r.pathComponents;
         NSString *extLow = r.pathExtension.lowercaseString;
         if (![extLow isEqual:@"xnb"]) continue;
         // If this archive already installs SMAPI/Content Patcher mods, never silently overwrite PC Content/*.xnb
